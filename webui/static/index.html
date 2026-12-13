@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="color-scheme" content="dark"><title>Privacy Desk</title>
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <aside class="sidebar">
+    <div class="brand"><span class="brand-mark">P</span><div><b>Privacy Desk</b><small>PERSONAL DATA CONTROL</small></div></div>
+    <nav>
+      <button class="nav active" data-view="overview">◫ <span>Übersicht</span></button>
+      <button class="nav" data-view="brokers">⌕ <span>Broker & Daten</span></button>
+      <button class="nav" data-view="requests">▤ <span>Anfragen</span></button>
+      <button class="nav" data-view="actions">✳ <span>Aktionen</span></button>
+    </nav>
+    <div class="side-foot"><span class="dot"></span> Lokal verbunden <small>Dein Server · private Daten</small></div>
+  </aside>
+  <main>
+    <header><div><span class="eyebrow">DEIN PRIVATSPHÄRE-DASHBOARD</span><h1 id="page-title">Übersicht</h1></div><button id="refresh" class="button secondary">↻ Aktualisieren</button></header>
+    <section id="overview" class="view">
+      <div class="hero"><div><span class="eyebrow">DEIN DIGITALER FUSSABDRUCK</span><h2>Hol dir deine Daten zurück.</h2><p>Behalte Datenbroker, Löschanfragen und Antworten an einem Ort im Blick.</p></div><div class="hero-orb">◎</div></div>
+      <div id="stats" class="stats"><article class="stat"><small>STATUS</small><strong>…</strong><span>Verbindung wird geprüft</span></article></div>
+      <div class="panel"><div class="panel-head"><div><h3>Los geht's</h3><p>Die wichtigsten nächsten Schritte</p></div></div><div class="quick">
+        <button data-tool="fdb_setup" class="quick-card"><i>01</i><b>Profil einrichten</b><span>Deine Angaben und Rechtsraum festlegen</span><em>Öffnen →</em></button>
+        <button data-tool="fdb_import_brokers" class="quick-card"><i>02</i><b>Brokerliste laden</b><span>Aktuelle Datenbroker recherchieren</span><em>Öffnen →</em></button>
+        <button data-tool="fdb_write_letters" class="quick-card"><i>03</i><b>Schreiben vorbereiten</b><span>Löschanfragen als Entwürfe erstellen</span><em>Öffnen →</em></button>
+      </div></div>
+      <div class="notice"><b>Deine Daten bleiben auf deinem Server.</b><span>Die Weboberfläche speichert nichts in einem Cloudkonto. E-Mails werden nicht ohne separate Bestätigung versendet.</span></div>
+    </section>
+    <section id="brokers" class="view hidden"><div class="panel"><div class="panel-head"><div><h3>Datenbroker</h3><p>Brokerliste durchsuchen und verwalten</p></div><button class="button" data-tool="fdb_import_brokers">Liste aktualisieren</button></div><div class="search"><input id="broker-search" placeholder="Broker suchen …"><button class="button secondary" id="search-brokers">Suchen</button></div><pre id="broker-results" class="result muted">Noch keine Suche ausgeführt.</pre></div></section>
+    <section id="requests" class="view hidden"><div class="panel"><div class="panel-head"><div><h3>Deine Anfragen</h3><p>Bearbeitungsstand und Rückmeldungen</p></div><button class="button secondary" data-tool="fdb_status">Status laden</button></div><pre id="request-results" class="result">Lade Status über „Aktualisieren“.</pre></div></section>
+    <section id="actions" class="view hidden"><div class="panel"><div class="panel-head"><div><h3>Alle Funktionen</h3><p>Aktionen des Originalprojekts – mit den originalen Schutzmechanismen.</p></div></div><div id="tool-list" class="tool-list">Funktionen werden geladen …</div></div></section>
+    <div id="dialog" class="dialog hidden"><div class="dialog-card"><div class="dialog-head"><div><span class="eyebrow">AKTION AUSFÜHREN</span><h2 id="dialog-title">Aktion</h2></div><button id="close" class="icon-button">×</button></div><p id="dialog-description" class="muted"></p><form id="tool-form"><div id="fields"></div><label id="confirm-wrap" class="confirm hidden"><input type="checkbox" id="confirm-send"> Ich bestätige ausdrücklich, dass die vorbereiteten E-Mails jetzt versendet werden sollen.</label><button class="button" type="submit">Aktion ausführen</button></form><pre id="tool-output" class="result hidden"></pre></div></div>
+    <div id="toast" class="toast hidden"></div>
+  </main>
+  <script src="/static/app.js"></script>
+</body></html>
