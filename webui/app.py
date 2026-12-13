@@ -116,6 +116,19 @@ def run_tool(name: str, request: ToolRequest, _: str = Depends(require_auth)):
         return {"ok": False, "error": "Unerwarteter interner Fehler. Details stehen im Dienstprotokoll."}
 
 
+@app.get("/outbox/{page}", include_in_schema=False)
+def outbox_page(page: str, _: str = Depends(require_auth)):
+    if page not in {"send.html", "forms.html"}:
+        raise HTTPException(404, "Seite nicht gefunden")
+    from fuck_data_brokers import storage
+    file = storage.outbox(page)
+    if not file.is_file():
+        raise HTTPException(404, "Noch keine Seite vorhanden. Bitte zuerst die passenden Entwürfe erstellen.")
+    return FileResponse(file, media_type="text/html", headers={
+        "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
+    })
+
+
 @app.get("/api/profile")
 def profile(_: str = Depends(require_auth)):
     from fuck_data_brokers import storage
