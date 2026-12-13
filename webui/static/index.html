@@ -37,7 +37,7 @@
         <div class="notice"><b>Geplanter Lauf: jeden Sonntag um 03:15 Uhr</b><span>Der CT führt den Lauf im Hintergrund aus. Es werden höchstens 20 neue Erstanschreiben pro Woche berücksichtigt. Fällige Nachfassungen können zusätzlich versendet werden.</span></div>
         <form id="automation-form" class="automation-form">
           <label class="toggle-row"><input id="automation-enabled" type="checkbox"><span><b>Automatisierung aktivieren</b><small>Automatischer Gmail-Versand und Postfachabruf nach erfolgreichem Verbindungstest</small></span></label>
-          <label>Gmail-Adresse<input id="gmail-address" type="email" autocomplete="username" placeholder="deinname@gmail.com" required></label>
+          <label>Gmail-Adresse<input id="gmail-address" type="email" autocomplete="username" placeholder="deinname@example.com" required></label>
           <label>Google-App-Passwort<input id="gmail-app-password" type="password" autocomplete="new-password" placeholder="16-stelliges App-Passwort"><small>Wird nur auf deinem CT gespeichert und niemals wieder angezeigt. Leer lassen, um ein gespeichertes Passwort beizubehalten.</small></label>
           <label>Neue Schreiben pro Woche<select id="weekly-limit"><option value="20">20 (empfohlen)</option><option value="10">10</option><option value="5">5</option><option value="1">1</option></select></label>
           <div class="automation-actions"><button class="button" type="submit">Einstellungen speichern</button><button class="button secondary" type="button" id="gmail-test">Gmail-Verbindung testen</button><button class="button secondary" type="button" id="automation-run">Jetzt einmal ausführen</button></div>
