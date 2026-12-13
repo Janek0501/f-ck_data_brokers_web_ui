@@ -23,7 +23,7 @@ class WebApiTests(unittest.TestCase):
     def test_automation_limit_is_capped_at_twenty(self):
         from webui.app import AutomationRequest
         with self.assertRaises(Exception):
-            AutomationRequest(enabled=True, weekly_limit=21, gmail_address="user@gmail.com")
+            AutomationRequest(enabled=True, weekly_limit=21, gmail_address="user@example.com")
 
     def test_authentication_is_required(self):
         response = client.get("/api/tools")
