@@ -239,3 +239,55 @@ $("#broker-search").addEventListener("keydown", event => {
 });
 loadTools();
 loadStatus(false);
+
+
+async function loadSettings() {
+  try {
+    const [mail, auto] = await Promise.all([api("/api/mail"), api("/api/automation")]);
+    $("#mail-status").textContent = mail.configured ? "Verbunden gespeichert" : "Nicht eingerichtet";
+    $("#mail-address").value = mail.address || "";
+    $("#mail-password").value = "";
+    $("#mail-password").placeholder = mail.password_saved ? "Gespeichertes Passwort bleibt verborgen" : "Google-App-Passwort";
+    $("#auto-enabled").value = String(!!auto.enabled);
+    $("#auto-weekday").value = String(auto.weekday ?? 0);
+    $("#auto-time").value = auto.time || "08:00";
+    $("#auto-limit").value = String(auto.limit || 20);
+    $("#auto-inbox").checked = auto.read_inbox !== false;
+    $("#automation-status").textContent = auto.enabled ? "Aktiviert" : "Deaktiviert";
+    $("#last-run").textContent = "Letzter Lauf: " + (auto.last_run || "noch keiner") + (auto.mail_configured ? " · Gmail eingerichtet" : " · kein Mailabruf konfiguriert");
+  } catch (error) { toast(error.message); }
+}
+document.querySelector('[data-view="settings"]').addEventListener("click", loadSettings);
+$("#save-mail").addEventListener("click", async () => {
+  const address = $("#mail-address").value.trim();
+  const password = $("#mail-password").value;
+  if (!address || !password) { toast("Bitte Gmail-Adresse und App-Passwort eingeben."); return; }
+  try {
+    const data = await api("/api/mail", {method:"POST", body:JSON.stringify({provider:"gmail",address,smtp_user:address,app_password:password,smtp_host:"smtp.gmail.com",smtp_port:587,imap_host:"imap.gmail.com"})});
+    $("#mail-password").value = "";
+    $("#mail-status").textContent = "Verbindung gespeichert";
+    displayResult($("#mail-output"), data);
+    toast("Mailzugang lokal gespeichert. Bitte Verbindung testen.");
+    await loadSettings();
+  } catch(error) { displayResult($("#mail-output"), {error:error.message}); }
+});
+$("#test-mail").addEventListener("click", async () => {
+  try { const data=await api("/api/mail/test",{method:"POST"}); displayResult($("#mail-output"),data); toast(data.ok ? "SMTP und IMAP funktionieren." : "Verbindungstest nicht vollständig erfolgreich."); }
+  catch(error) { displayResult($("#mail-output"),{error:error.message}); }
+});
+$("#save-automation").addEventListener("click", async () => {
+  const config={enabled:$("#auto-enabled").value==="true",weekday:Number($("#auto-weekday").value),time:$("#auto-time").value,timezone:"Europe/Berlin",limit:Number($("#auto-limit").value),read_inbox:$("#auto-inbox").checked};
+  try { const data=await api("/api/automation",{method:"PUT",body:JSON.stringify(config)}); displayResult($("#automation-output"),data); toast("Wochenautomatik gespeichert."); await loadSettings(); }
+  catch(error) { displayResult($("#automation-output"),{error:error.message}); }
+});
+$("#run-automation").addEventListener("click", async () => {
+  const button=$("#run-automation"); button.disabled=true; button.textContent="Läuft …";
+  try { const data=await api("/api/automation/run",{method:"POST"}); displayResult($("#automation-output"),data); toast("Routine abgeschlossen – es wurde nichts versendet."); await loadSettings(); await refreshAutomationLog(); await loadStatus(false); }
+  catch(error) { displayResult($("#automation-output"),{error:error.message}); }
+  finally { button.disabled=false; button.textContent="Jetzt manuell ausführen"; }
+});
+async function refreshAutomationLog() {
+  try { const data=await api("/api/automation/log"); $("#automation-log").textContent=data.lines.length ? data.lines.join("\\n") : "Noch keine Läufe protokolliert."; }
+  catch(error) { $("#automation-log").textContent=error.message; }
+}
+$("#refresh-log").addEventListener("click", refreshAutomationLog);
