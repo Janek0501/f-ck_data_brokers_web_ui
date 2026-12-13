@@ -2,9 +2,9 @@ import os
 import unittest
 from unittest.mock import patch
 
-os.environ.setdefault("FDB_WEB_USER", "test-admin")
-os.environ.setdefault("FDB_WEB_PASSWORD", "test-password-long-enough-for-ci")
-os.environ.setdefault("FDB_HOME", "/tmp/privacy-desk-test-state")
+os.environ["FDB_WEB_USER"] = "test-admin"
+os.environ["FDB_WEB_PASSWORD"] = "test-password-long-enough-for-ci"
+os.environ["FDB_HOME"] = "/tmp/privacy-desk-test-state"
 
 from fastapi.testclient import TestClient
 from webui.app import app
