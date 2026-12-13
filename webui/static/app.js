@@ -44,6 +44,22 @@ function displayResult(target, data) {
   target.textContent = typeof data === "string" ? data : JSON.stringify(data, null, 2);
   target.classList.remove("hidden");
 }
+function addPageLinks(data) {
+  document.querySelectorAll(".result-page-link").forEach(el => el.remove());
+  const result = data?.result || data;
+  const links = [];
+  if (result?.send_page) links.push(["/outbox/send.html", "Briefentwürfe öffnen"]);
+  if (result?.forms_page || result?.page_for_the_person) links.push(["/outbox/forms.html", "Formulare öffnen"]);
+  for (const [href, label] of links) {
+    const link = document.createElement("a");
+    link.className = "button secondary result-page-link";
+    link.href = href;
+    link.target = "_blank";
+    link.rel = "noopener";
+    link.textContent = label;
+    $("#tool-output").insertAdjacentElement("afterend", link);
+  }
+}
 async function loadStatus(showMessage = false) {
   try {
     const data = await api("/api/status");
@@ -132,12 +148,14 @@ $("#tool-form").addEventListener("submit", async event => {
       method: "POST", body: JSON.stringify({ arguments: args, confirm_send: confirmed })
     });
     displayResult($("#tool-output"), data);
+    addPageLinks(data);
     if (data.ok) {
       toast("Aktion abgeschlossen");
       await loadStatus(false);
     } else toast(data.error || "Aktion fehlgeschlagen");
   } catch (error) {
     displayResult($("#tool-output"), { error: error.message });
+    addPageLinks(null);
     toast(error.message);
   } finally {
     button.disabled = false;
