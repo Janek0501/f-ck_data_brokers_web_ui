@@ -145,6 +145,35 @@ def run_tool(name: str, request: ToolRequest, _: str = Depends(require_auth)):
         return {"ok": False, "error": "Unerwarteter interner Fehler. Details stehen im Dienstprotokoll."}
 
 
+
+@app.post("/api/automation/run")
+def run_automation_now(_: str = Depends(require_auth)):
+    config = load_automation()
+    if not config.get("gmail_address") or not config.get("app_password"):
+        raise HTTPException(400, "Bitte zuerst Gmail-Zugangsdaten speichern.")
+    os.environ.update({
+        "FDB_SMTP_PASS": config["app_password"],
+        "FDB_SMTP_USER": config["gmail_address"],
+        "FDB_SMTP_HOST": "smtp.gmail.com",
+        "FDB_SMTP_PORT": "587",
+        "FDB_IMAP_HOST": "imap.gmail.com",
+    })
+    limit = max(1, min(int(config.get("weekly_limit", 20)), 20))
+    try:
+        routine = mcp_server.call_tool("fdb_routine", {"limit": str(limit), "read_inbox": "yes"})
+        sending = mcp_server.call_tool("fdb_send", {"limit": str(limit)})
+        result = {"ok": True, "routine": routine, "sending": sending}
+        config["last_run"] = datetime.now(timezone.utc).isoformat()
+        config["last_result"] = {"ok": True, "last_run": config["last_run"],
+                                 "letters_written": routine.get("letters_written", 0),
+                                 "sent": len(sending.get("sent", []))}
+        save_automation(config)
+        return result
+    except Exception as exc:
+        log.exception("Manual automation run failed")
+        raise HTTPException(500, "Automatiklauf fehlgeschlagen: " + str(exc)[:300]) from None
+
+
 @app.get("/api/requests")
 def requests_view(query: str = Query(default="", max_length=120), page: int = Query(default=1, ge=1),
                   _: str = Depends(require_auth)):
