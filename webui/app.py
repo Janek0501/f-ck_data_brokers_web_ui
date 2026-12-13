@@ -50,7 +50,9 @@ def load_mail_environment() -> None:
     """Load the locally stored app password only into this process; never expose it via an API response."""
     from .control import read_json
     mail = read_json("mail-config.json", {})
-    if mail.get("app_password"):
+    from fuck_data_brokers import storage
+    profile = storage.load().get("profile") or {}
+    if mail.get("app_password") and str(profile.get("email") or "").strip().lower() == str(mail.get("address") or "").strip().lower():
         os.environ.update({
             "FDB_SMTP_USER": mail["smtp_user"], "FDB_SMTP_PASS": mail["app_password"],
             "FDB_SMTP_HOST": mail["smtp_host"], "FDB_SMTP_PORT": str(mail["smtp_port"]),
