@@ -112,7 +112,22 @@ def run_tool(name: str, request: ToolRequest, _: str = Depends(require_auth)):
     for key, value in request.arguments.items():
         if not isinstance(value, (str, int, float, bool)) or len(str(value)) > 20000:
             raise HTTPException(422, f"Ungültiger oder zu langer Wert für {key}")
-        request.arguments[key] = str(value)
+        value = str(value).strip()
+        if key == "limit":
+            try:
+                number = int(value)
+            except ValueError:
+                raise HTTPException(422, "Die Anzahl muss eine ganze Zahl sein.") from None
+            if not 1 <= number <= 500:
+                raise HTTPException(422, "Die Anzahl muss zwischen 1 und 500 liegen.")
+            value = str(number)
+        if key == "place" and value not in laws.PLACES:
+            raise HTTPException(422, "Bitte einen gültigen Rechtsraum auswählen.")
+        if key == "kind" and value not in replies.MEANING:
+            raise HTTPException(422, "Bitte eine gültige Antwortkategorie auswählen.")
+        if key in {"reply_only", "undo", "read_inbox", "on"} and value not in {"yes", "no"}:
+            raise HTTPException(422, f"Bitte für {key} Ja oder Nein auswählen.")
+        request.arguments[key] = value
     if name == SEND_TOOL and not request.confirm_send:
         raise HTTPException(400, "Versand erfordert eine ausdrückliche Bestätigung.")
     try:
