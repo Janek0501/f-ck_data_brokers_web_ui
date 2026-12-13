@@ -58,6 +58,9 @@ def load_mail_environment() -> None:
             "FDB_SMTP_HOST": mail["smtp_host"], "FDB_SMTP_PORT": str(mail["smtp_port"]),
             "FDB_IMAP_HOST": mail["imap_host"],
         })
+    else:
+        for key in ("FDB_SMTP_USER", "FDB_SMTP_PASS", "FDB_SMTP_HOST", "FDB_SMTP_PORT", "FDB_IMAP_HOST"):
+            os.environ.pop(key, None)
 
 
 from .control import router as control_router
