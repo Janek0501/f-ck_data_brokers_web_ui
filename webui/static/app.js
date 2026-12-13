@@ -1,15 +1,162 @@
-const $=s=>document.querySelector(s);let tools=[];let activeTool=null;
-const titles={overview:"Übersicht",brokers:"Broker & Daten",requests:"Anfragen",actions:"Aktionen"};
-function toast(t){const el=$("#toast");el.textContent=t;el.classList.remove("hidden");setTimeout(()=>el.classList.add("hidden"),2600)}
-async function api(url,opts={}){const r=await fetch(url,{...opts,headers:{"Content-Type":"application/json",...(opts.headers||{})}});if(r.status===401){toast("Anmeldung fehlgeschlagen oder Sitzung abgelaufen.");throw Error("Nicht angemeldet");}const d=await r.json();if(!r.ok)throw Error(d.detail||"Anfrage fehlgeschlagen");return d}
-function show(view){document.querySelectorAll(".view").forEach(x=>x.classList.add("hidden"));$("#"+view).classList.remove("hidden");document.querySelectorAll(".nav").forEach(x=>x.classList.toggle("active",x.dataset.view===view));$("#page-title").textContent=titles[view]}
-document.querySelectorAll(".nav").forEach(b=>b.onclick=()=>show(b.dataset.view));
-async function loadStatus(){try{const d=await api("/api/status");$("#stats").innerHTML=Object.entries(d).filter(([k,v])=>["brokers","requests","sent","replies","profile"].includes(k)&&typeof v!=="object").slice(0,4).map(([k,v])=>'<article class="stat"><small>'+esc(k.replaceAll("_"," ").toUpperCase())+'</small><strong>'+esc(String(v))+'</strong><span>Aktueller Stand</span></article>').join("")||'<article class="stat"><small>STATUS</small><strong>Bereit</strong><span>API erreichbar</span></article>';$("#request-results").textContent=JSON.stringify(d,null,2);toast("Status aktualisiert");}catch(e){toast(e.message)}}
-function esc(s){return String(s).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]))}
-async function loadTools(){try{tools=await api("/api/tools");$("#tool-list").innerHTML=tools.map(t=>'<button class="tool-item" data-name="'+esc(t.name)+'"><b>'+esc(t.name)+(t.requires_confirmation?" · Bestätigung":"")+'</b><span>'+esc(t.description)+'</span></button>').join("");document.querySelectorAll(".tool-item").forEach(b=>b.onclick=()=>openTool(b.dataset.name));}catch(e){$("#tool-list").textContent=e.message}}
-function openTool(name){activeTool=tools.find(t=>t.name===name);if(!activeTool)return;$("#dialog-title").textContent=name;$("#dialog-description").textContent=activeTool.description;$("#fields").innerHTML=Object.entries(activeTool.fields).map(([key,desc])=>'<div class="field"><label for="f-'+esc(key)+'">'+esc(key)+(activeTool.required.includes(key)?" *":"")+'</label><input id="f-'+esc(key)+'" name="'+esc(key)+'" placeholder="'+esc(desc)+'"><small>'+esc(desc)+'</small></div>').join("");$("#confirm-wrap").classList.toggle("hidden",!activeTool.requires_confirmation);$("#confirm-send").checked=false;$("#tool-output").classList.add("hidden");$("#dialog").classList.remove("hidden")}
-$("#close").onclick=()=>$("#dialog").classList.add("hidden");$("#dialog").onclick=e=>{if(e.target.id==="dialog")$("#dialog").classList.add("hidden")};
-$("#tool-form").onsubmit=async e=>{e.preventDefault();if(!activeTool)return;const args={};new FormData(e.target).forEach((v,k)=>{if(v!=="")args[k]=v});const send=activeTool.requires_confirmation;if(send&&!$("#confirm-send").checked){toast("Bitte Versand ausdrücklich bestätigen.");return}const button=e.target.querySelector("button[type=submit]");button.disabled=true;button.textContent="Wird ausgeführt …";try{const d=await api("/api/tools/"+activeTool.name,{method:"POST",body:JSON.stringify({arguments:args,confirm_send:send&&$("#confirm-send").checked})});$("#tool-output").textContent=JSON.stringify(d,null,2);$("#tool-output").classList.remove("hidden");if(d.ok){toast("Aktion abgeschlossen");loadStatus()}else toast("Aktion meldet einen Fehler");}catch(err){$("#tool-output").textContent=err.message;$("#tool-output").classList.remove("hidden")}finally{button.disabled=false;button.textContent="Aktion ausführen"}};
-document.querySelectorAll("[data-tool]").forEach(b=>b.onclick=()=>openTool(b.dataset.tool));
-$("#refresh").onclick=loadStatus;$("#search-brokers").onclick=async()=>{const q=$("#broker-search").value;try{const d=await api("/api/tools/fdb_find_brokers",{method:"POST",body:JSON.stringify({arguments:{text:q}})});$("#broker-results").textContent=JSON.stringify(d,null,2)}catch(e){$("#broker-results").textContent=e.message}};
-loadTools();loadStatus();
+const $ = (s) => document.querySelector(s);
+let tools = [];
+let activeTool = null;
+const titles = { overview: "Übersicht", brokers: "Broker & Daten", requests: "Anfragen", actions: "Aktionen" };
+const labels = {
+  name: "Vollständiger Name", email: "E-Mail-Adresse", email2: "Weitere bekannte E-Mail-Adressen",
+  city: "Ort / Stadt", region: "Region / Bundesland", country: "Land", place: "Rechtsraum",
+  reply_only: "Neue E-Mail nur für Datenschutzanfragen", alias_domain: "Eigene Catch-all-Domain",
+  text: "Text / Suchbegriff", limit: "Anzahl", match: "Nur Broker mit diesem Namen",
+  ref: "Anfrage-Referenz", url: "Formular-URL", refs: "Referenzen", kind: "Bedeutung der Antwort",
+  phrase: "Wortgruppe aus der Antwort", on: "Geschäftliche Datenbroker einbeziehen",
+  undo: "Übersprungene Broker wieder aufnehmen", read_inbox: "Postfach vorher lesen"
+};
+
+function toast(message) {
+  const el = $("#toast");
+  el.textContent = message;
+  el.classList.remove("hidden");
+  window.clearTimeout(toast.timer);
+  toast.timer = window.setTimeout(() => el.classList.add("hidden"), 3200);
+}
+async function api(url, opts = {}) {
+  const response = await fetch(url, { ...opts, headers: { ...(opts.body ? { "Content-Type": "application/json" } : {}), ...(opts.headers || {}) } });
+  if (response.status === 401) {
+    toast("Anmeldung fehlgeschlagen oder Sitzung abgelaufen.");
+    throw new Error("Nicht angemeldet");
+  }
+  const data = await response.json();
+  if (!response.ok) throw new Error(data.detail || "Anfrage fehlgeschlagen");
+  return data;
+}
+function esc(value) {
+  return String(value).replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+}
+function show(view) {
+  document.querySelectorAll(".view").forEach(el => el.classList.add("hidden"));
+  $("#" + view).classList.remove("hidden");
+  document.querySelectorAll(".nav").forEach(el => el.classList.toggle("active", el.dataset.view === view));
+  $("#page-title").textContent = titles[view] || "Privacy Desk";
+}
+document.querySelectorAll(".nav").forEach(button => button.addEventListener("click", () => show(button.dataset.view)));
+
+function displayResult(target, data) {
+  target.textContent = typeof data === "string" ? data : JSON.stringify(data, null, 2);
+  target.classList.remove("hidden");
+}
+async function loadStatus(showMessage = false) {
+  try {
+    const data = await api("/api/status");
+    const stats = Object.entries(data).filter(([key, value]) =>
+      ["brokers", "requests", "sent", "replies"].includes(key) && ["string", "number"].includes(typeof value));
+    $("#stats").innerHTML = stats.slice(0, 4).map(([key, value]) =>
+      '<article class="stat"><small>' + esc(key.replaceAll("_", " ").toUpperCase()) +
+      '</small><strong>' + esc(value) + '</strong><span>Aktueller Stand</span></article>').join("") ||
+      '<article class="stat"><small>STATUS</small><strong>Bereit</strong><span>API erreichbar</span></article>';
+    displayResult($("#request-results"), data);
+    if (showMessage) toast("Status aktualisiert");
+  } catch (error) {
+    $("#stats").innerHTML = '<article class="stat"><small>VERBINDUNG</small><strong>Fehler</strong><span>' + esc(error.message) + '</span></article>';
+    toast(error.message);
+  }
+}
+function fieldMarkup(tool, key, description) {
+  const id = "f-" + key;
+  const required = tool.required.includes(key);
+  const title = labels[key] || key.replaceAll("_", " ");
+  const choices = tool.choices?.[key];
+  let control;
+  if (choices) {
+    control = '<select id="' + id + '" name="' + key + '"' + (required ? " required" : "") + '>' +
+      choices.map(option => '<option value="' + esc(option.value) + '">' + esc(option.label) + '</option>').join("") + '</select>';
+  } else if (key === "limit") {
+    control = '<input id="' + id + '" name="' + key + '" type="number" min="1" max="500" inputmode="numeric" placeholder="20">';
+  } else if (["text", "phrase"].includes(key) && description.length > 100) {
+    control = '<textarea id="' + id + '" name="' + key + '" rows="5"' + (required ? " required" : "") + '></textarea>';
+  } else {
+    control = '<input id="' + id + '" name="' + key + '" type="text" autocomplete="off" placeholder="' + esc(description) + '"' + (required ? " required" : "") + '>';
+  }
+  return '<div class="field"><label for="' + id + '">' + esc(title) + (required ? " *" : "") +
+    '</label>' + control + '<small>' + esc(description) + '</small></div>';
+}
+async function loadTools() {
+  try {
+    tools = await api("/api/tools");
+    $("#tool-list").innerHTML = tools.map(tool =>
+      '<button class="tool-item" data-name="' + esc(tool.name) + '"><b>' + esc(tool.name) +
+      (tool.requires_confirmation ? " · Versand mit Bestätigung" : "") + '</b><span>' +
+      esc(tool.description) + '</span></button>').join("");
+    document.querySelectorAll(".tool-item").forEach(button =>
+      button.addEventListener("click", () => openTool(button.dataset.name)));
+  } catch (error) { $("#tool-list").textContent = error.message; }
+}
+function openTool(name) {
+  activeTool = tools.find(tool => tool.name === name);
+  if (!activeTool) return;
+  $("#dialog-title").textContent = activeTool.name;
+  $("#dialog-description").textContent = activeTool.description;
+  $("#fields").innerHTML = Object.entries(activeTool.fields).map(([key, description]) =>
+    fieldMarkup(activeTool, key, description)).join("");
+  $("#confirm-wrap").classList.toggle("hidden", !activeTool.requires_confirmation);
+  $("#confirm-send").checked = false;
+  $("#tool-output").classList.add("hidden");
+  $("#tool-form").querySelector('button[type="submit"]').disabled = false;
+  $("#dialog").classList.remove("hidden");
+  const first = $("#fields input, #fields select, #fields textarea");
+  if (first) first.focus();
+}
+$("#close").addEventListener("click", () => $("#dialog").classList.add("hidden"));
+$("#dialog").addEventListener("click", event => {
+  if (event.target.id === "dialog") $("#dialog").classList.add("hidden");
+});
+$("#tool-form").addEventListener("submit", async event => {
+  event.preventDefault();
+  if (!activeTool) return;
+  const args = {};
+  new FormData(event.currentTarget).forEach((value, key) => { if (value !== "") args[key] = value; });
+  const confirmed = $("#confirm-send").checked;
+  if (activeTool.requires_confirmation && !confirmed) {
+    toast("Bitte den Versand ausdrücklich bestätigen.");
+    return;
+  }
+  if (activeTool.name === "fdb_setup" && !args.place) {
+    toast("Bitte den Rechtsraum auswählen.");
+    return;
+  }
+  const button = event.currentTarget.querySelector('button[type="submit"]');
+  button.disabled = true;
+  button.textContent = "Wird ausgeführt …";
+  try {
+    const data = await api("/api/tools/" + encodeURIComponent(activeTool.name), {
+      method: "POST", body: JSON.stringify({ arguments: args, confirm_send: confirmed })
+    });
+    displayResult($("#tool-output"), data);
+    if (data.ok) {
+      toast("Aktion abgeschlossen");
+      await loadStatus(false);
+    } else toast(data.error || "Aktion fehlgeschlagen");
+  } catch (error) {
+    displayResult($("#tool-output"), { error: error.message });
+    toast(error.message);
+  } finally {
+    button.disabled = false;
+    button.textContent = "Aktion ausführen";
+  }
+});
+document.querySelectorAll("[data-tool]").forEach(button =>
+  button.addEventListener("click", () => openTool(button.dataset.tool)));
+$("#refresh").addEventListener("click", () => loadStatus(true));
+$("#search-brokers").addEventListener("click", async () => {
+  const query = $("#broker-search").value.trim();
+  try {
+    const data = await api("/api/tools/fdb_find_brokers", {
+      method: "POST", body: JSON.stringify({ arguments: { text: query } })
+    });
+    displayResult($("#broker-results"), data);
+  } catch (error) { displayResult($("#broker-results"), { error: error.message }); }
+});
+$("#broker-search").addEventListener("keydown", event => {
+  if (event.key === "Enter") $("#search-brokers").click();
+});
+loadTools();
+loadStatus(false);
