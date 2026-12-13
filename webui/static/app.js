@@ -182,7 +182,7 @@ function displayBrokerResults(response) {
   target.classList.remove("hidden");
   target.innerHTML = '<div class="broker-count">' + esc(data.matching) + ' Treffer · maximal ' + data.brokers.length + ' angezeigt</div>' +
     (data.brokers.length ? data.brokers.map(broker => {
-      const website = /^https?:\\/\\//i.test(broker.website || "") ?
+      const website = ((broker.website || "").startsWith("https://") || (broker.website || "").startsWith("http://")) ?
         '<a href="' + esc(broker.website) + '" target="_blank" rel="noopener noreferrer">Website öffnen</a>' : "";
       const email = broker.email ? '<span>' + esc(broker.email) + '</span>' : '<span class="muted">Keine E-Mail hinterlegt</span>';
       const requests = Array.isArray(broker.requests) && broker.requests.length ?
