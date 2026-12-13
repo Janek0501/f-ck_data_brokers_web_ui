@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 import hmac
-import os
 import logging
 import os
 from pathlib import Path
