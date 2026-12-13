@@ -14,6 +14,17 @@ AUTH = ("test-admin", "test-password-long-enough-for-ci")
 
 
 class WebApiTests(unittest.TestCase):
+    def test_automation_status_never_exposes_password(self):
+        response = client.get("/api/automation", auth=AUTH)
+        self.assertEqual(response.status_code, 200)
+        self.assertNotIn("app_password", response.json())
+        self.assertFalse(response.json()["password_configured"])
+
+    def test_automation_limit_is_capped_at_twenty(self):
+        from webui.app import AutomationRequest
+        with self.assertRaises(Exception):
+            AutomationRequest(enabled=True, weekly_limit=21, gmail_address="user@gmail.com")
+
     def test_authentication_is_required(self):
         response = client.get("/api/tools")
         self.assertEqual(response.status_code, 401)
