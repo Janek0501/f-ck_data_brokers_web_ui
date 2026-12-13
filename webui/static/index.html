@@ -13,6 +13,7 @@
       <button class="nav" data-view="brokers">⌕ <span>Broker & Daten</span></button>
       <button class="nav" data-view="requests">▤ <span>Anfragen</span></button>
       <button class="nav" data-view="actions">✳ <span>Aktionen</span></button>
+      <button class="nav" data-view="automation">⟳ <span>Automatisierung</span></button>
     </nav>
     <div class="side-foot"><span class="dot"></span> Lokal verbunden <small>Dein Server · private Daten</small></div>
   </aside>
@@ -30,6 +31,21 @@
     </section>
     <section id="brokers" class="view hidden"><div class="panel"><div class="panel-head"><div><h3>Datenbroker</h3><p>Brokerliste durchsuchen und verwalten</p></div><button class="button" data-tool="fdb_import_brokers">Liste aktualisieren</button></div><div class="search"><input id="broker-search" placeholder="Broker suchen …"><button class="button secondary" id="search-brokers">Suchen</button></div><pre id="broker-results" class="result muted">Noch keine Suche ausgeführt.</pre></div></section>
     <section id="requests" class="view hidden"><div class="panel"><div class="panel-head"><div><h3>Deine Anfragen</h3><p>Versandstatus, Referenzen und Brokerantworten</p></div><button class="button secondary" id="requests-refresh">↻ Aktualisieren</button></div><div class="search"><input id="request-search" placeholder="Nach Broker oder Unternehmen suchen …"><button class="button secondary" id="search-requests">Suchen</button></div><div id="request-results" class="request-list">Anfragen werden geladen …</div><div id="request-pagination" class="request-pagination hidden"><span id="request-page-info"></span><div><button class="button secondary" id="request-prev">Zurück</button><button class="button secondary" id="request-next">Weiter</button></div></div></div></section>
+    <section id="automation" class="view hidden">
+      <div class="panel">
+        <div class="panel-head"><div><h3>Automatischer Wochenlauf</h3><p>Broker aktualisieren, Antworten lesen, Schreiben vorbereiten und fällige Vorgänge bearbeiten.</p></div><span id="automation-state" class="status-pill">Wird geladen …</span></div>
+        <div class="notice"><b>Geplanter Lauf: jeden Sonntag um 03:15 Uhr</b><span>Der CT führt den Lauf im Hintergrund aus. Es werden höchstens 20 neue Erstanschreiben pro Woche berücksichtigt. Fällige Nachfassungen können zusätzlich versendet werden.</span></div>
+        <form id="automation-form" class="automation-form">
+          <label class="toggle-row"><input id="automation-enabled" type="checkbox"><span><b>Automatisierung aktivieren</b><small>Automatischer Gmail-Versand und Postfachabruf nach erfolgreichem Verbindungstest</small></span></label>
+          <label>Gmail-Adresse<input id="gmail-address" type="email" autocomplete="username" placeholder="deinname@gmail.com" required></label>
+          <label>Google-App-Passwort<input id="gmail-app-password" type="password" autocomplete="new-password" placeholder="16-stelliges App-Passwort"><small>Wird nur auf deinem CT gespeichert und niemals wieder angezeigt. Leer lassen, um ein gespeichertes Passwort beizubehalten.</small></label>
+          <label>Neue Schreiben pro Woche<select id="weekly-limit"><option value="20">20 (empfohlen)</option><option value="10">10</option><option value="5">5</option><option value="1">1</option></select></label>
+          <div class="automation-actions"><button class="button" type="submit">Einstellungen speichern</button><button class="button secondary" type="button" id="gmail-test">Gmail-Verbindung testen</button><button class="button secondary" type="button" id="automation-run">Jetzt einmal ausführen</button></div>
+        </form>
+        <div class="automation-info"><b>Letzter Lauf</b><span id="automation-last-run">Noch kein Lauf protokolliert.</span><pre id="automation-last-result" class="result muted">Noch keine Ergebnisse.</pre></div>
+        <p class="muted">Sicherheitsregel: Antworten werden zunächst eingelesen und als Entwürfe vorbereitet. Automatisch versendet werden die bereits vorbereiteten Erstanschreiben und Nachfassungen. Formulare, CAPTCHA, Identitätsnachweise und unklare Antworten bleiben manuell.</p>
+      </div>
+    </section>
     <section id="actions" class="view hidden"><div class="panel"><div class="panel-head"><div><h3>Alle Funktionen</h3><p>Aktionen des Originalprojekts – mit den originalen Schutzmechanismen.</p></div></div><div id="tool-list" class="tool-list">Funktionen werden geladen …</div></div></section>
     <div id="dialog" class="dialog hidden"><div class="dialog-card"><div class="dialog-head"><div><span class="eyebrow">AKTION AUSFÜHREN</span><h2 id="dialog-title">Aktion</h2></div><button id="close" class="icon-button">×</button></div><p id="dialog-description" class="muted"></p><form id="tool-form"><div id="fields"></div><label id="confirm-wrap" class="confirm hidden"><input type="checkbox" id="confirm-send"> Ich bestätige ausdrücklich, dass die vorbereiteten E-Mails jetzt versendet werden sollen.</label><button class="button" type="submit">Aktion ausführen</button></form><pre id="tool-output" class="result hidden"></pre></div></div>
     <div id="toast" class="toast hidden"></div>
