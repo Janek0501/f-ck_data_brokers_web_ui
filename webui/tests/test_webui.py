@@ -30,6 +30,17 @@ class WebApiTests(unittest.TestCase):
         setup = next(tool for tool in response.json() if tool["name"] == "fdb_setup")
         self.assertIn("eu", [item["value"] for item in setup["choices"]["place"]])
 
+    @patch("fuck_data_brokers.storage.load", return_value={"requests": {}, "brokers": {}, "skip": []})
+    def test_request_history_endpoint(self, load_state):
+        response = client.get("/api/requests?page=1", auth=AUTH)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["rows"], [])
+        self.assertEqual(response.json()["pages"], 1)
+
+    def test_outbox_rejects_unknown_page_names(self):
+        response = client.get("/outbox/../../etc/passwd", auth=AUTH)
+        self.assertIn(response.status_code, (404, 422))
+
     def test_required_fields_are_validated(self):
         response = client.post("/api/tools/fdb_setup", auth=AUTH, json={"arguments": {}})
         self.assertEqual(response.status_code, 422)
