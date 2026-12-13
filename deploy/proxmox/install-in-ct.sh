@@ -55,4 +55,4 @@ EOF
 systemctl daemon-reload
 systemctl enable --now privacy-desk
 echo "Privacy Desk installiert. Status: systemctl status privacy-desk"
-echo "Port: $WEB_PORT"
+echo "Port: $WEB_PORT"\necho "Wochenautomatik: systemctl status privacy-desk-automation.timer"
