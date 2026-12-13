@@ -52,7 +52,11 @@ ReadWritePaths=$DATA_DIR
 [Install]
 WantedBy=multi-user.target
 EOF
+install -m 0644 "$APP_DIR/deploy/proxmox/privacy-desk-automation.service" /etc/systemd/system/privacy-desk-automation.service
+install -m 0644 "$APP_DIR/deploy/proxmox/privacy-desk-automation.timer" /etc/systemd/system/privacy-desk-automation.timer
 systemctl daemon-reload
 systemctl enable --now privacy-desk
+systemctl enable --now privacy-desk-automation.timer
 echo "Privacy Desk installiert. Status: systemctl status privacy-desk"
-echo "Port: $WEB_PORT"\necho "Wochenautomatik: systemctl status privacy-desk-automation.timer"
+echo "Port: $WEB_PORT"
+echo "Wochenautomatik: systemctl status privacy-desk-automation.timer"\necho "Wochenautomatik: systemctl status privacy-desk-automation.timer"
