@@ -172,13 +172,32 @@ $("#tool-form").addEventListener("submit", async event => {
 document.querySelectorAll("[data-tool]").forEach(button =>
   button.addEventListener("click", () => openTool(button.dataset.tool)));
 $("#refresh").addEventListener("click", () => loadStatus(true));
+function displayBrokerResults(response) {
+  const target = $("#broker-results");
+  const data = response?.result;
+  if (!response?.ok || !data || !Array.isArray(data.brokers)) {
+    displayResult(target, response);
+    return;
+  }
+  target.classList.remove("hidden");
+  target.innerHTML = '<div class="broker-count">' + esc(data.matching) + ' Treffer · maximal ' + data.brokers.length + ' angezeigt</div>' +
+    (data.brokers.length ? data.brokers.map(broker => {
+      const website = /^https?:\\/\\//i.test(broker.website || "") ?
+        '<a href="' + esc(broker.website) + '" target="_blank" rel="noopener noreferrer">Website öffnen</a>' : "";
+      const email = broker.email ? '<span>' + esc(broker.email) + '</span>' : '<span class="muted">Keine E-Mail hinterlegt</span>';
+      const requests = Array.isArray(broker.requests) && broker.requests.length ?
+        '<small>Anfragen: ' + broker.requests.map(item => esc(item.ref) + ' – ' + esc(item.state)).join(", ") + '</small>' : "";
+      return '<article class="broker-result"><div><b>' + esc(broker.name) + '</b><span class="broker-status">' +
+        esc(broker.status) + '</span></div><div class="broker-meta">' + email + (website ? ' · ' + website : '') + '</div>' + requests + '</article>';
+    }).join("") : '<p class="muted">Keine passenden Broker gefunden.</p>');
+}
 $("#search-brokers").addEventListener("click", async () => {
   const query = $("#broker-search").value.trim();
   try {
     const data = await api("/api/tools/fdb_find_brokers", {
       method: "POST", body: JSON.stringify({ arguments: { text: query } })
     });
-    displayResult($("#broker-results"), data);
+    displayBrokerResults(data);
   } catch (error) { displayResult($("#broker-results"), { error: error.message }); }
 });
 $("#broker-search").addEventListener("keydown", event => {
