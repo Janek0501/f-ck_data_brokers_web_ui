@@ -70,7 +70,10 @@ class AutomationConfig(BaseModel):
 @router.get("/mail")
 def get_mail():
     data = read_json("mail-config.json", {})
-    return {"configured": bool(data.get("app_password")), "provider": data.get("provider", "gmail"),
+    from fuck_data_brokers import storage
+    profile_email = str((storage.load().get("profile") or {}).get("email") or "").strip().lower()
+    sender_matches = bool(profile_email and profile_email == str(data.get("address") or "").strip().lower())
+    return {"configured": bool(data.get("app_password")), "sender_matches": sender_matches, "provider": data.get("provider", "gmail"),
             "address": data.get("address", ""), "smtp_host": data.get("smtp_host", "smtp.gmail.com"),
             "imap_host": data.get("imap_host", "imap.gmail.com"), "smtp_port": data.get("smtp_port", 587),
             "password_saved": bool(data.get("app_password")),
@@ -124,7 +127,9 @@ def get_automation():
     cfg = read_json("automation-config.json", AutomationConfig().model_dump())
     return {**cfg, "last_run": read_json("automation-state.json", {}).get("last_run"),
             "timer": "hourly-check", "send_automatically": False,
-            "mail_configured": bool(read_json("mail-config.json", {}).get("app_password"))}
+            "mail_configured": bool(read_json("mail-config.json", {}).get("app_password")) and
+                               str((__import__("fuck_data_brokers").storage.load().get("profile") or {}).get("email") or "").strip().lower() ==
+                               str(read_json("mail-config.json", {}).get("address") or "").strip().lower()}
 
 
 @router.put("/automation")
@@ -146,13 +151,16 @@ def save_automation(config: AutomationConfig):
 def run_now():
     from fuck_data_brokers import mcp_server
     mail = read_json("mail-config.json", {})
-    if mail.get("app_password"):
+    from fuck_data_brokers import storage
+    profile = storage.load().get("profile") or {}
+    mail_ready = bool(mail.get("app_password")) and str(profile.get("email") or "").strip().lower() == str(mail.get("address") or "").strip().lower()
+    if mail_ready:
         os.environ.update({"FDB_SMTP_USER": mail["smtp_user"], "FDB_SMTP_PASS": mail["app_password"],
                            "FDB_SMTP_HOST": mail["smtp_host"], "FDB_SMTP_PORT": str(mail["smtp_port"]),
                            "FDB_IMAP_HOST": mail["imap_host"]})
     cfg = read_json("automation-config.json", AutomationConfig().model_dump())
     result = mcp_server.call_tool("fdb_routine", {"limit": min(50, max(1, int(cfg.get("limit", 20)))),
-                                                  "read_inbox": "yes" if cfg.get("read_inbox") and mail.get("app_password") else ""})
+                                                  "read_inbox": "yes" if cfg.get("read_inbox") and mail_ready else ""})
     stamp = datetime.now(timezone.utc).astimezone().isoformat()
     state = read_json("automation-state.json", {})
     state.update(last_run=stamp, result=result)
