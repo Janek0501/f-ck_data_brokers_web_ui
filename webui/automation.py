@@ -42,12 +42,15 @@ def main():
         except ValueError:
             pass
     mail = read("mail-config.json", {})
-    if mail.get("app_password"):
+    from fuck_data_brokers import storage
+    profile = storage.load().get("profile") or {}
+    mail_ready = bool(mail.get("app_password")) and str(profile.get("email") or "").strip().lower() == str(mail.get("address") or "").strip().lower()
+    if mail_ready:
         os.environ.update({"FDB_SMTP_USER": mail["smtp_user"], "FDB_SMTP_PASS": mail["app_password"],
                            "FDB_SMTP_HOST": mail["smtp_host"], "FDB_SMTP_PORT": str(mail["smtp_port"]),
                            "FDB_IMAP_HOST": mail["imap_host"]})
     result = mcp_server.call_tool("fdb_routine", {"limit": min(50, max(1, int(cfg.get("limit", 20)))),
-                                                  "read_inbox": "yes" if cfg.get("read_inbox") and mail.get("app_password") else ""})
+                                                  "read_inbox": "yes" if cfg.get("read_inbox") and mail_ready else ""})
     state.update(last_run=now.isoformat(), result=result)
     temp = HOME / "automation-state.tmp"
     temp.write_text(json.dumps(state, ensure_ascii=False, indent=2), encoding="utf-8")
