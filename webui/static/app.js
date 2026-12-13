@@ -68,6 +68,7 @@ function fieldMarkup(tool, key, description) {
   let control;
   if (choices) {
     control = '<select id="' + id + '" name="' + key + '"' + (required ? " required" : "") + '>' +
+      (required ? '<option value="" selected disabled>Bitte auswählen …</option>' : '') +
       choices.map(option => '<option value="' + esc(option.value) + '">' + esc(option.label) + '</option>').join("") + '</select>';
   } else if (key === "limit") {
     control = '<input id="' + id + '" name="' + key + '" type="number" min="1" max="500" inputmode="numeric" placeholder="20">';
