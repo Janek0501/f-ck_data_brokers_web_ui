@@ -38,7 +38,8 @@ function show(view) {
   $("#" + view).classList.remove("hidden");
   document.querySelectorAll(".nav").forEach(el => el.classList.toggle("active", el.dataset.view === view));
   $("#page-title").textContent = titles[view] || "Privacy Desk";
-  if (view === "requests") loadRequests(false);\n  if (view === "automation") loadAutomation();
+  if (view === "requests") loadRequests(false);
+  if (view === "automation") loadAutomation();
 }
 document.querySelectorAll(".nav").forEach(button => button.addEventListener("click", () => show(button.dataset.view)));
 
