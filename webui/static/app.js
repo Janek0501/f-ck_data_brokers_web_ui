@@ -63,10 +63,17 @@ function addPageLinks(data) {
 async function loadStatus(showMessage = false) {
   try {
     const data = await api("/api/status");
-    const stats = Object.entries(data).filter(([key, value]) =>
-      ["brokers", "requests", "sent", "replies"].includes(key) && ["string", "number"].includes(typeof value));
+    const statLabels = {
+      brokers_known: "BROKER IN DER LISTE",
+      brokers_with_email: "BROKER MIT E-MAIL",
+      requests: "ANFRAGEN GESAMT",
+      overdue: "ÜBERFÄLLIGE ANFRAGEN"
+    };
+    const stats = Object.entries(statLabels)
+      .filter(([key]) => ["string", "number"].includes(typeof data[key]))
+      .map(([key, label]) => [label, data[key]]);
     $("#stats").innerHTML = stats.slice(0, 4).map(([key, value]) =>
-      '<article class="stat"><small>' + esc(key.replaceAll("_", " ").toUpperCase()) +
+      '<article class="stat"><small>' + esc(key) +
       '</small><strong>' + esc(value) + '</strong><span>Aktueller Stand</span></article>').join("") ||
       '<article class="stat"><small>STATUS</small><strong>Bereit</strong><span>API erreichbar</span></article>';
     displayResult($("#request-results"), data);
