@@ -95,3 +95,30 @@ systemctl restart privacy-desk
 FastAPI stellt die vorhandenen MCP-Tools bereit. Die Oberfläche ist bewusst ein schlanker, dynamischer Tool-Client. Die Formulare übernehmen die Felddefinitionen aus dem Original. Damit bleiben auch neue MCP-Funktionen sichtbar, ohne die Geschäftslogik erneut zu implementieren.
 
 Die Web-API prüft Anmeldung, Pflichtfelder und unbekannte Eingaben; Versand ist zusätzlich durch eine explizite Bestätigung geschützt. Die erzeugten Send- und Formularseiten sind nur nach Anmeldung abrufbar. GitHub Actions prüft Python-Import, Shell-Syntax sowie zentrale API-Sicherheits- und Validierungsfälle. Ein echter Proxmox-CT-Installations- und End-to-End-Mailtest steht weiterhin aus. Vor dem produktiven Einsatz deshalb zunächst einen CT-Backup erstellen und den vollständigen Ablauf mit einem Testprofil bzw. wenigen ausgewählten Brokern durchspielen.
+
+
+## Gmail-Automatisierung
+
+Die Weboberfläche enthält unter **Automatisierung** die Gmail-Konfiguration. Voraussetzungen:
+
+1. Im Privacy-Desk-Profil muss als Absender die Gmail-Adresse stehen, über die tatsächlich versendet werden soll.
+2. Für das Google-Konto muss die Bestätigung in zwei Schritten aktiviert sein.
+3. Ein Google-App-Passwort für die Anwendung erstellen. Das normale Google-Kontopasswort nicht verwenden.
+4. IMAP muss in Gmail verfügbar/aktiviert sein.
+5. Gmail-Adresse und App-Passwort in der Weboberfläche speichern. Beim Aktivieren werden SMTP und IMAP direkt geprüft.
+
+Das App-Passwort wird mit Dateirechten 0600 unter `$FDB_HOME/automation.json` im CT gespeichert und in der Oberfläche nicht wieder ausgegeben. Es wird nicht in die GitHub-Dateien geschrieben.
+
+Der systemd-Timer `privacy-desk-weekly.timer` ist für Sonntag 03:15 Uhr (lokale CT-Zeit) eingerichtet. Der Lauf ist standardmäßig deaktiviert und wird erst nach erfolgreicher Gmail-Prüfung in der Weboberfläche aktiviert. Er liest neue Antworten, aktualisiert die Brokerliste, erstellt bis zu 20 neue Schreiben, erstellt fällige Erinnerungen und versendet wartende E-Mails. Nachfassungen können zusätzlich zu den 20 neuen Erstanschreiben versendet werden.
+
+Tuta bietet keinen normalen IMAP-/SMTP-Zugang. Das Tuta-Postfach wird von dieser direkten Gmail-Anbindung daher nicht gelesen oder als Absender verwendet. Wenn Gmail als automatischer Versandkanal gewählt ist, muss die primäre Absenderadresse im Privacy-Desk-Profil dieselbe Gmail-Adresse sein. Eine Tuta-Adresse kann nicht einfach als Gmail-Absender ausgegeben werden.
+
+Timer prüfen:
+
+```bash
+systemctl status privacy-desk-weekly.timer --no-pager
+systemctl list-timers privacy-desk-weekly.timer
+journalctl -u privacy-desk-weekly.service -n 100 --no-pager
+```
+
+Der erste echte Versandlauf sollte nach erfolgreichem Verbindungstest bewusst manuell über **Jetzt einmal ausführen** gestartet und anhand der Protokolle kontrolliert werden. Automatische Wochenläufe erst danach eingeschaltet lassen. Der Lauf ist nicht auf Formulare/CAPTCHAs oder das Hochladen von Ausweisdokumenten ausgelegt; solche Schritte bleiben manuell.
