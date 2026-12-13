@@ -2,7 +2,7 @@
 # Auf dem Proxmox-Host als root ausführen.
 set -Eeuo pipefail
 CTID="${CTID:-230}"
-HOSTNAME="${HOSTNAME:-privacy-desk}"
+CT_HOSTNAME="${CT_HOSTNAME:-privacy-desk}"
 STORAGE="${STORAGE:-local-lvm}"
 TEMPLATE_STORAGE="${TEMPLATE_STORAGE:-local}"
 BRIDGE="${BRIDGE:-vmbr0}"
@@ -17,7 +17,7 @@ TEMPLATE="$(pveam available --section system | awk '/debian-13-standard/ {print 
 if [[ -z "$TEMPLATE" ]]; then echo "Debian-13-Template nicht gefunden. Bitte pveam available prüfen." >&2; exit 1; fi
 pveam download "$TEMPLATE_STORAGE" "$TEMPLATE"
 ROOTPW="$(openssl rand -base64 24 | tr -d '/+=' | cut -c1-24)"
-pct create "$CTID" "$TEMPLATE_STORAGE:vztmpl/$TEMPLATE" --hostname "$HOSTNAME" --unprivileged 1 --cores "$CORES" --memory "$MEMORY" --swap 512 --rootfs "$STORAGE:$DISK" --net0 "name=eth0,bridge=$BRIDGE,ip=dhcp,ip6=auto" --onboot 1 --features nesting=0 --password "$ROOTPW"
+pct create "$CTID" "$TEMPLATE_STORAGE:vztmpl/$TEMPLATE" --hostname "$CT_HOSTNAME" --unprivileged 1 --cores "$CORES" --memory "$MEMORY" --swap 512 --rootfs "$STORAGE:$DISK" --net0 "name=eth0,bridge=$BRIDGE,ip=dhcp,ip6=auto" --onboot 1 --features nesting=0 --password "$ROOTPW"
 pct start "$CTID"
 pct exec "$CTID" -- bash -lc "apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y curl ca-certificates"
 for i in {1..30}; do pct exec "$CTID" -- ping -c1 -W1 1.1.1.1 >/dev/null 2>&1 && break; sleep 2; done
