@@ -26,8 +26,11 @@ def main():
         weekday = int(cfg.get("weekday", 0))
     except (ValueError, TypeError):
         return 2
-    scheduled = now.replace(hour=hour, minute=minute, second=0, microsecond=0)
-    if now.weekday() != weekday or now < scheduled:
+    monday = now.date() - timedelta(days=now.weekday())
+    scheduled_date = monday + timedelta(days=weekday)
+    scheduled = now.replace(year=scheduled_date.year, month=scheduled_date.month, day=scheduled_date.day,
+                            hour=hour, minute=minute, second=0, microsecond=0)
+    if now < scheduled:
         return 0
     state = read("automation-state.json", {})
     last = state.get("last_run")
@@ -51,7 +54,7 @@ def main():
     temp.chmod(0o600)
     temp.replace(HOME / "automation-state.json")
     with (HOME / "automation.log").open("a", encoding="utf-8") as log:
-        log.write(now.isoformat() + " " + json.dumps(result, ensure_ascii=False) + "\\n")
+        log.write(now.isoformat() + " " + json.dumps(result, ensure_ascii=False) + "\n")
     return 0
 
 if __name__ == "__main__":
