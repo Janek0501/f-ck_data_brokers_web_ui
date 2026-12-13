@@ -35,7 +35,7 @@ app.mount("/static", StaticFiles(directory=STATIC), name="static")
 SEND_TOOL = "fdb_send"
 
 AUTOMATION_FILE = Path(os.environ.get("FDB_HOME") or Path.home() / ".fuck_data_brokers") / "automation.json"
-GMAIL_DOMAIN = re.compile(r"@(gmail\\.com|googlemail\\.com)$", re.I)
+GMAIL_DOMAIN = re.compile(r"@(gmail\.com|googlemail\.com)$", re.I)
 
 
 def load_automation() -> dict[str, Any]:
