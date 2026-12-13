@@ -1,0 +1,11 @@
+[Unit]
+Description=Check whether the configured Privacy Desk weekly run is due
+
+[Timer]
+OnCalendar=hourly
+Persistent=true
+RandomizedDelaySec=2m
+Unit=privacy-desk-automation.service
+
+[Install]
+WantedBy=timers.target
