@@ -64,9 +64,9 @@ class WebApiTests(unittest.TestCase):
         response = client.post("/api/tools/fdb_send", auth=AUTH, json={"arguments": {}})
         self.assertEqual(response.status_code, 400)
 
-    @patch("fuck_data_brokers.storage.load", return_value={"profile": {"email": "privacy@gmail.com"}})
+    @patch("fuck_data_brokers.storage.load", return_value={"profile": {"email": "privacy@example.com"}})
     def test_mail_secret_is_saved_but_never_returned(self, load_state):
-        payload = {"provider": "gmail", "address": "privacy@gmail.com", "smtp_user": "privacy@gmail.com",
+        payload = {"provider": "gmail", "address": "privacy@example.com", "smtp_user": "privacy@example.com",
                    "app_password": "fake-app-password-1234", "smtp_host": "smtp.gmail.com",
                    "smtp_port": 587, "imap_host": "imap.gmail.com"}
         saved = client.post("/api/mail", auth=AUTH, json=payload)
@@ -78,9 +78,9 @@ class WebApiTests(unittest.TestCase):
         self.assertNotIn("app_password", visible.json())
         self.assertNotIn("fake-app-password-1234", visible.text)
 
-    @patch("fuck_data_brokers.storage.load", return_value={"profile": {"email": "privacy@tuta.com"}})
+    @patch("fuck_data_brokers.storage.load", return_value={"profile": {"email": "different@example.org"}})
     def test_mail_sender_must_match_profile(self, load_state):
-        payload = {"provider": "gmail", "address": "privacy@gmail.com", "smtp_user": "privacy@gmail.com",
+        payload = {"provider": "gmail", "address": "privacy@example.com", "smtp_user": "privacy@example.com",
                    "app_password": "fake-app-password-1234", "smtp_host": "smtp.gmail.com",
                    "smtp_port": 587, "imap_host": "imap.gmail.com"}
         response = client.post("/api/mail", auth=AUTH, json=payload)
