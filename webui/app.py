@@ -7,7 +7,7 @@ import os
 from pathlib import Path
 from typing import Any
 
-from fastapi import Depends, FastAPI, HTTPException, Request, status
+from fastapi import Depends, FastAPI, HTTPException, Query, Request, status
 from fastapi.responses import FileResponse
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from pydantic import BaseModel, ConfigDict, Field
@@ -122,6 +122,15 @@ def run_tool(name: str, request: ToolRequest, _: str = Depends(require_auth)):
     except Exception:
         log.exception("Unexpected error while running tool %s", name)
         return {"ok": False, "error": "Unerwarteter interner Fehler. Details stehen im Dienstprotokoll."}
+
+
+@app.get("/api/requests")
+def requests_view(query: str = Query(default="", max_length=120), page: int = Query(default=1, ge=1),
+                  _: str = Depends(require_auth)):
+    from fuck_data_brokers import storage, tracker
+    with storage.one_at_a_time():
+        state = storage.load()
+        return tracker.listing(state, text=query, page=page, hide=False, size=50)
 
 
 @app.get("/outbox/{page}", include_in_schema=False)
