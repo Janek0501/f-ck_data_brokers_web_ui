@@ -4,6 +4,12 @@ from __future__ import annotations
 import hmac
 import logging
 import os
+import json
+import re
+import imaplib
+import smtplib
+import ssl
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
 
@@ -27,6 +33,39 @@ security = HTTPBasic(auto_error=False)
 app = FastAPI(title="Privacy Desk", docs_url=None, redoc_url=None, openapi_url=None)
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
 SEND_TOOL = "fdb_send"
+
+AUTOMATION_FILE = Path(os.environ.get("FDB_HOME") or Path.home() / ".fuck_data_brokers") / "automation.json"
+GMAIL_DOMAIN = re.compile(r"@(gmail\\.com|googlemail\\.com)$", re.I)
+
+
+def load_automation() -> dict[str, Any]:
+    try:
+        data = json.loads(AUTOMATION_FILE.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def save_automation(data: dict[str, Any]) -> None:
+    AUTOMATION_FILE.parent.mkdir(parents=True, exist_ok=True)
+    temp = AUTOMATION_FILE.with_suffix(".tmp")
+    temp.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+    os.chmod(temp, 0o600)
+    os.replace(temp, AUTOMATION_FILE)
+    os.chmod(AUTOMATION_FILE, 0o600)
+
+
+def verify_gmail(address: str, password: str) -> None:
+    context = ssl.create_default_context()
+    with smtplib.SMTP("smtp.gmail.com", 587, timeout=20) as smtp:
+        smtp.ehlo()
+        smtp.starttls(context=context)
+        smtp.ehlo()
+        smtp.login(address, password)
+    with imaplib.IMAP4_SSL("imap.gmail.com", 993, ssl_context=context, timeout=20) as imap:
+        imap.login(address, password)
+        imap.logout()
+
 
 
 class ToolRequest(BaseModel):
@@ -144,6 +183,67 @@ def run_tool(name: str, request: ToolRequest, _: str = Depends(require_auth)):
         log.exception("Unexpected error while running tool %s", name)
         return {"ok": False, "error": "Unerwarteter interner Fehler. Details stehen im Dienstprotokoll."}
 
+
+
+
+@app.get("/api/automation")
+def automation_status(_: str = Depends(require_auth)):
+    config = load_automation()
+    return {
+        "enabled": bool(config.get("enabled")),
+        "weekly_limit": int(config.get("weekly_limit", 20)),
+        "weekday": "Sonntag", "time": "03:15",
+        "gmail_address": config.get("gmail_address", ""),
+        "password_configured": bool(config.get("app_password")),
+        "last_run": config.get("last_run", ""),
+        "last_result": config.get("last_result", {}),
+    }
+
+
+class AutomationRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+    enabled: bool = True
+    weekly_limit: int = Field(default=20, ge=1, le=20)
+    gmail_address: str = Field(min_length=6, max_length=254)
+    app_password: str | None = Field(default=None, max_length=100)
+
+
+@app.post("/api/automation")
+def save_automation_settings(request: AutomationRequest, _: str = Depends(require_auth)):
+    address = request.gmail_address.strip().lower()
+    if not GMAIL_DOMAIN.search(address):
+        raise HTTPException(422, "Bitte eine Gmail-Adresse (@gmail.com oder @googlemail.com) eintragen.")
+    from fuck_data_brokers import storage
+    profile = storage.load().get("profile") or {}
+    if profile.get("email", "").strip().lower() != address:
+        raise HTTPException(422, "Die Absenderadresse im Privacy-Desk-Profil muss mit dieser Gmail-Adresse übereinstimmen. Bitte zuerst das Profil aktualisieren.")
+    current = load_automation()
+    password = (request.app_password or "").replace(" ", "").strip() or current.get("app_password", "")
+    if request.enabled and not password:
+        raise HTTPException(422, "Bitte zuerst ein Gmail-App-Passwort hinterlegen.")
+    if request.enabled:
+        try:
+            verify_gmail(address, password)
+        except Exception:
+            raise HTTPException(400, "Gmail-Anmeldung fehlgeschlagen. Prüfe App-Passwort, 2-Faktor-Anmeldung und IMAP-Einstellung.") from None
+    current.update({"enabled": request.enabled, "weekly_limit": request.weekly_limit,
+                    "gmail_address": address, "app_password": password,
+                    "provider": "gmail", "weekday": 6, "hour": 3, "minute": 15})
+    save_automation(current)
+    return {"ok": True, "enabled": current["enabled"], "password_configured": bool(password)}
+
+
+@app.post("/api/automation/test")
+def test_gmail_connection(_: str = Depends(require_auth)):
+    config = load_automation()
+    if not config.get("gmail_address") or not config.get("app_password"):
+        raise HTTPException(400, "Bitte zuerst Gmail-Adresse und App-Passwort speichern.")
+    try:
+        verify_gmail(config["gmail_address"], config["app_password"])
+        return {"ok": True, "message": "Gmail SMTP und IMAP erfolgreich authentifiziert."}
+    except Exception:
+        log.warning("Gmail connection test failed")
+        raise HTTPException(400, "Gmail-Verbindung fehlgeschlagen. Prüfe App-Passwort, 2-Faktor-Anmeldung und IMAP-Einstellung.") from None
 
 
 @app.post("/api/automation/run")
