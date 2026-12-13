@@ -52,7 +52,42 @@ ReadWritePaths=$DATA_DIR
 [Install]
 WantedBy=multi-user.target
 EOF
+cat > /etc/systemd/system/privacy-desk-weekly.service <<EOF
+[Unit]
+Description=Privacy Desk weekly broker and email automation
+After=network-online.target privacy-desk.service
+Wants=network-online.target
+[Service]
+Type=oneshot
+User=$APP_USER
+Group=$APP_USER
+WorkingDirectory=$APP_DIR
+EnvironmentFile=/etc/privacy-desk.env
+Environment=PYTHONUNBUFFERED=1
+ExecStart=$APP_DIR/.venv/bin/python $APP_DIR/webui/automation_runner.py
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=$DATA_DIR
+EOF
+cat > /etc/systemd/system/privacy-desk-weekly.timer <<'EOF'
+[Unit]
+Description=Run Privacy Desk automation every Sunday at 03:15
+
+[Timer]
+OnCalendar=Sun *-*-* 03:15:00
+Persistent=true
+RandomizedDelaySec=10m
+Unit=privacy-desk-weekly.service
+
+[Install]
+WantedBy=timers.target
+EOF
 systemctl daemon-reload
 systemctl enable --now privacy-desk
+systemctl enable --now privacy-desk-weekly.timer
 echo "Privacy Desk installiert. Status: systemctl status privacy-desk"
 echo "Port: $WEB_PORT"
+echo "Wochenlauf: jeden Sonntag zwischen 03:15 und 03:25 (wenn in der Weboberfläche aktiviert)."
