@@ -21,6 +21,8 @@ jobs:
           python -m pip install -r webui/requirements.txt httpx
       - name: Compile Python sources
         run: python -m compileall -q src webui
+      - name: Check browser JavaScript syntax
+        run: node --check webui/static/app.js
       - name: Check deployment shell syntax
         run: |
           bash -n deploy/proxmox/create-ct.sh
