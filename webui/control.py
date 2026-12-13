@@ -125,11 +125,13 @@ def test_mail():
 @router.get("/automation")
 def get_automation():
     cfg = read_json("automation-config.json", AutomationConfig().model_dump())
+    mail = read_json("mail-config.json", {})
+    from fuck_data_brokers import storage
+    profile_email = str((storage.load().get("profile") or {}).get("email") or "").strip().lower()
+    sender_matches = bool(profile_email and profile_email == str(mail.get("address") or "").strip().lower())
     return {**cfg, "last_run": read_json("automation-state.json", {}).get("last_run"),
             "timer": "hourly-check", "send_automatically": False,
-            "mail_configured": bool(read_json("mail-config.json", {}).get("app_password")) and
-                               str((__import__("fuck_data_brokers").storage.load().get("profile") or {}).get("email") or "").strip().lower() ==
-                               str(read_json("mail-config.json", {}).get("address") or "").strip().lower()}
+            "mail_configured": bool(mail.get("app_password")) and sender_matches}
 
 
 @router.put("/automation")
@@ -158,6 +160,9 @@ def run_now():
         os.environ.update({"FDB_SMTP_USER": mail["smtp_user"], "FDB_SMTP_PASS": mail["app_password"],
                            "FDB_SMTP_HOST": mail["smtp_host"], "FDB_SMTP_PORT": str(mail["smtp_port"]),
                            "FDB_IMAP_HOST": mail["imap_host"]})
+    else:
+        for key in ("FDB_SMTP_USER", "FDB_SMTP_PASS", "FDB_SMTP_HOST", "FDB_SMTP_PORT", "FDB_IMAP_HOST"):
+            os.environ.pop(key, None)
     cfg = read_json("automation-config.json", AutomationConfig().model_dump())
     result = mcp_server.call_tool("fdb_routine", {"limit": min(50, max(1, int(cfg.get("limit", 20)))),
                                                   "read_inbox": "yes" if cfg.get("read_inbox") and mail_ready else ""})
