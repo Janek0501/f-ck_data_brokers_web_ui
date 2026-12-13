@@ -2,18 +2,20 @@
 from __future__ import annotations
 
 import hmac
+import logging
 import os
 from pathlib import Path
 from typing import Any
 
-from fastapi import Depends, FastAPI, HTTPException, status
+from fastapi import Depends, FastAPI, HTTPException, Request, status
 from fastapi.responses import FileResponse
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, ConfigDict, Field
 from starlette.staticfiles import StaticFiles
 
-from fuck_data_brokers import mcp_server
+from fuck_data_brokers import errors, laws, mcp_server
 
+log = logging.getLogger("privacy_desk")
 BASE = Path(__file__).resolve().parent
 STATIC = BASE / "static"
 USERNAME = os.environ.get("FDB_WEB_USER", "admin")
@@ -24,12 +26,11 @@ if len(PASSWORD) < 20:
 security = HTTPBasic(auto_error=False)
 app = FastAPI(title="Privacy Desk", docs_url=None, redoc_url=None, openapi_url=None)
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
-
-# Mail sending is deliberately separated from all other actions.
 SEND_TOOL = "fdb_send"
 
 
 class ToolRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
     arguments: dict[str, Any] = Field(default_factory=dict)
     confirm_send: bool = False
 
@@ -44,6 +45,17 @@ def require_auth(credentials: HTTPBasicCredentials | None = Depends(security)) -
     return credentials.username
 
 
+@app.middleware("http")
+async def security_headers(request: Request, call_next):
+    response = await call_next(request)
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "DENY"
+    response.headers["Referrer-Policy"] = "no-referrer"
+    response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
+    response.headers["Cache-Control"] = "no-store"
+    return response
+
+
 @app.get("/", include_in_schema=False)
 def index(_: str = Depends(require_auth)):
     return FileResponse(STATIC / "index.html")
@@ -56,11 +68,20 @@ def health(_: str = Depends(require_auth)):
 
 @app.get("/api/tools")
 def tools(_: str = Depends(require_auth)):
-    return [
-        {"name": name, "description": description, "fields": fields, "required": required,
-         "requires_confirmation": name == SEND_TOOL}
-        for name, description, fields, required in mcp_server.TOOLS
-    ]
+    definitions = []
+    for name, description, fields, required in mcp_server.TOOLS:
+        choices = {}
+        if "place" in fields:
+            choices["place"] = [{"value": key, "label": value[0]} for key, value in laws.PLACES.items()]
+        for key in ("reply_only", "undo", "read_inbox", "on"):
+            if key in fields:
+                choices[key] = [{"value": "", "label": "Nicht ändern / nicht angeben"},
+                                {"value": "yes", "label": "Ja"}, {"value": "no", "label": "Nein"}]
+        definitions.append({
+            "name": name, "description": description, "fields": fields, "required": required,
+            "choices": choices, "requires_confirmation": name == SEND_TOOL,
+        })
+    return definitions
 
 
 @app.get("/api/status")
@@ -70,16 +91,29 @@ def status_view(_: str = Depends(require_auth)):
 
 @app.post("/api/tools/{name}")
 def run_tool(name: str, request: ToolRequest, _: str = Depends(require_auth)):
-    known = {item[0] for item in mcp_server.TOOLS}
-    if name not in known:
-        raise HTTPException(404, "Unknown action")
+    definition = next((item for item in mcp_server.TOOLS if item[0] == name), None)
+    if definition is None:
+        raise HTTPException(404, "Unbekannte Aktion")
+    _, _, fields, required = definition
+    unknown = set(request.arguments) - set(fields)
+    if unknown:
+        raise HTTPException(422, "Unbekannte Eingabefelder: " + ", ".join(sorted(unknown)))
+    missing = [key for key in required if not str(request.arguments.get(key, "")).strip()]
+    if missing:
+        raise HTTPException(422, "Bitte Pflichtfelder ausfüllen: " + ", ".join(missing))
+    for key, value in request.arguments.items():
+        if not isinstance(value, (str, int, float, bool)) or len(str(value)) > 20000:
+            raise HTTPException(422, f"Ungültiger oder zu langer Wert für {key}")
+        request.arguments[key] = str(value)
     if name == SEND_TOOL and not request.confirm_send:
-        raise HTTPException(400, "Sending requires explicit confirmation")
+        raise HTTPException(400, "Versand erfordert eine ausdrückliche Bestätigung.")
     try:
         return {"ok": True, "result": mcp_server.call_tool(name, request.arguments)}
-    except Exception as exc:
-        # Keep the service alive; do not expose tracebacks or server paths.
+    except errors.Oops as exc:
         return {"ok": False, "error": str(exc)}
+    except Exception:
+        log.exception("Unexpected error while running tool %s", name)
+        return {"ok": False, "error": "Unerwarteter interner Fehler. Details stehen im Dienstprotokoll."}
 
 
 @app.get("/api/profile")
