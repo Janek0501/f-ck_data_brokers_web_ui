@@ -1,6 +1,7 @@
 const $ = (s) => document.querySelector(s);
 let tools = [];
 let activeTool = null;
+let requestPage = 1;
 const titles = { overview: "Übersicht", brokers: "Broker & Daten", requests: "Anfragen", actions: "Aktionen" };
 const labels = {
   name: "Vollständiger Name", email: "E-Mail-Adresse", email2: "Weitere bekannte E-Mail-Adressen",
@@ -37,6 +38,7 @@ function show(view) {
   $("#" + view).classList.remove("hidden");
   document.querySelectorAll(".nav").forEach(el => el.classList.toggle("active", el.dataset.view === view));
   $("#page-title").textContent = titles[view] || "Privacy Desk";
+  if (view === "requests") loadRequests(false);
 }
 document.querySelectorAll(".nav").forEach(button => button.addEventListener("click", () => show(button.dataset.view)));
 
@@ -76,11 +78,35 @@ async function loadStatus(showMessage = false) {
       '<article class="stat"><small>' + esc(key) +
       '</small><strong>' + esc(value) + '</strong><span>Aktueller Stand</span></article>').join("") ||
       '<article class="stat"><small>STATUS</small><strong>Bereit</strong><span>API erreichbar</span></article>';
-    displayResult($("#request-results"), data);
+    await loadRequests(false);
     if (showMessage) toast("Status aktualisiert");
   } catch (error) {
     $("#stats").innerHTML = '<article class="stat"><small>VERBINDUNG</small><strong>Fehler</strong><span>' + esc(error.message) + '</span></article>';
     toast(error.message);
+  }
+}
+async function loadRequests(resetPage = false) {
+  if (resetPage) requestPage = 1;
+  const query = $("#request-search")?.value.trim() || "";
+  const target = $("#request-results");
+  try {
+    const params = new URLSearchParams({ query, page: String(requestPage) });
+    const data = await api("/api/requests?" + params.toString());
+    requestPage = data.page;
+    target.innerHTML = '<div class="request-count">' + esc(data.requests) + ' Anfragen insgesamt</div>' +
+      (data.rows.length ? data.rows.map(item =>
+        '<article class="request-item"><div><b>' + esc(item.company) + '</b><span class="request-state">' +
+        esc(item.state) + '</span></div><div class="request-meta">Referenz: <code>' + esc(item.ref) +
+        '</code> · Gesendet: ' + esc(item.sent || "noch nicht versendet") +
+        (item.theirs ? ' · Broker-Referenz: ' + esc(item.theirs) : '') +
+        '</div></article>').join("") : '<p class="muted">Noch keine passenden Anfragen vorhanden.</p>');
+    $("#request-pagination").classList.toggle("hidden", data.pages <= 1);
+    $("#request-page-info").textContent = "Seite " + data.page + " von " + data.pages;
+    $("#request-prev").disabled = data.page <= 1;
+    $("#request-next").disabled = data.page >= data.pages;
+  } catch (error) {
+    target.textContent = "Anfragen konnten nicht geladen werden: " + error.message;
+    $("#request-pagination").classList.add("hidden");
   }
 }
 function fieldMarkup(tool, key, description) {
@@ -173,6 +199,13 @@ $("#tool-form").addEventListener("submit", async event => {
 document.querySelectorAll("[data-tool]").forEach(button =>
   button.addEventListener("click", () => openTool(button.dataset.tool)));
 $("#refresh").addEventListener("click", () => loadStatus(true));
+$("#requests-refresh").addEventListener("click", () => loadRequests(false));
+$("#search-requests").addEventListener("click", () => loadRequests(true));
+$("#request-search").addEventListener("keydown", event => {
+  if (event.key === "Enter") loadRequests(true);
+});
+$("#request-prev").addEventListener("click", () => { requestPage = Math.max(1, requestPage - 1); loadRequests(false); });
+$("#request-next").addEventListener("click", () => { requestPage += 1; loadRequests(false); });
 function displayBrokerResults(response) {
   const target = $("#broker-results");
   const data = response?.result;
