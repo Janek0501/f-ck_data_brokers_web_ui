@@ -26,7 +26,49 @@ pct exec 230 -- hostname -I
 pct exec 230 -- systemctl status privacy-desk --no-pager
 ```
 
-Weboberfläche: `http://IP-DES-CT:8787`. Für den ersten Betrieb nur im vertrauenswürdigen Heimnetz oder VPN freigeben. Für externen Zugriff TLS über einen Reverse Proxy verwenden und den Dienst nicht direkt ins Internet exponieren.
+Weboberfläche: `http://IP-DES-CT:8787`. Für den ersten Betrieb nur im vertrauenswürdigen Heimnetz oder VPN freigeben. HTTP Basic über unverschlüsseltes HTTP schützt das Passwort nicht auf dem Transportweg. Für externen Zugriff TLS über einen Reverse Proxy verwenden und den Dienst nicht direkt ins Internet exponieren.
+
+## Erster Start
+
+1. Mit den Zugangsdaten aus `/etc/privacy-desk.env` anmelden.
+2. Unter „Profil einrichten“ Name, E-Mail und den passenden Rechtsraum auswählen. Die Auswahl ist absichtlich nicht vorbelegt.
+3. Unter „Broker & Daten“ die Brokerliste importieren und durchsuchen.
+4. Unter „Aktionen“ zuerst Briefe erstellen. Es wird dabei nichts versendet.
+5. Die Schaltfläche „Briefentwürfe öffnen“ zeigt die persönliche Sendeseite direkt in der Weboberfläche. Dort jeden Brief prüfen und über das eigene Mailprogramm versenden. Danach in „Aktionen“ `fdb_mark_sent` mit den gesendeten Referenzen ausführen. Alternativ kann die Versandfunktion konfiguriert werden.
+
+Die Formularseite wird nach `fdb_forms` ebenfalls direkt über „Formulare öffnen“ erreichbar. CAPTCHA und Absenden bleiben manuelle Schritte.
+
+## Optional: Versand über das eigene Postfach
+
+Der integrierte SMTP-Versand benötigt ein App-Passwort des Mailproviders. Das normale Kontopasswort nicht verwenden. Im CT:
+
+```bash
+nano /etc/privacy-desk.env
+```
+
+Dort ergänzen:
+
+```ini
+FDB_SMTP_PASS=DEIN_APP_PASSWORT
+```
+
+Optional, falls der Server nicht automatisch erkannt wird:
+
+```ini
+FDB_SMTP_USER=deine-mailadresse@example.net
+FDB_SMTP_HOST=smtp.example.net
+FDB_SMTP_PORT=587
+# Für implizites TLS auf Port 465:
+# FDB_SMTP_PORT=465
+```
+
+Danach:
+
+```bash
+systemctl restart privacy-desk
+```
+
+Die Datei enthält ein Geheimnis und muss root-only bleiben (`chmod 600 /etc/privacy-desk.env`). Der Versand über das Dashboard erfordert weiterhin eine gesonderte Bestätigung. Outlook.com/Hotmail/Live werden vom SMTP-Login des Originalprojekts nicht unterstützt; dafür die manuelle Sendeseite verwenden. Ohne SMTP-Konfiguration bleibt der manuelle Weg vollständig nutzbar.
 
 ## Updates
 
@@ -52,4 +94,4 @@ systemctl restart privacy-desk
 
 FastAPI stellt die vorhandenen MCP-Tools bereit. Die Oberfläche ist bewusst ein schlanker, dynamischer Tool-Client. Die Formulare übernehmen die Felddefinitionen aus dem Original. Damit bleiben auch neue MCP-Funktionen sichtbar, ohne die Geschäftslogik erneut zu implementieren.
 
-Die erste Version ist ein funktionsfähiges Integrationsgerüst. Vor produktivem Versand müssen Installation, Anmeldung, Profileinrichtung, Statusabfrage und die Entwurfserstellung im Ziel-CT getestet werden. E-Mail-Versand bleibt bis dahin manuell bzw. separat bestätigt.
+Die Web-API prüft Anmeldung, Pflichtfelder und unbekannte Eingaben; Versand ist zusätzlich durch eine explizite Bestätigung geschützt. Die erzeugten Send- und Formularseiten sind nur nach Anmeldung abrufbar. GitHub Actions prüft Python-Import, Shell-Syntax sowie zentrale API-Sicherheits- und Validierungsfälle. Ein echter Proxmox-CT-Installations- und End-to-End-Mailtest steht weiterhin aus. Vor dem produktiven Einsatz deshalb zunächst einen CT-Backup erstellen und den vollständigen Ablauf mit einem Testprofil bzw. wenigen ausgewählten Brokern durchspielen.
