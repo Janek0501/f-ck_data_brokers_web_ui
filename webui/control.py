@@ -6,7 +6,6 @@ import json
 import os
 import smtplib
 import ssl
-import stat
 from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any
@@ -86,6 +85,11 @@ def save_mail(config: MailConfig):
         raise HTTPException(422, "Für diese erste Version sind ausschließlich die offiziellen Gmail-Server zugelassen.")
     if config.address.lower() != config.smtp_user.lower():
         raise HTTPException(422, "Gmail-Absender und SMTP-Anmeldename müssen übereinstimmen.")
+    from fuck_data_brokers import storage
+    profile = (storage.load().get("profile") or {})
+    profile_address = str(profile.get("email") or "").strip().lower()
+    if profile_address and profile_address != config.address.lower():
+        raise HTTPException(409, "Die Gmail-Adresse muss der im Privacy-Desk-Profil hinterlegten Absenderadresse entsprechen. Bitte ändere zuerst das Profil über „Profil einrichten“ oder verwende die dort eingetragene Gmail-Adresse. So wird kein falscher Absender vorgetäuscht.")
     write_json("mail-config.json", config.model_dump())
     return {"ok": True, "configured": True, "address": config.address, "password_saved": True}
 
@@ -146,7 +150,15 @@ def run_now():
         os.environ.update({"FDB_SMTP_USER": mail["smtp_user"], "FDB_SMTP_PASS": mail["app_password"],
                            "FDB_SMTP_HOST": mail["smtp_host"], "FDB_SMTP_PORT": str(mail["smtp_port"]),
                            "FDB_IMAP_HOST": mail["imap_host"]})
-    result = mcp_server.call_tool("fdb_routine", {"limit": 20, "read_inbox": "yes" if mail.get("app_password") else ""})
+    cfg = read_json("automation-config.json", AutomationConfig().model_dump())
+    result = mcp_server.call_tool("fdb_routine", {"limit": min(50, max(1, int(cfg.get("limit", 20)))),
+                                                  "read_inbox": "yes" if cfg.get("read_inbox") and mail.get("app_password") else ""})
+    stamp = datetime.now(timezone.utc).astimezone().isoformat()
+    state = read_json("automation-state.json", {})
+    state.update(last_run=stamp, result=result)
+    write_json("automation-state.json", state)
+    with (home() / "automation.log").open("a", encoding="utf-8") as log:
+        log.write(stamp + " " + json.dumps(result, ensure_ascii=False) + "\n")
     return {"ok": True, "result": result}
 
 
