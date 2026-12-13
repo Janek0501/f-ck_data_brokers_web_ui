@@ -59,4 +59,4 @@ systemctl enable --now privacy-desk
 systemctl enable --now privacy-desk-automation.timer
 echo "Privacy Desk installiert. Status: systemctl status privacy-desk"
 echo "Port: $WEB_PORT"
-echo "Wochenautomatik: systemctl status privacy-desk-automation.timer"\necho "Wochenautomatik: systemctl status privacy-desk-automation.timer"
+echo "Wochenautomatik: systemctl status privacy-desk-automation.timer"
