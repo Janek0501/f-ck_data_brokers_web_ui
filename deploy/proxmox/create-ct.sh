@@ -19,6 +19,7 @@ pveam download "$TEMPLATE_STORAGE" "$TEMPLATE"
 ROOTPW="$(openssl rand -base64 24 | tr -d '/+=' | cut -c1-24)"
 pct create "$CTID" "$TEMPLATE_STORAGE:vztmpl/$TEMPLATE" --hostname "$HOSTNAME" --unprivileged 1 --cores "$CORES" --memory "$MEMORY" --swap 512 --rootfs "$STORAGE:$DISK" --net0 "name=eth0,bridge=$BRIDGE,ip=dhcp,ip6=auto" --onboot 1 --features nesting=0 --password "$ROOTPW"
 pct start "$CTID"
+pct exec "$CTID" -- bash -lc "apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y curl ca-certificates"
 for i in {1..30}; do pct exec "$CTID" -- ping -c1 -W1 1.1.1.1 >/dev/null 2>&1 && break; sleep 2; done
 pct exec "$CTID" -- bash -lc "curl -fsSL '$REPO_RAW' -o /root/install-in-ct.sh && bash /root/install-in-ct.sh"
 echo
