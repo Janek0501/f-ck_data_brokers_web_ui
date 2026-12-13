@@ -2,7 +2,7 @@ const $ = (s) => document.querySelector(s);
 let tools = [];
 let activeTool = null;
 let requestPage = 1;
-const titles = { overview: "Übersicht", brokers: "Broker & Daten", requests: "Anfragen", actions: "Aktionen" };
+const titles = { overview: "Übersicht", brokers: "Broker & Daten", requests: "Anfragen", actions: "Aktionen", automation: "Automatisierung" };
 const labels = {
   name: "Vollständiger Name", email: "E-Mail-Adresse", email2: "Weitere bekannte E-Mail-Adressen",
   city: "Ort / Stadt", region: "Region / Bundesland", country: "Land", place: "Rechtsraum",
@@ -38,7 +38,7 @@ function show(view) {
   $("#" + view).classList.remove("hidden");
   document.querySelectorAll(".nav").forEach(el => el.classList.toggle("active", el.dataset.view === view));
   $("#page-title").textContent = titles[view] || "Privacy Desk";
-  if (view === "requests") loadRequests(false);
+  if (view === "requests") loadRequests(false);\n  if (view === "automation") loadAutomation();
 }
 document.querySelectorAll(".nav").forEach(button => button.addEventListener("click", () => show(button.dataset.view)));
 
@@ -239,3 +239,58 @@ $("#broker-search").addEventListener("keydown", event => {
 });
 loadTools();
 loadStatus(false);
+
+
+async function loadAutomation() {
+  try {
+    const data = await api("/api/automation");
+    $("#automation-enabled").checked = data.enabled;
+    $("#gmail-address").value = data.gmail_address || "";
+    $("#weekly-limit").value = String(data.weekly_limit || 20);
+    $("#gmail-app-password").placeholder = data.password_configured ? "App-Passwort ist gespeichert" : "16-stelliges App-Passwort";
+    $("#automation-state").textContent = data.enabled ? "Aktiv" : "Deaktiviert";
+    $("#automation-state").classList.toggle("success", data.enabled);
+    $("#automation-last-run").textContent = data.last_run || "Noch kein Lauf protokolliert.";
+    $("#automation-last-result").textContent = data.last_result ? JSON.stringify(data.last_result, null, 2) : "Noch keine Ergebnisse.";
+  } catch (error) { toast(error.message); }
+}
+
+$("#automation-form")?.addEventListener("submit", async event => {
+  event.preventDefault();
+  const button = event.submitter;
+  button.disabled = true;
+  try {
+    const payload = {
+      enabled: $("#automation-enabled").checked,
+      gmail_address: $("#gmail-address").value.trim(),
+      weekly_limit: Number($("#weekly-limit").value),
+      app_password: $("#gmail-app-password").value
+    };
+    await api("/api/automation", { method: "POST", body: JSON.stringify(payload) });
+    $("#gmail-app-password").value = "";
+    toast("Automatisierungseinstellungen gespeichert.");
+    await loadAutomation();
+  } catch (error) { toast(error.message); }
+  finally { button.disabled = false; }
+});
+
+$("#gmail-test")?.addEventListener("click", async () => {
+  try {
+    await api("/api/automation/test", { method: "POST", body: "{}" });
+    toast("Gmail SMTP und IMAP funktionieren.");
+  } catch (error) { toast(error.message); }
+});
+
+$("#automation-run")?.addEventListener("click", async () => {
+  const button = $("#automation-run");
+  button.disabled = true;
+  button.textContent = "Lauf wird ausgeführt …";
+  try {
+    const result = await api("/api/automation/run", { method: "POST", body: "{}" });
+    $("#automation-last-result").textContent = JSON.stringify(result, null, 2);
+    toast("Automatiklauf abgeschlossen.");
+    await loadAutomation();
+    await loadStatus(false);
+  } catch (error) { toast(error.message); }
+  finally { button.disabled = false; button.textContent = "Jetzt einmal ausführen"; }
+});
