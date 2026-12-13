@@ -244,8 +244,9 @@ loadStatus(false);
 async function loadSettings() {
   try {
     const [mail, auto] = await Promise.all([api("/api/mail"), api("/api/automation")]);
-    $("#mail-status").textContent = mail.configured ? "Verbunden gespeichert" : "Nicht eingerichtet";
+    $("#mail-status").textContent = mail.configured ? (mail.sender_matches ? "Zugang gespeichert" : "Profil-Absender weicht ab") : "Nicht eingerichtet";
     $("#mail-address").value = mail.address || "";
+    if (mail.configured && !mail.sender_matches) $("#mail-output").textContent = "Gmail ist eingerichtet, stimmt aber nicht mit der Absenderadresse im Privacy-Desk-Profil überein. Postfachabruf wird deshalb nicht aktiviert.";
     $("#mail-password").value = "";
     $("#mail-password").placeholder = mail.password_saved ? "Gespeichertes Passwort bleibt verborgen" : "Google-App-Passwort";
     $("#auto-enabled").value = String(!!auto.enabled);
