@@ -13,7 +13,7 @@ from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from pydantic import BaseModel, ConfigDict, Field
 from starlette.staticfiles import StaticFiles
 
-from fuck_data_brokers import errors, laws, mcp_server
+from fuck_data_brokers import errors, laws, mcp_server, replies
 
 log = logging.getLogger("privacy_desk")
 BASE = Path(__file__).resolve().parent
@@ -73,10 +73,18 @@ def tools(_: str = Depends(require_auth)):
         choices = {}
         if "place" in fields:
             choices["place"] = [{"value": key, "label": value[0]} for key, value in laws.PLACES.items()]
-        for key in ("reply_only", "undo", "read_inbox", "on"):
-            if key in fields:
-                choices[key] = [{"value": "", "label": "Nicht ändern / nicht angeben"},
-                                {"value": "yes", "label": "Ja"}, {"value": "no", "label": "Nein"}]
+        if "kind" in fields:
+            choices["kind"] = [{"value": key, "label": key.replace("_", " ")}
+                               for key in replies.MEANING if key != "unclear"]
+        if "reply_only" in fields:
+            choices["reply_only"] = [{"value": "", "label": "Nein (Standard)"}, {"value": "yes", "label": "Ja"}]
+        if "undo" in fields:
+            choices["undo"] = [{"value": "", "label": "Nicht wieder aufnehmen"}, {"value": "yes", "label": "Wieder aufnehmen"}]
+        if "read_inbox" in fields:
+            choices["read_inbox"] = [{"value": "", "label": "Nein"}, {"value": "yes", "label": "Ja, vorher Postfach prüfen"}]
+        if "on" in fields:
+            choices["on"] = [{"value": "", "label": "Nur Status anzeigen"},
+                             {"value": "yes", "label": "Ja, einschließen"}, {"value": "no", "label": "Nein, ausschließen"}]
         definitions.append({
             "name": name, "description": description, "fields": fields, "required": required,
             "choices": choices, "requires_confirmation": name == SEND_TOOL,
