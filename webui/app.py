@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import hmac
+import os
 import logging
 import os
 from pathlib import Path
@@ -42,7 +43,24 @@ def require_auth(credentials: HTTPBasicCredentials | None = Depends(security)) -
     pass_ok = hmac.compare_digest(credentials.password.encode(), PASSWORD.encode())
     if not (user_ok and pass_ok):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, headers={"WWW-Authenticate": "Basic"})
+
     return credentials.username
+
+
+def load_mail_environment() -> None:
+    """Load the locally stored app password only into this process; never expose it via an API response."""
+    from .control import read_json
+    mail = read_json("mail-config.json", {})
+    if mail.get("app_password"):
+        os.environ.update({
+            "FDB_SMTP_USER": mail["smtp_user"], "FDB_SMTP_PASS": mail["app_password"],
+            "FDB_SMTP_HOST": mail["smtp_host"], "FDB_SMTP_PORT": str(mail["smtp_port"]),
+            "FDB_IMAP_HOST": mail["imap_host"],
+        })
+
+
+from .control import router as control_router
+app.include_router(control_router, dependencies=[Depends(require_auth)])
 
 
 @app.middleware("http")
