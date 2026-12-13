@@ -32,7 +32,7 @@ jobs:
           FDB_WEB_USER: ci
           FDB_WEB_PASSWORD: ci-test-password-that-is-long-enough
           FDB_HOME: /tmp/fdb-ci-state
-        run: python -m unittest discover -s tests -p 'test_webui.py' -v
+        run: python -m unittest discover -s webui/tests -p 'test_webui.py' -v
       - name: Import FastAPI application
         env:
           FDB_WEB_USER: ci
