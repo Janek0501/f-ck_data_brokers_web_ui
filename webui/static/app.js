@@ -288,7 +288,7 @@ $("#run-automation").addEventListener("click", async () => {
   finally { button.disabled=false; button.textContent="Jetzt manuell ausführen"; }
 });
 async function refreshAutomationLog() {
-  try { const data=await api("/api/automation/log"); $("#automation-log").textContent=data.lines.length ? data.lines.join("\\n") : "Noch keine Läufe protokolliert."; }
+  try { const data=await api("/api/automation/log"); $("#automation-log").textContent=data.lines.length ? data.lines.join("\n") : "Noch keine Läufe protokolliert."; }
   catch(error) { $("#automation-log").textContent=error.message; }
 }
 $("#refresh-log").addEventListener("click", refreshAutomationLog);
