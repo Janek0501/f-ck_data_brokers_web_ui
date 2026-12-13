@@ -95,10 +95,11 @@ function fieldMarkup(tool, key, description) {
       choices.map(option => '<option value="' + esc(option.value) + '">' + esc(option.label) + '</option>').join("") + '</select>';
   } else if (key === "limit") {
     control = '<input id="' + id + '" name="' + key + '" type="number" min="1" max="500" inputmode="numeric" placeholder="20">';
-  } else if (["text", "phrase"].includes(key) && description.length > 100) {
-    control = '<textarea id="' + id + '" name="' + key + '" rows="5"' + (required ? " required" : "") + '></textarea>';
+  } else if ((key === "text" && tool.name === "fdb_read_reply") || (["text", "phrase"].includes(key) && description.length > 100)) {
+    control = '<textarea id="' + id + '" name="' + key + '" rows="7"' + (required ? " required" : "") + ' placeholder="Antwort inklusive Betreff hier einfügen …"></textarea>';
   } else {
-    control = '<input id="' + id + '" name="' + key + '" type="text" autocomplete="off" placeholder="' + esc(description) + '"' + (required ? " required" : "") + '>';
+    const inputType = key === "email" ? "email" : key === "url" || key === "website" ? "url" : "text";
+    control = '<input id="' + id + '" name="' + key + '" type="' + inputType + '" autocomplete="off" placeholder="' + esc(description) + '"' + (required ? " required" : "") + '>';
   }
   return '<div class="field"><label for="' + id + '">' + esc(title) + (required ? " *" : "") +
     '</label>' + control + '<small>' + esc(description) + '</small></div>';
