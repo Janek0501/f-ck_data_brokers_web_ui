@@ -49,6 +49,16 @@ class WebApiTests(unittest.TestCase):
         response = client.post("/api/tools/fdb_status", auth=AUTH, json={"arguments": {"unexpected": "x"}})
         self.assertEqual(response.status_code, 422)
 
+    def test_invalid_limit_is_rejected(self):
+        response = client.post("/api/tools/fdb_write_letters", auth=AUTH,
+                               json={"arguments": {"limit": "9999"}})
+        self.assertEqual(response.status_code, 422)
+
+    def test_invalid_jurisdiction_is_rejected(self):
+        response = client.post("/api/tools/fdb_setup", auth=AUTH,
+                               json={"arguments": {"name": "Test Person", "email": "test@example.com", "place": "made_up"}})
+        self.assertEqual(response.status_code, 422)
+
     def test_send_requires_explicit_confirmation(self):
         response = client.post("/api/tools/fdb_send", auth=AUTH, json={"arguments": {}})
         self.assertEqual(response.status_code, 400)
