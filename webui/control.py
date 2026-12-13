@@ -137,7 +137,10 @@ def get_automation():
 @router.put("/automation")
 def save_automation(config: AutomationConfig):
     try:
-        from zoneinfo import ZoneInfo
+        try:
+            from zoneinfo import ZoneInfo
+        except ImportError:  # Python 3.8
+            from backports.zoneinfo import ZoneInfo
         ZoneInfo(config.timezone)
     except Exception:
         raise HTTPException(422, "Ungültige Zeitzone.") from None
