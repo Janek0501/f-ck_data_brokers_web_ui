@@ -23,6 +23,7 @@ class WebApiTests(unittest.TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.headers["x-frame-options"], "DENY")
         self.assertEqual(response.headers["cache-control"], "no-store")
+        self.assertIn("default-src 'self'", response.headers["content-security-policy"])
 
     def test_tools_expose_jurisdiction_choices(self):
         response = client.get("/api/tools", auth=AUTH)
