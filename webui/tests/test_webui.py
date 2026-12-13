@@ -64,6 +64,41 @@ class WebApiTests(unittest.TestCase):
         response = client.post("/api/tools/fdb_send", auth=AUTH, json={"arguments": {}})
         self.assertEqual(response.status_code, 400)
 
+    @patch("fuck_data_brokers.storage.load", return_value={"profile": {"email": "privacy@gmail.com"}})
+    def test_mail_secret_is_saved_but_never_returned(self, load_state):
+        payload = {"provider": "gmail", "address": "privacy@gmail.com", "smtp_user": "privacy@gmail.com",
+                   "app_password": "fake-app-password-1234", "smtp_host": "smtp.gmail.com",
+                   "smtp_port": 587, "imap_host": "imap.gmail.com"}
+        saved = client.post("/api/mail", auth=AUTH, json=payload)
+        self.assertEqual(saved.status_code, 200)
+        visible = client.get("/api/mail", auth=AUTH)
+        self.assertEqual(visible.status_code, 200)
+        self.assertTrue(visible.json()["configured"])
+        self.assertTrue(visible.json()["sender_matches"])
+        self.assertNotIn("app_password", visible.json())
+        self.assertNotIn("fake-app-password-1234", visible.text)
+
+    @patch("fuck_data_brokers.storage.load", return_value={"profile": {"email": "privacy@tuta.com"}})
+    def test_mail_sender_must_match_profile(self, load_state):
+        payload = {"provider": "gmail", "address": "privacy@gmail.com", "smtp_user": "privacy@gmail.com",
+                   "app_password": "fake-app-password-1234", "smtp_host": "smtp.gmail.com",
+                   "smtp_port": 587, "imap_host": "imap.gmail.com"}
+        response = client.post("/api/mail", auth=AUTH, json=payload)
+        self.assertEqual(response.status_code, 409)
+
+    def test_weekly_automation_rejects_invalid_schedule(self):
+        response = client.put("/api/automation", auth=AUTH,
+                              json={"enabled": True, "weekday": 8, "time": "25:61",
+                                    "timezone": "Europe/Berlin", "limit": 20, "read_inbox": True})
+        self.assertEqual(response.status_code, 422)
+
+    def test_weekly_automation_never_enables_sending(self):
+        response = client.put("/api/automation", auth=AUTH,
+                              json={"enabled": True, "weekday": 0, "time": "08:00",
+                                    "timezone": "Europe/Berlin", "limit": 20, "read_inbox": True})
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(response.json()["send_automatically"])
+
     @patch("webui.app.mcp_server.call_tool", return_value={"brokers": 12})
     def test_valid_action_reaches_original_tool(self, call_tool):
         response = client.post("/api/tools/fdb_find_brokers", auth=AUTH,
