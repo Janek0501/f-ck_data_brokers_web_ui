@@ -30,7 +30,8 @@ def row(state, r):
             "pending": bool(r.get("pending")), "kind": r.get("category", ""), "form": records.form_waiting(r),
             "has_ai": bool(r.get("ai_result")), "reminded": r.get("reminded"), "settled": r["state"] in replies.SETTLED,
             "verified": r.get("verified_at"), "closed": r.get("closed_at"), "evidence": r.get("evidence"),
-            "followup": r.get("followup")}
+            "followup": r.get("followup") if r.get("followup") in state["requests"] else None,
+            "disputed": bool(r.get("disputed"))}
 
 
 def channels(state):
@@ -63,7 +64,7 @@ def channels(state):
 def progress(state, plan, rows):
     now = clock.now()
     for row_ in rows:
-        if row_["settled"] and not row_["followup"]:
+        if row_["settled"] and not row_["followup"] and not row_["disputed"]:
             previous = row_["verified"] or row_["closed"]
             row_["recheck"] = previous + plan["recheck_days"] * clock.DAY if previous else now
             row_["check_due"] = row_["recheck"] <= now
@@ -91,10 +92,13 @@ def progress(state, plan, rows):
 def case(state, r):
     waiting = [m["body"] for m in state.get("mail", []) if m["ref"] == r["ref"]]
     version = cases.revision(state, r)
-    cases.adjust_due(r, control.load()["schedule"])
+    plan = control.load()["schedule"]
+    cases.adjust_due(r, plan)
     suitable = cases.minimal_case(state, r) and r["broker"] not in state.get("skip", [])
     standard = (r["subject"], r["body"]) == templates.minimal(r["ref"], state["profile"].get("letter_language"))
-    return {"can_repeat": suitable, "mail_safe": suitable and standard,
+    previous = r.get("verified_at") or r.get("closed_at")
+    return {"recheck": previous + plan["recheck_days"] * clock.DAY if previous else clock.now(),
+            "can_repeat": suitable, "mail_safe": suitable and standard,
             "can_minimize": suitable and not standard and not r.get("sent_at") and r["state"] == "draft",
             **row(state, r), "revision": version, "body": r["body"], "subject": r["subject"],
             "suggestion": cases.suggestion(r, state["profile"].get("letter_language")),
@@ -102,6 +106,18 @@ def case(state, r):
             "pending": r.get("pending"), "log": r.get("log", [])[-30:], "ai_result": r.get("ai_result"),
             "excerpt": r.get("excerpt", ""), "draft": r.get("draft_reply", waiting[0] if waiting else ""),
             "law": r["law"], "skipped": r["broker"] in state.get("skip", [])}
+
+
+def delivery_preview(state, plan):
+    """A read-only snapshot. No lookups, no new references, no drafts."""
+    if not state.get("profile") or not plan["send_automatically"]:
+        return []
+    available = max(0, plan["weekly_limit"] - plan["used"])
+    initial = [r["broker"] for r in cases.automatic_items(state, plan, "request")[:available]]
+    initial.extend(cases.new_recipients(state, plan, available - len(initial)))
+    reminders = cases.automatic_items(state, plan, "reminder")[:20] if plan["reminders"] else []
+    return [{"name": state["brokers"][key]["name"], "email": state["brokers"][key]["email"], "kind": kind}
+            for kind, keys in (("initial", initial), ("reminder", [r["broker"] for r in reminders])) for key in keys]
 
 
 def desk():
@@ -117,9 +133,9 @@ def desk():
     rows.sort(key=lambda item: (not item["pending"], not item["review"], not item["overdue"], -(item["sent"] or 0)))
     counts = {"known": len(state["brokers"]),
               "contacted": len({r["broker"] for r in state["requests"].values() if r.get("sent_at")}),
-              "deleted": sum(r["state"] == "done" and not r["followup"] for r in rows),
-              "empty": sum(r["state"] == "no_record" and not r["followup"] for r in rows),
-              "open": sum(not r["settled"] for r in rows),
+              "deleted": sum(r["state"] == "done" and not r["followup"] and not r["disputed"] for r in rows),
+              "empty": sum(r["state"] == "no_record" and not r["followup"] and not r["disputed"] for r in rows),
+              "open": sum(not r["settled"] or r["disputed"] for r in rows),
               "waiting": sum(r["state"] in ("sent", "answered", "acknowledged") for r in rows),
               "overdue": sum(r["overdue"] for r in rows), "review": sum(r["review"] for r in rows)}
     home = storage.home()
@@ -135,6 +151,7 @@ def desk():
             "ai_queue": ai_queue.summary(cfg, state), "ai_catalog": ollama_manager.CATALOG,
             "second_ai": bool(os.getenv("FDB_SECOND_AI_URL") and os.getenv("FDB_SECOND_AI_MODEL")),
             "ai_test": cfg.get("ai_test"), "counts": counts, "rows": rows, "system": system, "progress": report,
+            "delivery_preview": delivery_preview(state, plan),
             "inbox": state.get("inbox", []), "activity": state.get("activity", []),
             "law": local_ai.RULES, "source": local_ai.SOURCE}
 

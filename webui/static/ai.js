@@ -6,7 +6,7 @@ function aiFields(a) {
       ${select("provider",t("Schnittstelle","Interface"),[["ollama","Ollama"],["openai",t("OpenAI-kompatibel · lokal","OpenAI compatible · local")]],a.provider)}
       ${field("endpoint",t("Serveradresse im eigenen Netz","Local network server address"),a.endpoint,"url","required")}
       <div id="ai-install" hidden></div>
-      <label${t(">Modell<",">Model<")}select name="model">${option("",t("Modell wählen","Choose model"),a.model)}${a.model?option(a.model,a.model,a.model):""}</select></label>
+      <label>${t("Modell","Model")}<select name="model">${option("",t("Modell wählen","Choose model"),a.model)}${a.model?option(a.model,a.model,a.model):""}</select></label>
       ${btnRow(btn(t("Modelle abrufen","Get models"),"models","","reload")+btn(t("Test ohne Falldaten","Test without case data"),"ai-test","","review"))}
       <h3>${t("Auslastung prüfen","Check resources")}</h3>
       ${select("guard",t("Vor jeder KI-Anfrage","Before each AI request"),[["local",t("Lokalen Arbeitsspeicher und CPU prüfen","Check local RAM and CPU")],["pve",t("Lokal und auf dem Proxmox-Host prüfen","Check local and Proxmox host resources")],["off",t("Keine Lastprüfung","No resource check")]],a.guard)}
@@ -158,7 +158,7 @@ function monitorDownload(progress){
       else if(data.state==="done"){
         await detectAI(data.model);
         if($("#ai-download")) applyModel(data.model);
-      }else at.textContent=data.message||t("Status unbekannt. Modellliste erneut abrufen.","Status unknown. Refresh models.");
+      }else at.textContent=systemText(data.message)||t("Status unbekannt. Modellliste erneut abrufen.","Status unknown. Refresh models.");
     }catch(e){at.textContent=e.message;}
   },1500);
 }

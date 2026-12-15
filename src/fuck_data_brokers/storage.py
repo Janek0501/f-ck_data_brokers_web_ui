@@ -28,7 +28,10 @@ def only_you(path, mode):
 
 
 def home():
-    path, ours = Path(os.environ.get('FDB_HOME') or Path.home() / '.fuck_data_brokers'), not os.environ.get('FDB_HOME')
+    default = '.privacy-desk' if codec else '.fuck_data_brokers'
+    path, ours = Path(os.environ.get('FDB_HOME') or Path.home() / default), not os.environ.get('FDB_HOME')
+    if not codec and (path / '.sealed').is_file():
+        raise errors.Oops('This directory is managed by Privacy Desk. Use a separate FDB_HOME for the CLI.')
     if not path.exists():
         path.mkdir(parents=True, exist_ok=True)
         ours = True

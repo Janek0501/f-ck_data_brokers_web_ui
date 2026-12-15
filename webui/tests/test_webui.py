@@ -349,6 +349,7 @@ class DeskTests(Isolated):
         self.server.send_message.assert_not_called()
 
     def test_manual_review_uses_exact_saved_body_and_one_revision(self):
+        self.schedule(custom_replies=True)
         ref = self.send_one()
         path = "/api/cases/" + ref
         self.now += 120
@@ -607,10 +608,28 @@ class DeskTests(Isolated):
         self.decide(r["ref"], "send")
         self.assertEqual(self.server.send_message.call_count, 1)
         self.now += 120
+        self.schedule(custom_replies=True)
         for text in ["Test Person", "other@example.org", "tel 01234567", "Musterort", "https://example.org", "[NAME]"]:
             self.decide(r["ref"], "save", body=text)
             self.decide(r["ref"], "send", 409, body=text)
         self.assertEqual(self.server.send_message.call_count, 1)
+
+    def test_readonly_delivery_preview_matches_current_recipients_and_limits(self):
+        self.schedule(weekly_limit=3)
+        snapshot = storage.load()
+        preview = views.desk()["delivery_preview"]
+        self.assertEqual(len(preview), 3)
+        self.assertEqual(storage.load(), snapshot)
+        self.assertFalse(views.desk()["progress"].get("delivery_preview"))
+        self.server.send_message.assert_not_called()
+        self.assertTrue(automation.run("weekly")["ok"])
+        self.assertEqual([x["email"] for x in preview],
+                         [c.kwargs["to_addrs"][0] for c in self.server.send_message.call_args_list])
+        self.assertEqual(views.desk()["delivery_preview"], [])
+        self.now += clock.DAY * 45
+        self.assertEqual(sum(r["kind"] == "reminder" for r in views.desk()["delivery_preview"]), 3)
+        self.schedule(scope="approved")
+        self.assertEqual(views.desk()["delivery_preview"], [])
 
     def test_progress_rechecks_and_followups_never_send_or_double_count(self):
         ref = self.send_one()
@@ -821,9 +840,64 @@ class DeskTests(Isolated):
         with patch("webui.app.mcp_server.call_tool") as call:
             for approve in (True, False):
                 response = client.post("/api/tools/fdb_check_form", auth=AUTH,
-                    json={"arguments": {"ref": ref}, "confirm_send": approve})
+                    json={"arguments": {"ref": ref}, "confirm_fetch": approve})
                 self.assertEqual(response.status_code, 409)
             call.assert_not_called()
+
+    def test_only_exact_template_replies_enabled_until_explicit_opt_in(self):
+        ref = self.send_one()
+        self.now += 120
+        self.poll.return_value = [{"ref": ref, "kind": "review", "text": "Please upload an identity document."}]
+        automation.run("inbox")
+        template = client.get("/api/cases/" + ref, auth=AUTH).json()["suggestion"]
+        self.assertIn("Article 12", template)
+        self.assertFalse(control.load()["schedule"]["custom_replies"])
+        custom = template + " Extra information."
+        self.decide(ref, "save", body=custom)
+        self.decide(ref, "send", 409, body=custom)
+        self.server.send_message.assert_called_once()
+        self.decide(ref, "save", body=template)
+        self.decide(ref, "send", body=template)
+        self.assertEqual(self.server.send_message.call_count, 2)
+
+    def test_conflicting_confirmation_excluded_until_reviewed(self):
+        ref = self.send_one()
+        state = storage.load()
+        cases.record(state, {"ref": ref, "kind": "review", "text": "Ihre Daten wurden gelöscht."})
+        storage.save(state)
+        self.decide(ref, "verified")
+        self.now += clock.DAY * 5
+        state = storage.load()
+        cases.record(state, {"ref": ref, "kind": "review", "text": "Ihre Daten wurden gelöscht."})
+        self.assertTrue(state["requests"][ref].get("verified_at"))
+        cases.record(state, {"ref": ref, "kind": "review", "text": "Please verify your identity."})
+        storage.save(state)
+        desk = views.desk()
+        self.assertEqual((desk["counts"]["deleted"], desk["counts"]["open"]), (0, 1))
+        self.assertTrue(desk["rows"][0]["disputed"])
+        self.assertEqual(desk["progress"]["checked"], 0)
+        self.decide(ref, "wait")
+        self.assertFalse(views.desk()["rows"][0]["disputed"])
+
+    def test_legacy_config_only_imported_offline_and_paused_on_upgrade(self):
+        cfg = control.load()
+        cfg["schedule"].pop("scope")
+        path = storage.home() / "desk.json"
+        path.write_text(json.dumps(cfg))
+        with self.assertRaises(control.Problem):
+            automation.run("weekly")
+        self.server.send_message.assert_not_called()
+        control.migrate()
+        self.assertTrue(automation.paused(control.load()))
+        self.assertEqual(control.load()["schedule"]["scope"], "approved")
+        self.assertEqual(control.decrypt(control.load()["mail"]), self.value)
+        self.schedule(scope="approved")
+        control.migrate()
+        self.assertFalse(automation.paused(control.load()))
+        with patch.object(storage, "codec", None):
+            from fuck_data_brokers import errors
+            with self.assertRaises(errors.Oops):
+                storage.load()
 
     def test_english_ai_output_with_minimized_metadata(self):
         self.send_one()

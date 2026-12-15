@@ -19,12 +19,25 @@ function coverageCard(){
   const p=D.progress, urgent=p.recheck+p.new_findings;
   return card(t("Schutz im Überblick","Privacy overview"),
     line(t("Versandbereich","Recipients"),esc(scopeNote(D.schedule)))+
+    (D.schedule.send_automatically&&D.schedule.scope==="approved"&&!p.ready&&p.channels.available?
+      note(t("Keine neue Adresse freigegeben. ","No new address approved. ")+btn(t("Empfänger auswählen","Choose recipients"),"go","brokers/available","","flat")):"")+
     line(t("Neue Empfänger verfügbar","New eligible recipients"),fmt(p.ready))+
     line(t("Nachkontrollen fällig","Rechecks due"),fmt(p.recheck))+
     line(t("Offene Fundhinweise","Open findings"),fmt(p.new_findings))+
     btnRow(btn(t("Fortschritt ansehen","View progress"),"go","progress","progress")+
       btn(t("Online-Check","Exposure checks"),"go","monitor","monitor")),
     urgent?pill(fmt(urgent)+" "+t("offen","open"),"amber"):"");
+}
+function deliveryPreview(){
+  if(!D.schedule.send_automatically) return "";
+  const rows=D.delivery_preview;
+  return card(t("Versandvorschau","Delivery preview"),
+    "<p>"+t("Diese Adressen kämen bei einem Lauf jetzt infrage. Das aktuelle Wochenlimit ist berücksichtigt. Antworten, Listenänderungen oder ein Wochenwechsel können die Auswahl ändern.","These recipients would be eligible now, within this week’s limit. Replies, catalog changes or a new week can change the selection.")+"</p>"+
+    (!D.schedule.enabled?note(t("Automatik pausiert. Es läuft kein geplanter Versand.","Automation is paused. No scheduled delivery."),"time"):"")+
+    (rows.length?`<details><summary>${t("Empfänger anzeigen","Show recipients")} (${rows.length})</summary>`+
+      rows.map(r=>`<div class="finding"><strong>${esc(r.name)}</strong><small>${esc(r.email)} · ${r.kind==="initial"?t("Erstanfrage","Initial request"):t("Erinnerung","Reminder")}</small></div>`).join("")+"</details>":
+      empty(t("Derzeit keine passenden Empfänger.","Currently no eligible recipients.")))+
+    btnRow(btn(t("Auswahl prüfen","Review selection"),"go","brokers")));
 }
 function progressPage(){
   const p=D.progress,c=D.counts;
@@ -48,9 +61,10 @@ function progressPage(){
     `<div class="columns"><div class="stack">${card(t("Ergebnisse","Outcomes"),outcomes.map(([k,l,n])=>
       `<button class="metric" data-action="go" data-value="requests/${k}"><span>${l}</span><strong>${fmt(n)}</strong>${icon("right")}</button>`).join("")+
       "<small>"+t("Kontakte zählen einzelne Firmen, Ergebnisse zählen Vorgänge. Ein Vorgang kann in mehreren Zeilen erscheinen. Eine gemeldete Löschung ist kein unabhängiger Nachweis.","Contacts count distinct companies. Outcomes count cases and may overlap. A reported erasure is not independently verified.")+"</small>")}
-      ${card(t("Die letzten acht Wochen","Last eight weeks"),`<div class="history-row legend"><span>${t("Bis","Ending")}</span><span>${t("Versand","Sent")}</span><span>${t("Gelöscht","Erased")}</span><span>${t("Kein Eintrag","No record")}</span></div>`+bars+
+      ${card(t("Die letzten acht Wochen","Last eight weeks"),`<div class="history-row legend"><span>${t("Bis","Ending")}</span><span>${t("Versand","Sent")}</span><span>${t("Gemeldet","Reported")}</span><span>${t("Kein Eintrag","No record")}</span></div>`+bars+
         "<small>"+t("Gleitende Siebentageszeiträume. Historische Abschlüsse ohne Zeitstempel fehlen im Verlauf.","Rolling seven-day periods. Older outcomes without a timestamp are omitted.")+"</small>")}</div>
       <div class="stack">${card(t("Abdeckung der Liste","Catalog coverage"),coverage,pill(fmt(p.catalog)))}
+      ${deliveryPreview()}
       ${card(t("Nächste Schritte","Next steps"),line(t("Empfängerauswahl","Recipient scope"),esc(scopeNote(D.schedule)))+
        line(t("Noch unkontaktiert und bereit","Uncontacted and eligible"),fmt(p.ready))+
        line(t("Nachkontrolle nach","Recheck after"),D.schedule.recheck_days+t(" Tagen"," days"))+

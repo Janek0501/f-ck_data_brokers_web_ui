@@ -10,6 +10,7 @@ import ssl
 import tempfile
 import threading
 from contextlib import contextmanager
+from contextvars import ContextVar
 from pathlib import Path
 from typing import Literal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -31,6 +32,7 @@ class Input(BaseModel):
 class Schedule(Input):
     enabled: bool = False
     scope: Literal["approved", "catalog"] = "approved"
+    custom_replies: bool = False
     recheck_days: Literal[30, 90, 180, 365] = 90
     weekly_limit: int = Field(default=20, ge=1, le=20)
     weekday: int = Field(default=6, ge=0, le=6)
@@ -134,6 +136,18 @@ def cipher(create=False):
         raise Problem("Ungültiger Schlüssel. Datensicherung prüfen.") from None
 
 
+_importing = ContextVar("offline_migration", default=False)
+
+
+@contextmanager
+def _offline_import():
+    token = _importing.set(True)
+    try:
+        yield
+    finally:
+        _importing.reset(token)
+
+
 class Vault:
     """Keep local profiles, history, drafts, monitor settings and fallback copies private."""
     header = b"PD1."
@@ -145,7 +159,7 @@ class Vault:
     @classmethod
     def decode(cls, purpose, raw):
         if not raw.startswith(cls.header):
-            if not (storage.home() / ".sealed").exists():
+            if _importing.get() and not (storage.home() / ".sealed").exists():
                 return raw  # Initial, offline import from the previous release.
             raise Problem("Unverschlüsselte Daten nach der Migration. Wiederherstellung prüfen.")
         try:
@@ -179,9 +193,12 @@ class Vault:
         if out.is_symlink():
             raise Problem("Alten Postausgang vor der Migration prüfen.")
         files = [(root / n, "state") for n in ("state.json", "state.bak", "state.tmp")]
-        files += [(p, "archive") for p in out.glob("*") if p.suffix in (".eml", ".html")]
+        files += [(p, "archive") for p in out.glob("*") if p.suffix.lower() in (".eml", ".html")]
+        files.append((root / "automation-state.json", "archive"))
         for path, purpose in files:
-            if path.is_file() and not path.is_symlink():
+            if path.is_symlink():
+                raise Problem("Alten Postausgang vor der Migration prüfen.")
+            if path.is_file():
                 raw = cls.decode(purpose, path.read_bytes())
                 cls.replace(path, cls.encode(purpose, raw))
         cls.replace(root / ".sealed", b"PD1")
@@ -208,12 +225,16 @@ def load():
 
 def migrate():
     """Run offline as the service user, after taking the CT backup."""
-    with exclusive():
+    with exclusive(), _offline_import():
         storage.load()
         cfg = load()
         if (storage.home() / "desk.json").exists():
             if cfg["mail"].get("token"):
                 decrypt(cfg["mail"])
+            if not (storage.home() / ".sealed").exists():
+                # Legacy activations did not include these disclosure choices.
+                cfg["schedule"].update(enabled=False, scope="approved", custom_replies=False)
+                cfg["migration"] = True
             save(cfg)
             Vault.migrate_files()
             return

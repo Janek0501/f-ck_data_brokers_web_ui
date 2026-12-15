@@ -147,10 +147,15 @@ def record(state, item):
     r.pop("ai_retry", None)
     if r.get("pending") or r.get("review") or (r["state"] in replies.SETTLED and kind != r["state"]):
         r["review"] = True
-    elif kind in replies.SETTLED:
+        if r["state"] in replies.SETTLED and not r.get("followup"):
+            r.pop("verified_at", None)
+            r["disputed"] = True
+    elif kind in replies.SETTLED and r["state"] not in replies.SETTLED:
         records.clear_mail(state, lambda m: m["ref"] == ref, sent=False)
         r.update(state=kind, review=False, closed_at=clock.now(), evidence="manual" if item["kind"] == "manual" else "mail")
         r.pop("draft_reply", None)
+    elif kind in replies.SETTLED and kind == r["state"]:
+        pass  # A repeat confirmation must not reset a verification or the original date.
     elif kind == "received" and r["state"] in ("sent", "acknowledged"):
         r["state"] = "acknowledged"
     else:
@@ -224,17 +229,10 @@ def unsafe_reply(body, profile):
     return False
 
 
-def prepare(cfg, state):
-    plan = cfg["schedule"]
-    profile = person.need_profile(state)
-    room = max(0, plan["weekly_limit"] - first_count(state, plan))
-    waiting = sum(1 for r in state["requests"].values() if eligible(state, r, "request") and allowed(state, r["broker"], plan))
-    limit = max(0, room - waiting)
-    if not limit:
-        return 0
-    if profile["place"] != "eu" or profile.get("alias_domain") or not plan["send_automatically"]:
-        existing = sum(r["state"] == "draft" and not r.get("via") for r in state["requests"].values())
-        return len(tracker.prepare(state, max(0, room - existing)))
+def new_recipients(state, plan, limit):
+    """Use exactly the same ordering for preview and the weekly run."""
+    if limit <= 0 or not state.get("profile"):
+        return []
     # Never recycle a previous reference or contact two companies at one mailbox.
     asked = {r["broker"] for r in state["requests"].values()}
     asked |= {state["brokers"].get(key, {}).get("same_as") for key in asked}
@@ -247,6 +245,32 @@ def prepare(cfg, state):
         taken.add(broker["email"])
         if len(candidates) == limit:
             break
+    return candidates
+
+
+def automatic_items(state, plan, label):
+    result, seen = [], set()
+    for r in state["requests"].values():
+        if not eligible(state, r, label) or not allowed(state, r["broker"], plan):
+            continue
+        if r["standard"] not in seen:
+            result.append(r)
+            seen.add(r["standard"])
+    return result
+
+
+def prepare(cfg, state):
+    plan = cfg["schedule"]
+    profile = person.need_profile(state)
+    room = max(0, plan["weekly_limit"] - first_count(state, plan))
+    waiting = len(automatic_items(state, plan, "request"))
+    limit = max(0, room - waiting)
+    if not limit:
+        return 0
+    if profile["place"] != "eu" or profile.get("alias_domain") or not plan["send_automatically"]:
+        existing = sum(r["state"] == "draft" and not r.get("via") for r in state["requests"].values())
+        return len(tracker.prepare(state, max(0, room - existing)))
+    candidates = new_recipients(state, plan, limit)
     subset = dict(state, skip=list(set(state["brokers"]) - set(candidates)))
     made = tracker.prepare(subset, len(candidates))
     for r in made:
@@ -331,7 +355,10 @@ def deliver(server, cfg, state, r, label, body=None):
             raise Problem("Empfänger oder Status ungeeignet. Bitte den Vorgang manuell prüfen.")
         subject, body = templates.minimal(r["ref"], state["profile"].get("letter_language"), True)
     if label == "reply":
-        if not body or unsafe_reply(body, state["profile"]):
+        canned = suggestion(r, state["profile"].get("letter_language"))
+        if not plan["custom_replies"] and (not canned or body != canned):
+            raise Problem("Freie Antworten sind gesperrt. Unveränderte Textvorlage verwenden.")
+        if not body or (body != canned and unsafe_reply(body, state["profile"])):
             raise Problem("Mögliche private Angaben oder Platzhalter im Text. Vor dem Versand entfernen.")
         subject = "Re: Privacy request [" + r["ref"] + "]"
     message = outbound.make_email({"email": sender}, address, subject, body or r["body"])
@@ -363,8 +390,7 @@ def dispatch(cfg, state, label, limit=20):
     plan = cfg["schedule"]
     if not plan["enabled"] or not plan["send_automatically"] or (label == "reminder" and not plan["reminders"]):
         return 0
-    items = [r for r in state["requests"].values()
-             if eligible(state, r, label) and allowed(state, r["broker"], plan)]
+    items = automatic_items(state, plan, label)
     if label == "request":
         limit = min(limit, max(0, plan["weekly_limit"] - first_count(state, plan)))
     if not items or not limit:

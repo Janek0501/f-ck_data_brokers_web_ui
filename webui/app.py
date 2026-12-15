@@ -36,6 +36,7 @@ class ToolRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
     arguments: dict[str, Any] = Field(default_factory=dict)
     confirm_send: bool = False
+    confirm_fetch: bool = False
 
 
 def require_auth(credentials: HTTPBasicCredentials | None = Depends(security)) -> str:
@@ -67,10 +68,7 @@ async def security_headers(request: Request, call_next):
     response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
     response.headers["Cross-Origin-Opener-Policy"] = "same-origin"
     response.headers["X-Permitted-Cross-Domain-Policies"] = "none"
-    if request.url.path.startswith("/outbox/"):
-        response.headers["Content-Security-Policy"] = "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
-    else:
-        response.headers["Content-Security-Policy"] = "default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
+    response.headers["Content-Security-Policy"] = "default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'none'; form-action 'self'; frame-ancestors 'none'"
     response.headers["Cache-Control"] = "no-store"
     return response
 
@@ -153,7 +151,7 @@ def run_tool(name: str, request: ToolRequest, _: str = Depends(require_auth)):
     if name == SEND_TOOL:
         raise HTTPException(409, "Versand bitte einzeln am Vorgang freigeben oder den Standardlauf verwenden.")
     if name == "fdb_check_form":
-        if request.arguments.get("url") or not request.confirm_send:
+        if request.arguments.get("url") or not request.confirm_fetch:
             raise Problem("Nur die veröffentlichte Formularseite kann nach Bestätigung geprüft werden.")
     if name == "fdb_check_inbox":
         return {"ok": True, "result": automation.run("inbox")}
@@ -617,7 +615,7 @@ def decide(ref: str, form: Decision):
             if r.get("followup"):
                 raise Problem("Dieser Vorgang hat bereits eine Folgeanfrage.")
             if action == "verified":
-                r.update(verified_at=clock.now(), review=False)
+                r.update(verified_at=clock.now(), review=False, disputed=False)
             else:
                 if not cases.minimal_case(state, r) or r["broker"] in state.get("skip", []):
                     raise Problem("Vorgang nicht für eine Folgeanfrage geeignet.")
@@ -631,10 +629,10 @@ def decide(ref: str, form: Decision):
                 state["requests"][new_ref] = dict(ref=new_ref, broker=r["broker"], law=r["law"], state="draft",
                     subject=subject, body=body, sent_at=0, due_at=0, answers=[], review=True,
                     owner=state["profile"]["email"].lower(), **({} if b.get("email") else {"via": "form"}))
-                r.update(followup=new_ref, review=False)
+                r.update(followup=new_ref, review=False, disputed=False)
         elif action in ("done", "no_record", "wait", "extend") and r.get("sent_at") and not r.get("followup"):
             records.clear_mail(state, lambda item: item["ref"] == ref, sent=False)
-            r.update(state=action if action in replies.SETTLED else "acknowledged", review=False, standard="")
+            r.update(state=action if action in replies.SETTLED else "acknowledged", review=False, standard="", disputed=False)
             if action in replies.SETTLED:
                 r.update(closed_at=clock.now(), evidence="manual")
             else:
