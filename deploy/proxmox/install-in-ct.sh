@@ -50,6 +50,9 @@ restore_code() {
   [[ -s "$backup/previous" ]] || die "Keine Vorgängerversion in dieser Sicherung."
   previous="$(cat "$backup/previous")"
   [[ "$previous" == "$RELEASES/"* && -d "$previous" ]] || die "Vorgängerversion fehlt."
+  if { [[ -f "$DATA/.sealed" ]] || [[ "$(head -c 4 "$DATA/desk.json" 2>/dev/null || true)" == PD1. ]]; } && ! grep -q '^class Vault:' "$previous/webui/control.py"; then
+    die "Die alte Version unterstützt keine verschlüsselten Daten. Aktuellen Stand und Schlüssel behalten. Wiederherstellung siehe Dokumentation."
+  fi
   stop_jobs
   ln -s "$previous" "$APP.revert.$$"
   mv -Tf "$APP.revert.$$" "$APP"
@@ -120,10 +123,9 @@ install -d -o privacydesk -g privacydesk -m 700 "$DATA"
 )
 REVISION="$(git -C "$DEPLOY" rev-parse HEAD)"
 mkdir -m 700 "$BACK"
-for file in "$ENV" "$META" "$UNITS"/privacy-desk*.service "$UNITS"/privacy-desk*.timer; do
+for file in "$META" "$UNITS"/privacy-desk*.service "$UNITS"/privacy-desk*.timer; do
   if [[ -f "$file" ]]; then cp -a "$file" "$BACK/"; fi
 done
-if [[ -d "$TLS" ]]; then cp -a "$TLS" "$BACK/"; fi
 if [[ -L "$APP" ]]; then
   readlink -f "$APP" > "$BACK/previous"
 elif [[ -d "$APP/.git" ]]; then
@@ -151,8 +153,12 @@ if ! grep -q '^FDB_SECRET_KEY=' "$ENV"; then
   printf '\nFDB_SECRET_KEY=%s\n' "$("$DEPLOY/.venv/bin/python" -c 'from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())')" >> "$ENV"
 fi
 stop_jobs
-tar -C /var/lib -czf "$BACK/data.tar.gz" fuck_data_brokers
-tar -tzf "$BACK/data.tar.gz" >/dev/null
+archive() {
+  FDB_SECRET_KEY="$(value_of "$ENV" FDB_SECRET_KEY)" "$DEPLOY/.venv/bin/python" -I \
+    "$DEPLOY/webui/backup.py" "$1" "$BACK/data.tar.gz.pd"
+}
+tar -C /var/lib -czf - fuck_data_brokers | archive seal
+archive verify
 if [[ -d "$APP" && ! -L "$APP" ]]; then
   mv "$APP" "$RELEASES/legacy-$STAMP"
 fi
@@ -197,4 +203,5 @@ trap - ERR
 echo "Privacy Desk $REVISION unter https://${IP:-localhost}:$PORT"
 openssl x509 -in "$TLS/crt" -noout -fingerprint -sha256
 echo "Zertifikat über einen vertrauenswürdigen Weg prüfen. Sicherung unter $BACK"
+echo "Wichtig: /etc/privacy-desk.env mit dem Schlüssel getrennt und sicher sichern. Nie in einen Chat kopieren."
 echo "Der Zeitgeber prüft alle fünf Minuten. Bei der Ersteinrichtung und Migration ist die Automatik pausiert."

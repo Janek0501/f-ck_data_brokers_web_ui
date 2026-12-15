@@ -92,12 +92,24 @@ def exercise(test, app, auth):
                 visible(".stats")
                 for width in (1360, 390):
                     post("/window/rect", width=width, height=890)
-                    for view in ("brokers", "requests", "inbox", "review", "activity", "settings", "system", "overview"):
+                    for view in ("progress", "monitor", "brokers", "requests", "inbox", "review", "activity", "settings", "system", "overview"):
                         if width < 980:
                             click("#menu")
                         link = f'nav a[href="#{view}"]'
                         click(link)
                         visible(link + "[aria-current]")
+                        if view == "progress":
+                            visible("[data-action=export-counts]")
+                            test.assertEqual(js("return document.querySelectorAll('.history-row:not(.legend)').length"), 8)
+                        if view == "monitor":
+                            visible("#watch")
+                            test.assertFalse(js("return !!document.querySelector('#watch input:checked')"))
+                            if width == 1360:
+                                js("document.querySelector('#finding [name=domain]').value='example.org'")
+                                click("#finding [type=submit]")
+                                visible(".finding [data-action=resolve]")
+                                click(".finding [data-action=resolve]")
+                                wait(lambda: js("return !!document.querySelector('details .finding')"))
                         if view == "brokers":
                             visible("#rows tbody tr")
                             js("document.querySelector('#search').value='example';"
@@ -112,6 +124,17 @@ def exercise(test, app, auth):
                             visible("#content [data-value=mark]")
                             click("#close")
                         test.assertTrue(js("return document.body.scrollWidth <= window.innerWidth"), (view, width))
+                click("#language")
+                wait(lambda: js("return document.documentElement.lang==='en' && !!document.querySelector('.stats')"))
+                test.assertIn("Data brokers", js("return document.querySelector('nav').textContent"))
+                for view, title in (("progress", "Progress"), ("monitor", "Exposure checks"), ("settings", "Settings")):
+                    click("#menu")
+                    click(f'nav a[href="#{view}"]')
+                    wait(lambda: js("return document.querySelector('h1')?.textContent===arguments[0]", title))
+                    test.assertTrue(js("return document.body.scrollWidth <= window.innerWidth"), ("en", view))
+                click("[data-action=setup]")
+                visible('#wizard [name="letter_language"]')
+                test.assertIn("Profile name", js("return document.querySelector('#wizard').textContent"))
                 client.delete(session)
         finally:
             driver.terminate()

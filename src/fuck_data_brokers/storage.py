@@ -14,6 +14,10 @@ from . import errors, pages
 # The lists shipped with the tool: brokers.json, more_brokers.json, platforms.json and learned.json.
 DATA = Path(__file__).resolve().parent / 'data'
 
+# The separate web service supplies its storage codec at startup. The standalone
+# CLI keeps its original, dependency-free format in a different data directory.
+codec = None
+
 
 def only_you(path, mode):
     """Your name, email and city are in these files. On a computer you share, other accounts get no way in."""
@@ -40,7 +44,8 @@ def load():
     if not file.exists():
         return {'profile': None, 'brokers': {}, 'requests': {}}
     try:
-        state = json.loads(file.read_text(encoding='utf-8'))
+        raw = file.read_bytes()
+        state = json.loads(codec.decode('state', raw) if codec else raw)
     except ValueError:
         state = None
     if not isinstance(state, dict):
@@ -68,14 +73,20 @@ def save(state):
     temp = file.with_suffix('.tmp')
     temp.touch(mode=0o600)  # closed before anything is in it, not after
     only_you(temp, 0o600)
-    temp.write_text(json.dumps(state, indent=1, ensure_ascii=False), encoding='utf-8')
+    raw = json.dumps(state, indent=1, ensure_ascii=False).encode('utf-8')
+    temp.write_bytes(codec.encode('state', raw) if codec else raw)
     if file.exists():  # the state as it was before this save: the way back if this file is ever damaged
         backup = file.with_suffix('.bak')
         backup.touch(mode=0o600)
         only_you(backup, 0o600)
-        shutil.copyfile(file, backup)
+        if codec:
+            previous = codec.decode('state', file.read_bytes())
+            codec.replace(backup, codec.encode('state', previous))
+        else:
+            shutil.copyfile(file, backup)
     os.replace(temp, file)
-    pages.refresh_pages(state)
+    if not codec:
+        pages.refresh_pages(state)
 
 
 LOCK_WAIT = 10  # seconds a run waits for another to finish before it says so and stops

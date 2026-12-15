@@ -30,6 +30,8 @@ class Input(BaseModel):
 
 class Schedule(Input):
     enabled: bool = False
+    scope: Literal["approved", "catalog"] = "approved"
+    recheck_days: Literal[30, 90, 180, 365] = 90
     weekly_limit: int = Field(default=20, ge=1, le=20)
     weekday: int = Field(default=6, ge=0, le=6)
     time: str = Field(default="03:15", pattern=r"^([01][0-9]|2[0-3]):[0-5][0-9]$")
@@ -89,7 +91,8 @@ def exclusive():
 
 def read_json(name):
     try:
-        value = json.loads((storage.home() / name).read_text(encoding="utf-8"))
+        raw = (storage.home() / name).read_bytes()
+        value = json.loads(Vault.decode(name, raw) if name == "desk.json" else raw)
         if not isinstance(value, dict):
             raise ValueError
         return value
@@ -101,16 +104,8 @@ def read_json(name):
 
 def write_json(name, data):
     target = storage.home() / name
-    fd, path = tempfile.mkstemp(dir=target.parent)
-    try:
-        with os.fdopen(fd, "w", encoding="utf-8") as handle:
-            json.dump(data, handle, ensure_ascii=False, indent=2)
-            handle.flush()
-            os.fsync(handle.fileno())
-        os.replace(path, target)
-        sync_directory()
-    finally:
-        Path(path).unlink(missing_ok=True)
+    raw = json.dumps(data, ensure_ascii=False, indent=2).encode()
+    Vault.replace(target, Vault.encode(name, raw) if name == "desk.json" else raw)
 
 
 def sync_directory():
@@ -125,7 +120,7 @@ def cipher(create=False):
     key = os.environ.get("FDB_SECRET_KEY")
     path = storage.home() / ".desk.key"
     if not key:
-        if create and not path.exists():
+        if create and not path.exists() and not (storage.home() / ".sealed").exists():
             with os.fdopen(os.open(path, os.O_CREAT | os.O_WRONLY | os.O_EXCL, 0o600), "wb") as file:
                 file.write(Fernet.generate_key())
                 file.flush()
@@ -133,7 +128,66 @@ def cipher(create=False):
         if not path.is_file():
             raise Problem("Schlüssel fehlt. Bitte CT-Konfiguration wiederherstellen.")
         key = path.read_bytes().strip()
-    return Fernet(key)
+    try:
+        return Fernet(key)
+    except (ValueError, TypeError):
+        raise Problem("Ungültiger Schlüssel. Datensicherung prüfen.") from None
+
+
+class Vault:
+    """Keep local profiles, history, drafts, monitor settings and fallback copies private."""
+    header = b"PD1."
+
+    @classmethod
+    def encode(cls, purpose, raw):
+        return cls.header + cipher(True).encrypt(purpose.encode() + b"\0" + raw)
+
+    @classmethod
+    def decode(cls, purpose, raw):
+        if not raw.startswith(cls.header):
+            if not (storage.home() / ".sealed").exists():
+                return raw  # Initial, offline import from the previous release.
+            raise Problem("Unverschlüsselte Daten nach der Migration. Wiederherstellung prüfen.")
+        try:
+            data = cipher().decrypt(raw[len(cls.header):])
+        except InvalidToken:
+            raise Problem("Daten oder Schlüssel ungültig. Automatik gesperrt.") from None
+        prefix = purpose.encode() + b"\0"
+        if not data.startswith(prefix):
+            raise Problem("Datei verwechselt. Wiederherstellung prüfen.")
+        return data[len(prefix):]
+
+    @staticmethod
+    def replace(target, data):
+        fd, path = tempfile.mkstemp(dir=target.parent)
+        try:
+            with os.fdopen(fd, "wb") as handle:
+                handle.write(data)
+                handle.flush()
+                os.fsync(handle.fileno())
+            os.replace(path, target)
+            sync_directory()
+        finally:
+            Path(path).unlink(missing_ok=True)
+
+    @classmethod
+    def migrate_files(cls):
+        root = storage.home()
+        if (root / ".sealed").exists():
+            return
+        out = root / "outbox"
+        if out.is_symlink():
+            raise Problem("Alten Postausgang vor der Migration prüfen.")
+        files = [(root / n, "state") for n in ("state.json", "state.bak", "state.tmp")]
+        files += [(p, "archive") for p in out.glob("*") if p.suffix in (".eml", ".html")]
+        for path, purpose in files:
+            if path.is_file() and not path.is_symlink():
+                raw = cls.decode(purpose, path.read_bytes())
+                cls.replace(path, cls.encode(purpose, raw))
+        cls.replace(root / ".sealed", b"PD1")
+
+
+storage.codec = Vault
 
 
 def save(cfg):
@@ -160,6 +214,8 @@ def migrate():
         if (storage.home() / "desk.json").exists():
             if cfg["mail"].get("token"):
                 decrypt(cfg["mail"])
+            save(cfg)
+            Vault.migrate_files()
             return
         old = read_json("automation.json")
         plan = old or read_json("automation-config.json")
@@ -184,6 +240,7 @@ def migrate():
             decrypt(load()["mail"])
         for name in ("automation.json", "mail-config.json", "automation-config.json"):
             (storage.home() / name).unlink(missing_ok=True)
+        Vault.migrate_files()
 
 
 def encrypted(address, value):

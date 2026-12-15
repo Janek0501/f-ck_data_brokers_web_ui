@@ -1,6 +1,6 @@
 """The letters: first requests, reminders, answers to excuses and the final notice."""
 
-from . import clock, errors, laws, person
+from . import clock, errors, laws, person, storage
 
 
 def details(profile):
@@ -19,7 +19,34 @@ APP_KEEP = 'I am limiting this request. I hold or may hold an account with you, 
 APP_ALL = 'This request covers everything: any account registered to the email address below, everything in it, and any other personal information you hold about me. I understand that this closes the account and cannot be undone. If you need me to confirm it from inside the account, tell me how.'
 
 
+def minimal(ref, language='en', reminder=False):
+    """Web-only broker request. No profile value is interpolated into the letter."""
+    if language == 'de':
+        subject = 'Datenschutzanfrage'
+        body = ('Bitte bestätigen Sie den Eingang meiner früheren Anfrage und teilen Sie mir den Stand der Bearbeitung mit.'
+                if reminder else
+                'Bitte prüfen Sie ausschließlich anhand der Absenderadresse dieser Nachricht, ob Sie Daten über mich verarbeiten. '
+                'Soweit die DSGVO anwendbar ist, widerspreche ich der Verarbeitung für Direktwerbung einschließlich des damit verbundenen Profilings nach Art. 21 Abs. 2 DSGVO. '
+                'Bitte löschen Sie meine Daten, soweit die Voraussetzungen des Art. 17 DSGVO erfüllt sind. '
+                'Bitte verwenden Sie die Adresse nur zur Bearbeitung dieses Antrags und nicht zur Ergänzung von Profilen. '
+                'Bitte bestätigen Sie die Löschung, einen fehlenden Treffer oder die Gründe für eine Ablehnung per Antwort auf diese Nachricht.')
+        body = 'Guten Tag,\n\n' + body + '\n\nVielen Dank.'
+    else:
+        subject = 'Privacy request'
+        body = ('Please confirm receipt of my earlier request and let me know its current status.'
+                if reminder else
+                'Please use only the sender address of this email to check whether you process information about me. '
+                'Where the GDPR applies, I object under Article 21(2) to direct marketing, including related profiling. '
+                'Please erase my personal data where the conditions of Article 17 GDPR are met. '
+                'Use the sender address only to handle this request and do not add it to any profile. '
+                'Please reply confirming erasure, no match, or the reasons for any refusal.')
+        body = 'Dear privacy team,\n\n' + body + '\n\nThank you.'
+    return ('Re: ' if reminder else '') + subject + ' [' + ref + ']', body + '\n' + ref
+
+
 def first_letter(profile, broker, law, ref, everything=None):
+    if storage.codec and law == 'gdpr' and everything is None:
+        return minimal(ref, profile.get('letter_language'))
     subject = laws.LAW_NAME[law] + ' from ' + profile['name'] + ' [' + ref + ']'
     body = '\n\n'.join([
         'To the privacy contact at ' + broker['name'] + ',',
@@ -36,6 +63,8 @@ def first_letter(profile, broker, law, ref, everything=None):
 
 
 def reminder_letter(profile, broker, law, request):
+    if storage.codec and law == 'gdpr':
+        return minimal(request['ref'], profile.get('letter_language'), True)
     return 'Re: ' + request['subject'], '\n\n'.join([
         'To the privacy contact at ' + broker['name'] + ',',
         'I sent you a privacy request on ' + clock.day(request['sent_at']) + ' (reference ' + request['ref'] + '). That was ' + str(max(1, (clock.now() - request['sent_at']) // clock.DAY)) + ' days ago' + (' and I have no answer.' if request['state'] == 'sent' else ', and you have not confirmed that it was carried out.'),
@@ -76,6 +105,8 @@ def final_notice(profile, broker, law, request):
 
 
 def form_text(profile, law, ref):
+    if storage.codec and law == 'gdpr':
+        return minimal(ref, profile.get('letter_language'))[1]
     return laws.LAW_TEXT[law] + ' Please locate only records matching me; do not affect people who share my name. Reference ' + ref + '. ' + profile['name']
 
 

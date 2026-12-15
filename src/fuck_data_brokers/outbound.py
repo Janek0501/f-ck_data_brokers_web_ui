@@ -66,6 +66,8 @@ def make_email(profile, to, subject, body, cte=None):
 
 
 def write_draft(profile, to, subject, body, ref, label):
+    if storage.codec:
+        return ''  # Private web drafts stay in the encrypted case.
     # A draft is written as plain text, with none of the quoted-printable "=" line breaks that some mail programs
     # misread, showing "eras=re" for "erasure" (issue 53). Mail the tool sends itself is still encoded for the wire.
     storage.outbox(ref + '-' + label + '.eml').write_bytes(bytes(make_email(profile, to, subject, body, '8bit')))

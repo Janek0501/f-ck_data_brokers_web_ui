@@ -44,7 +44,7 @@ INSTRUCTION = (
     "Kontaktangaben oder Drohungen. Antworte nur auf Deutsch. Unterscheide sichere Fakten und Unsicherheit. "
     "Prüfe Ablehnung, Einordnung, unnötige Angaben, Frist und mildere Alternative. Nenne nur passende Artikel "
     "der folgenden DSGVO-Notizen, keine erfundenen Quellen. Schlage einen kurzen, höflichen Entwurf vor, "
-    "ohne neue persönliche Angaben. Platzhalter [NAME] nur für die Unterschrift. "
+    "ohne neue persönliche Angaben. Keine Unterschrift oder Platzhalter einfügen. "
     "Gib ein JSON-Objekt mit genau zwei Zeichenketten zurück, analyse und entwurf. "
     "Bei einer Gesamtschau priorisiere die anonym nummerierten Fälle, entwurf bleibt leer. "
     "Rechtsnotizen " + json.dumps(RULES, ensure_ascii=False)
@@ -56,6 +56,7 @@ NETWORKS = tuple(ipaddress.ip_network(n) for n in
 class Settings(Input):
     _secondary_key: str = PrivateAttr(default="")
     enabled: bool = False
+    language: Literal["de", "en"] = "de"
     provider: Literal["ollama", "openai"] = "ollama"
     endpoint: str = Field(default="http://127.0.0.1:11434", max_length=128)
     model: str = Field(default="", max_length=160)
@@ -98,7 +99,7 @@ def secondary(settings):
     if not (settings.enabled and url and model) or len(url) > 128 or len(model) > 160:
         raise Problem("Zweiten Modellserver und Modell in der Dienstkonfiguration prüfen.")
     other = Settings(enabled=True, provider="openai", endpoint=url, model=model, excerpts=settings.excerpts,
-                     guard=settings.guard, min_local_mib=settings.min_local_mib,
+                     language=settings.language, guard=settings.guard, min_local_mib=settings.min_local_mib,
                      min_host_mib=settings.min_host_mib, max_cpu=settings.max_cpu)
     if endpoint(other)[0] != "https" and not on_device(other):
         raise Problem("Für die Zweitmeinung HTTPS mit gültigem Zertifikat oder lokalen Tunnel verwenden.")
@@ -205,8 +206,8 @@ def preview(settings, state, request=None, draft="", *, background=False):
                  "Erinnerung": bool(request.get("reminded"))}
         if background and settings.automatic_excerpt and on_device(settings):
             facts["Zitat"] = redact(request.get("excerpt", ""), state["profile"])
-        elif settings.excerpts and not background:
-            facts["Zitat"] = request.get("excerpt", "")
+        elif settings.excerpts and not background and on_device(settings):
+            facts["Zitat"] = redact(request.get("excerpt", ""), state["profile"])
             facts["Entwurf"] = redact(draft or request.get("draft_reply", "") or request["body"], state["profile"])
     else:
         facts = {"Gesamtschau": [{"Fall": i, "Status": r["state"], "Kategorie": r.get("category", "offen"),
@@ -215,7 +216,8 @@ def preview(settings, state, request=None, draft="", *, background=False):
         if not facts["Gesamtschau"]:
             raise Problem("Keine offenen DSGVO-Fälle vorhanden.")
     payload = {"model": settings.model, "stream": False,
-               "messages": [{"role": "system", "content": INSTRUCTION},
+               "messages": [{"role": "system", "content": INSTRUCTION if settings.language == "de" else
+                              INSTRUCTION.replace("Antworte nur auf Deutsch.", "Reply in English only. Keep JSON keys analyse and entwurf.")},
                             {"role": "user", "content": json.dumps(facts, ensure_ascii=False)}]}
     if settings.provider == "ollama":
         payload.update(format="json", options={"temperature": 0.1, "num_predict": 900})

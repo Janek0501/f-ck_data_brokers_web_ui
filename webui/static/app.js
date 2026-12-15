@@ -3,6 +3,8 @@ const $ = selector => document.querySelector(selector);
 const esc = value => String(value ?? "").replace(/[&<>"']/g, c =>
   ({"&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;"}[c]));
 const icons = {
+  progress:"M3 3v18h18M7 17v-5m5 5V6m5 11V9",
+  monitor:"M21 21l-5-5M18 10a8 8 0 1 1-16 0 8 8 0 0 1 16 0M7 10l2 2 4-4",
   overview:"M3 3h7v7H3z M14 3h7v7h-7z M3 14h7v7H3z M14 14h7v7h-7z",
   brokers:"M3 21h18M5 21V4h10v17M15 10h4v11M8 8h1m2 0h1M8 12h1m2 0h1M9 21v-5h2v5",
   requests:"M5 3h10l4 4v14H5z M14 3v6h5M8 13h8M8 17h5",
@@ -22,32 +24,32 @@ const icons = {
 };
 const icon = name => `<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor"
   stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${icons[name]}"/></svg>`;
-const routes = {overview:"Übersicht", brokers:"Datenbroker", requests:"Anfragen", inbox:"Posteingang",
-  review:"KI & Sonderfälle", activity:"Aktivitätsprotokoll", settings:"Einstellungen", system:"System & Wartung"};
-const words = {draft:"Entwurf", sent:"Wartet auf Antwort", acknowledged:"Eingang bestätigt", answered:"Geantwortet",
-  refused:"Abgelehnt", bounced:"Unzustellbar", done:"Löschung bestätigt", no_record:"Kein Eintrag", form:"Formular",
-  id_wall:"Ausweis gefordert", received:"Eingang bestätigt", moved:"Neue Adresse", click_link:"Link prüfen",
-  wants_id:"Identitätsnachweis", wants_details:"Weitere Daten", extension:"Fristverlängerung", use_form:"Formular",
-  unclear:"Unklar", stranger:"Absender prüfen", unconfirmed:"Unbestätigt", unreadable:"Nicht lesbar", delayed:"Zustellung verzögert",
-  daily:"Fristen prüfen", weekly:"Wochenlauf", inbox:"Postfach prüfen", refresh:"Brokerliste aktualisieren", all:"Gesamtlauf"};
-const days = ["Montag","Dienstag","Mittwoch","Donnerstag","Freitag","Samstag","Sonntag"];
+const routes = {overview:t("Übersicht","Overview"), progress:t("Fortschritt","Progress"), monitor:t("Online-Check","Exposure checks"), brokers:t("Datenbroker","Data brokers"), requests:t("Anfragen","Requests"), inbox:t("Posteingang","Inbox"),
+  review:t("KI & Sonderfälle","AI & case review"), activity:t("Aktivitätsprotokoll","Activity log"), settings:t("Einstellungen","Settings"), system:t("System & Wartung","System & maintenance")};
+const words = {draft:t("Entwurf","Draft"), sent:t("Wartet auf Antwort","Awaiting reply"), acknowledged:t("Eingang bestätigt","Receipt confirmed"), answered:t("Geantwortet","Replied"),
+  refused:t("Abgelehnt","Refused"), bounced:t("Unzustellbar","Undeliverable"), done:t("Löschung gemeldet","Erasure reported"), no_record:t("Kein Eintrag","No record"), form:t("Formular","Form"),
+  id_wall:t("Ausweis gefordert","ID requested"), received:t("Eingang bestätigt","Receipt confirmed"), moved:t("Neue Adresse","New address"), click_link:t("Link prüfen","Check link"),
+  wants_id:t("Identitätsnachweis","Identity verification"), wants_details:t("Weitere Daten","More details"), extension:t("Fristverlängerung","Deadline extended"), use_form:t("Formular","Form"),
+  unclear:t("Unklar","Unclear"), stranger:t("Absender prüfen","Check sender"), unconfirmed:t("Unbestätigt","Unconfirmed"), unreadable:t("Nicht lesbar","Unreadable"), delayed:t("Zustellung verzögert","Delivery delayed"),
+  daily:t("Fristen prüfen","Check deadlines"), weekly:t("Wochenlauf","Weekly run"), inbox:t("Postfach prüfen","Check inbox"), refresh:t("Brokerliste aktualisieren","Refresh broker list"), all:t("Gesamtlauf","Full run")};
+const days = [t("Montag","Monday"),t("Dienstag","Tuesday"),t("Mittwoch","Wednesday"),t("Donnerstag","Thursday"),t("Freitag","Friday"),t("Samstag","Saturday"),t("Sonntag","Sunday")];
 const labels = Object.assign({}, {
-  name:"Vollständiger Name", email:"E-Mail-Adresse", email2:"Weitere E-Mail-Adressen", city:"Ort",
-  region:"Bundesland", country:"Land", place:"Rechtsraum", reply_only:"Nur als Absender verwenden",
-  alias_domain:"Catch-all-Domain", text:"Text oder Suchbegriff", limit:"Anzahl", match:"Brokername enthält",
-  ref:"Referenz", url:"Formular-URL", website:"Website", refs:"Referenzen", kind:"Antwortkategorie",
-  phrase:"Wortgruppe", on:"Geschäftliche Datenbroker einbeziehen", undo:"Wieder aufnehmen", read_inbox:"Postfach prüfen"
+  name:t("Vollständiger Name","Full name"), email:t("E-Mail-Adresse","Email address"), email2:t("Weitere E-Mail-Adressen","Other email addresses"), city:t("Ort","City"),
+  region:t("Bundesland","State or region"), country:t("Land","Country"), place:t("Rechtsraum","Jurisdiction"), reply_only:t("Nur als Absender verwenden","Reply address only"),
+  alias_domain:t("Catch-all-Domain","Catch-all domain"), text:t("Text oder Suchbegriff","Text or search term"), limit:t("Anzahl","Number"), match:t("Brokername enthält","Broker name contains"),
+  ref:t("Referenz","Reference"), url:t("Formular-URL","Form URL"), website:t("Website","Website"), refs:t("Referenzen","References"), kind:t("Antwortkategorie","Reply type"),
+  phrase:t("Wortgruppe","Phrase"), on:t("Geschäftliche Datenbroker einbeziehen","Include B2B brokers"), undo:t("Wieder aufnehmen","Reinstate"), read_inbox:t("Postfach prüfen","Check inbox")
 });
-const toolNames = {fdb_status:"Status", fdb_setup:"Datenschutzprofil", fdb_import_brokers:"Liste aktualisieren",
-  fdb_add_broker:"Broker hinzufügen", fdb_find_brokers:"Broker suchen", fdb_skip_brokers:"Broker auslassen",
-  fdb_write_letters:"Briefe entwerfen", fdb_forms:"Formulare vorbereiten", fdb_check_form:"Formular prüfen",
-  fdb_form_demands_id:"Ausweisforderung melden", fdb_mark_sent:"Versand vermerken", fdb_check_inbox:"Postfach prüfen",
-  fdb_read_reply:"Antwort einfügen", fdb_routine:"Entwurfsrunde", fdb_teach:"Antwortregel anlegen",
-  fdb_more:"Weitere Datenschutzmaßnahmen", fdb_apps:"Plattformen", fdb_business:"Geschäftskontakte", fdb_chase:"Erinnerungen entwerfen"};
-const steps = ["Profil","Gmail","Automatik","Lokale KI","Abschluss"];
+const toolNames = {fdb_status:"Status", fdb_setup:t("Datenschutzprofil","Privacy profile"), fdb_import_brokers:t("Liste aktualisieren","Refresh list"),
+  fdb_add_broker:t("Broker hinzufügen","Add broker"), fdb_find_brokers:t("Broker suchen","Find broker"), fdb_skip_brokers:t("Broker auslassen","Skip broker"),
+  fdb_write_letters:t("Briefe entwerfen","Draft letters"), fdb_forms:t("Formulare vorbereiten","Prepare forms"), fdb_check_form:t("Formular prüfen","Check form"),
+  fdb_form_demands_id:t("Ausweisforderung melden","Report ID request"), fdb_mark_sent:t("Versand vermerken","Record delivery"), fdb_check_inbox:t("Postfach prüfen","Check inbox"),
+  fdb_read_reply:t("Antwort einfügen","Paste reply"), fdb_routine:t("Entwurfsrunde","Draft round"), fdb_teach:t("Antwortregel anlegen","Add response rule"),
+  fdb_more:t("Weitere Datenschutzmaßnahmen","More privacy options"), fdb_apps:t("Plattformen","Platforms"), fdb_business:t("Geschäftskontakte","Business contacts"), fdb_chase:t("Erinnerungen entwerfen","Draft reminders")};
+const steps = [t("Profil","Profile"),t("Gmail","Gmail"),t("Automatik","Automation"),t("Lokale KI","Local AI"),t("Abschluss","Finish")];
 let D, tools, view, step = 0, selectedPlan, brokerList, page = 1, filter = "", query = "", current, preview, formBeforeAI;
-const fmt = n => Number(n).toLocaleString("de-DE");
-const date = (n,short=false) => n ? new Date(n*1000).toLocaleString("de-DE", {
+const fmt = n => Number(n).toLocaleString(locale);
+const date = (n,short=false) => n ? new Date(n*1000).toLocaleString(locale, {
   timeZone:D.schedule.timezone, day:"2-digit", month:"2-digit", year:short?undefined:"numeric",
   hour:short?undefined:"2-digit", minute:short?undefined:"2-digit"}) : "–";
 const pill = (text, tone="") => `<span class="pill ${tone}">${esc(text)}</span>`;
@@ -64,8 +66,8 @@ const toggle = (name,label,on,desc="") => `<label class="toggle"><input type="ch
 const note = (text,name="lock") => `<div class="note">${icon(name)}<div>${text}</div></div>`;
 const line = (label,info) => `<div class="row line"><span>${esc(label)}</span><strong>${info}</strong></div>`;
 const mailReady = () => D.mail.verified && D.mail.sender_matches && !D.mail.error;
-const mailText = () => !D.mail.configured?"Nicht verbunden":!D.mail.sender_matches?"Absender prüfen":
-  !mailReady()?"Test erforderlich":D.schedule.jobs.inbox?.ok===false?"Abruf prüfen":"Geprüft";
+const mailText = () => !D.mail.configured?t("Nicht verbunden","Not connected"):!D.mail.sender_matches?t("Absender prüfen","Check sender"):
+  !mailReady()?t("Test erforderlich","Test required"):D.schedule.jobs.inbox?.ok===false?t("Abruf prüfen","Check retrieval"):t("Geprüft","Verified");
 function toast(msg, error=false) {
   const box = $("#toast");
   if (error && $("#modal").open) { $("#feedback").textContent=msg; return; }
@@ -78,7 +80,7 @@ function toast(msg, error=false) {
 async function api(path, body, method="POST") {
   const res = await fetch("/api/"+path, body===undefined?{}:{method,headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
   const data = await res.json().catch(()=>({}));
-  if (!res.ok || (data.ok===false && !data.results)) throw Error(data.detail || data.error || "Anfrage fehlgeschlagen. Systemstatus prüfen.");
+  if (!res.ok || (data.ok===false && !data.results)) throw Error(systemText(data.detail || data.error) || t("Anfrage fehlgeschlagen. Systemstatus prüfen.","Request failed. Check system status."));
   return data;
 }
 const tool = async (name,args={}) => (await api("tools/"+name,{arguments:args})).result;
@@ -96,70 +98,75 @@ function closeMenu(){
 }
 function navigation() {
   $("#nav").innerHTML=Object.entries(routes).map(([id,title])=>
-    (id==="overview"?'<small>Arbeitsbereich</small>':id==="settings"?'<small>Verwaltung</small>':"")+
+    (id==="overview"?t('<small>Arbeitsbereich</small>','<small>Workspace</small>'):id==="settings"?t('<small>Verwaltung</small>','<small>Administration</small>'):"")+
     `<a href="#${id}" ${view===id?'aria-current="page"':""}>${icon(id)}${title}${id==="review" && D.counts.review?`<b>${D.counts.review}</b>`:""}</a>`).join("");
-  $("#section").textContent=routes[view] || "Einrichtung";
-  $("#status").innerHTML=pill(D.schedule.enabled?"Automatik aktiv":"Automatik pausiert",D.schedule.enabled?"green":"");
-  $("#server").innerHTML=`${icon("system")}<div>Lokaler Betrieb<small>${D.system.timer?"Timer erreichbar":"Timer prüfen"}</small></div>`;
+  $("#section").textContent=routes[view] || t("Einrichtung","Setup");
+  $("#status").innerHTML=pill(D.schedule.enabled?t("Automatik aktiv","Automation on"):t("Automatik pausiert","Automation paused"),D.schedule.enabled?"green":"");
+  $("#server").innerHTML=`${icon("system")}<div>${t("Lokaler Betrieb","Local instance")}<small>${D.system.timer?t("Timer erreichbar","Timer online"):t("Timer prüfen","Check timer")}</small></div>`;
   document.title=($("#section").textContent)+" · Privacy Desk";
 }
 function scheduleLine(key) {
   const s=D.schedule;
-  return line(words[key],s.next[key]?date(s.next[key]):"Pausiert");
+  return line(words[key],s.next[key]?date(s.next[key]):t("Pausiert","Paused"));
 }
 function overview(){
-  const c=D.counts,s=D.schedule, resolved=c.deleted+c.empty, all=D.rows.length;
-  const stats=[["Bekannte Broker",c.known,"brokers","brokers",""],["Kontaktiert",c.contacted,"send","requests","contacted"],
-    ["Löschung bestätigt",c.deleted,"check","requests","done"],["Offene Anfragen",c.open,"requests","requests","open"]];
+  const c=D.counts,s=D.schedule, resolved=c.deleted+c.empty, all=D.rows.filter(r=>!r.followup).length;
+  const stats=[[t("Bekannte Broker","Catalog entries"),c.known,"brokers","brokers",""],[t("Kontaktiert","Contacted"),c.contacted,"send","requests","contacted"],
+    [t("Löschung gemeldet","Erasure reported"),c.deleted,"check","requests","done"],[t("Offene Anfragen","Open requests"),c.open,"requests","requests","open"]];
   const needs=D.rows.filter(r=>r.review||r.overdue);
-  const next=needs.slice(0,5).map(r=>caseButton(r)).join("") || empty("Derzeit ist keine Entscheidung erforderlich.");
+  const next=needs.slice(0,5).map(r=>caseButton(r)).join("") || empty(t("Derzeit ist keine Entscheidung erforderlich.","Nothing needs a decision right now."));
   const progress=all?Math.round(resolved*100/all):0;
-  return heading("Übersicht","Deine Anfragen und die nächsten Schritte auf einen Blick.",
-    btnRow((s.enabled?btn("Pausieren","pause","","pause"):btn("Einrichten","setup","","settings"))+btn("Lauf starten","run","all","play","primary")))+
-    (!D.setup?note("Die Einrichtung ist noch offen. "+btn("Fortsetzen","setup","","right","flat")):"")+
-    (!D.system.timer && s.enabled?note("Kein aktuelles Signal vom Zeitgeber. "+btn("System prüfen","go","system","","flat"),"alert"):"")+
-    (s.last_result.ok===false?note(esc(s.last_result.summary)+" "+btn("Protokoll","go","activity","","flat"),"alert"):"")+
+  return heading(t("Übersicht","Overview"),t("Deine Anfragen und die nächsten Schritte auf einen Blick.","Your requests and next steps at a glance."),
+    btnRow((s.enabled?btn(t("Pausieren","Pause"),"pause","","pause"):btn(t("Einrichten","Set up"),"setup","","settings"))+btn(t("Lauf starten","Start run"),"run","all","play","primary")))+
+    (!D.setup?note(t("Die Einrichtung ist noch offen. ","Setup is incomplete. ")+btn(t("Fortsetzen","Continue"),"setup","","right","flat")):"")+
+    (!D.system.timer && s.enabled?note(t("Kein aktuelles Signal vom Zeitgeber. ","No recent timer signal. ")+btn(t("System prüfen","Check system"),"go","system","","flat"),"alert"):"")+
+    (s.last_result.ok===false?note(esc(systemText(s.last_result.summary))+" "+btn(t("Protokoll","Activity log"),"go","activity","","flat"),"alert"):"")+
     `<div class="stats">${stats.map(([label,n,i,to,f])=>`<button class="stat" data-action="go" data-value="${to}/${f}"><span>${icon(i)}${label}</span><strong>${fmt(n)}</strong></button>`).join("")}</div>
     <div class="columns"><div class="stack">
-    ${card("Fortschritt",`<div class="meter"><strong>${progress} %</strong><span>${fmt(resolved)} von ${fmt(all)} Vorgängen abgeschlossen</span></div>
-      <progress max="100" value="${progress}"></progress><p>${fmt(c.deleted)} Löschbestätigungen · ${fmt(c.empty)} ohne Eintrag</p>
-      <div class="breakdown">${[["Warten auf Antwort",c.waiting,"requests/waiting"],["Überfällig",c.overdue,"requests/late"],["Zu prüfen",c.review,"review"]].map(([l,n,t])=>
+    ${card(t("Fortschritt","Progress"),`<div class="meter"><strong>${progress} %</strong><span>${fmt(resolved)} ${t("von","of")} ${fmt(all)}${t(" Vorgängen abgeschlossen"," cases closed")}</span></div>
+      <progress max="100" value="${progress}"></progress><p>${fmt(c.deleted)}${t(" gemeldete Löschungen · "," reported erasures · ")}${fmt(c.empty)}${t(" ohne Eintrag"," with no record")}</p>
+      <div class="breakdown">${[[t("Warten auf Antwort","Awaiting reply"),c.waiting,"requests/waiting"],[t("Überfällig","Overdue"),c.overdue,"requests/late"],[t("Zu prüfen","Review"),c.review,"review"]].map(([l,n,t])=>
       `<button data-action="go" data-value="${t}"><strong>${n}</strong>${l}</button>`).join("")}</div>`)}
-    ${card("Handlungsbedarf",next,btn("Alle öffnen","go","review","right","flat"))}</div><div class="stack">
-    ${card("Wochenbudget",`<div class="meter"><strong>${s.used} / ${s.weekly_limit}</strong>Erstanschreiben</div>
-      <progress max="${s.weekly_limit}" value="${s.used}"></progress><p>${days[s.weekday]} um ${s.time} Uhr · ${esc(s.timezone)}</p>`,icon("send"))}
-    ${card("Nächste Aufgaben",["inbox","daily","weekly"].map(scheduleLine).join("")+line("Letzter Lauf",date(s.last_run)),icon("time"))}
-    ${card("Verbindungen",line("Gmail",pill(mailText(),mailReady()?"green":""))+line("Lokale KI",pill(D.ai.enabled?"Eingerichtet":"Aus",D.ai.enabled?"green":""))+
-      line("Zeitgeber",pill(D.system.timer?"Aktiv":"Prüfen",D.system.timer?"green":"amber")),btn("Details","go","system","","flat"))}
+    ${card(t("Handlungsbedarf","Needs attention"),next,btn(t("Alle öffnen","Open all"),"go","review","right","flat"))}</div><div class="stack">
+    ${coverageCard()}
+    ${card(t("Wochenbudget","Weekly allowance"),`<div class="meter"><strong>${s.used} / ${s.weekly_limit}</strong>${t("Erstanschreiben","Initial requests")}</div>
+      <progress max="${s.weekly_limit}" value="${s.used}"></progress><p>${days[s.weekday]} ${t("um","at")} ${s.time}${t(" Uhr","")} · ${esc(s.timezone)}</p>`,icon("send"))}
+    ${card(t("Nächste Aufgaben","Upcoming tasks"),["inbox","daily","weekly"].map(scheduleLine).join("")+line(t("Letzter Lauf","Last run"),date(s.last_run)),icon("time"))}
+    ${card(t("Verbindungen","Connections"),line(t("Gmail","Gmail"),pill(mailText(),mailReady()?"green":""))+line(t("Lokale KI","Local AI"),pill(D.ai.enabled?t("Eingerichtet","Configured"):t("Aus","Off"),D.ai.enabled?"green":""))+
+      line(t("Zeitgeber","Scheduler"),pill(D.system.timer?t("Aktiv","Active"):t("Prüfen","Check"),D.system.timer?"green":"amber")),btn(t("Details","Details"),"go","system","","flat"))}
     </div></div>`;
 }
 function caseButton(r){
   return `<button class="case" data-action="case" data-value="${esc(r.ref)}"><span>${esc(r.company)}<small>${esc(r.ref)}</small></span>${statePill(r)}${icon("right")}</button>`;
 }
 function statePill(r){
-  return pill(r.pending?"Versand unklar":r.form?"Formular":r.review?(words[r.kind] || "Prüfen"):r.overdue?"Überfällig":words[r.state]||r.state,
+  if(r.check_due) return pill(t("Nachprüfung fällig","Recheck due"),"amber");
+  if(r.followup) return pill(t("Folgeanfrage","Follow-up"));
+  return pill(r.pending?t("Versand unklar","Delivery uncertain"):r.form?t("Formular","Form"):r.review?(words[r.kind] || t("Prüfen","Check")):r.overdue?t("Überfällig","Overdue"):words[r.state]||r.state,
     r.pending||r.overdue||r.review?"amber":r.settled?"green":"");
 }
 function listPage(){
   const broker=view==="brokers", inbox=view==="inbox", review=view==="review", activity=view==="activity";
-  const actions=broker?btn("Broker hinzufügen","tool","fdb_add_broker")+btn("Liste aktualisieren","run","refresh","reload","primary"):
-    inbox?btn("Antwort einfügen","tool","fdb_read_reply")+btn("Jetzt abrufen","run","inbox","reload","primary"):
-    review?D.ai.enabled?btn("Alle offenen Fälle prüfen","ai","all","review","primary"):"":
-    activity?"":btn("Formulare","tool","fdb_forms")+btn("Briefe entwerfen","tool","fdb_write_letters","requests","primary");
-  const descriptions={requests:"Entwürfe, Fristen und der Verlauf jeder Anfrage.",brokers:"Suche nach Anbietern und entscheide, wen du kontaktieren möchtest.",
-    inbox:"Zugeordnete Antworten mit gekürzten Auszügen. Die Originale bleiben im Postfach.",review:"Sensible Fälle und manuelle Entscheidungen. Jeder Antwortentwurf bleibt unter deiner Kontrolle.",
-    activity:"Die letzten 300 Einträge ohne Mailtexte oder Zugangsdaten."};
-  const filters=broker?[["mail","Mit E-Mail"],["form","Ohne E-Mail"],["skip","Ausgeschlossen"],["new","Unkontaktiert"]]:
-    activity?[["fail","Fehler"],["ok","Erfolgreich"]]:inbox?[["review","Zu prüfen"],["done","Löschung bestätigt"]]:
-    [["open","Offen"],["contacted","Kontaktiert"],["waiting","Warten auf Antwort"],["late","Überfällig"],["draft","Entwürfe"],["form","Formulare"],["done","Löschung bestätigt"],["review","Zu prüfen"]];
-  if(review&&D.ai.enabled) filters.push(["aiReady","KI-Vorschlag vorhanden"],["aiWait","In der KI-Warteschlange"]);
+  const actions=broker?btn(t("Broker hinzufügen","Add broker"),"tool","fdb_add_broker")+btn(t("Liste aktualisieren","Refresh list"),"run","refresh","reload","primary"):
+    inbox?btn(t("Antwort einfügen","Paste reply"),"tool","fdb_read_reply")+btn(t("Jetzt abrufen","Fetch now"),"run","inbox","reload","primary"):
+    review?D.ai.enabled?btn(t("Alle offenen Fälle prüfen","Review all open cases"),"ai","all","review","primary"):"":
+    activity?"":btn(t("Formulare","Forms"),"tool","fdb_forms")+btn(t("Briefe entwerfen","Draft letters"),"tool","fdb_write_letters","requests","primary");
+  const descriptions={requests:t("Entwürfe, Fristen und der Verlauf jeder Anfrage.","Drafts, deadlines and the history of each request."),brokers:t("Suche nach Anbietern und entscheide, wen du kontaktieren möchtest.","Find providers and choose whom to contact."),
+    inbox:t("Zugeordnete Antworten mit gekürzten Auszügen. Die Originale bleiben im Postfach.","Matched replies with shortened excerpts. Originals stay in your inbox."),review:t("Sensible Fälle und manuelle Entscheidungen. Jeder Antwortentwurf bleibt unter deiner Kontrolle.","Sensitive cases and manual decisions. You control each reply."),
+    activity:t("Die letzten 300 Einträge ohne Mailtexte oder Zugangsdaten.","The last 300 events without message text or credentials.")};
+  const filters=broker?[["mail",t("Mit E-Mail","With email")],["form",t("Ohne E-Mail","Without email")],["skip",t("Ausgeschlossen","Excluded")],["new",t("Unkontaktiert","Not yet contacted")]]:
+    activity?[["fail",t("Fehler","Error")],["ok",t("Erfolgreich","Successful")]]:inbox?[["review",t("Zu prüfen","Review")],["done",t("Löschung gemeldet","Erasure reported")]]:
+    [["open",t("Offen","Open")],["contacted",t("Kontaktiert","Contacted")],["waiting",t("Warten auf Antwort","Awaiting reply")],["late",t("Überfällig","Overdue")],["draft",t("Entwürfe","Drafts")],["form",t("Formulare","Forms")],["done",t("Löschung gemeldet","Erasure reported")],["review",t("Zu prüfen","Review")]];
+  if(broker) filters.push(...Object.entries(groups));
+  if(view==="requests") filters.push(["empty",t("Kein Eintrag","No record")],["checked",t("Nachgeprüft","Checked")],["check",t("Nachprüfung fällig","Recheck due")],["reminded",t("Erinnert","Reminded")],["pending",t("Zustellung ungeklärt","Delivery uncertain")],["returned",t("Wiedergefunden","Found again")]);
+  if(review&&D.ai.enabled) filters.push(["aiReady",t("KI-Vorschlag vorhanden","AI suggestion ready")],["aiWait",t("In der KI-Warteschlange","In AI queue")]);
   return heading(routes[view],descriptions[view],btnRow(actions))+
     (review&&D.ai.enabled&&D.ai.automatic?`<div class="columns ai-overview">${aiQueueCard()}${resourceCard()}</div>`:"")+
-    (review&&!D.ai.enabled?note("KI ist optional. Du kannst jeden Fall selbst bearbeiten. "+btn("KI einrichten","setup","3","","flat"),"review"):"")+
-    `<article class="list"><div class="controls"><div class="search">${icon("search")}<input type="search" aria-label="Suchen" id="search" placeholder="Suchen …" value="${esc(query)}"></div>
-      <select aria-label="Filtern" id="filter">${[["","Alle anzeigen"],...filters].map(([key,title])=>option(key,title,filter)).join("")}</select></div>
+    (review&&!D.ai.enabled?note(t("KI ist optional. Du kannst jeden Fall selbst bearbeiten. ","AI is optional. You can handle every case yourself. ")+btn(t("KI einrichten","Set up AI"),"setup","3","","flat"),"review"):"")+
+    `<article class="list"><div class="controls"><div class="search">${icon("search")}<input type="search" ${t("aria-label=\"Suchen\"","aria-label=\"Search\"")} id="search" placeholder="${t("Suchen …","Search …")}" value="${esc(query)}"></div>
+      <select ${t("aria-label=\"Filtern\"","aria-label=\"Filter\"")} id="filter">${[["",t("Alle anzeigen","Show all")],...filters].map(([key,title])=>option(key,title,filter)).join("")}</select></div>
       <div id="rows"></div></article>`+
-    (view==="requests"?btnRow(link("Sendeseite","/outbox/send.html")+link("Formularseite","/outbox/forms.html")+btn("Weitere Aktionen","tools","","settings")):"")+
+    (view==="requests"?btnRow(btn(t("Weitere Aktionen","More actions"),"tools","","settings")):"")+
     (review?laws():"");
 }
 function listRows(){
@@ -169,139 +176,146 @@ function listRows(){
     D.rows.filter(r=>view!=="review"||r.review);
   const selected=rows.filter(r=>{
     const f={mail:!!r.email,form:broker?!r.email:r.form,skip:r.skip,new:!r.refs?.length&&!r.skip,
-      aiReady:r.has_ai,aiWait:pendingAI.has(r.ref),
-      fail:!r.ok,ok:r.ok,review:r.review||r.r?.review,done:r.state==="done"||r.kind==="done",draft:r.state==="draft",
+      aiReady:r.has_ai,aiWait:pendingAI.has(r.ref),empty:r.state==="no_record"&&!r.followup,checked:r.verified&&!r.followup,
+      check:r.check_due,reminded:r.reminded,pending:r.pending,returned:r.followup,
+      fail:!r.ok,ok:r.ok,review:r.review||r.r?.review,done:inbox?r.kind==="done":r.state==="done"&&!r.followup,draft:r.state==="draft",
       contacted:r.sent,open:!r.settled,waiting:["sent","acknowledged","answered"].includes(r.state),late:r.overdue};
-    const text=[r.ref,r.name,r.email,r.company,r.r?.company,r.summary,r.action,r.theirs,r.excerpt,words[r.kind]].join(" ");
-    return (!filter||f[filter])&&text.toLowerCase().includes(query.toLowerCase().trim());
+    const text=[r.ref,r.name,r.email,r.url,r.company,r.r?.company,r.summary,r.action,r.theirs,r.excerpt,words[r.kind]].join(" ");
+    return (!filter||f[filter]||broker&&r.channel===filter)&&text.toLowerCase().includes(query.toLowerCase().trim());
   });
   const pages=Math.max(1,Math.ceil(selected.length/18));
   page=Math.min(pages,Math.max(1,page));
-  const titles=broker?["Datenbroker","Kontakt","Anfragen","Auswahl"]:activity?["Zeit","Aktion","Ergebnis","Status"]:
-    inbox?["Eingang","Broker","Einordnung","Vorgang"]:["Datenbroker","Status","Gesendet","Antwort bis"];
+  const titles=broker?[t("Datenbroker","Data brokers"),t("Kontakt","Contact"),t("Anfragen","Requests"),t("Auswahl","Selection")]:activity?[t("Zeit","Time"),t("Aktion","Action"),t("Ergebnis","Result"),"Status"]:
+    inbox?[t("Eingang","Received"),t("Broker","Broker"),t("Einordnung","Category"),t("Vorgang","Case")]:[t("Datenbroker","Data brokers"),"Status",t("Gesendet","Sent"),t("Antwort bis","Reply due")];
   function cells(r){
     const refLink=ref=>btn(ref,"case",ref,"","flat");
-    if (broker) return [`<b>${esc(r.name)}</b><small>${esc(r.source)}</small>`,esc(r.email||"")+(r.url?link("Website",r.url):"")||"–",
-      r.refs.map(refLink).join("")||"–",btn(r.skip?"Aufnehmen":"Auslassen","skip",r.key,"",r.skip?"warn":"")];
-    if (activity) return [date(r.at),esc(r.action),esc(r.summary)+" "+(r.ref?refLink(r.ref):""),pill(r.ok?"OK":"Fehler",r.ok?"green":"amber")];
+    if (broker) return [`<b>${esc(r.name)}</b><small>${esc(r.source)}</small>`,esc(r.email||"")+(r.url?link(t("Website","Website"),r.url):"")||"–",
+      r.refs.map(refLink).join("")||"–",`<small>${groups[r.channel]||""}</small>`+btnRow((D.schedule.scope==="approved"&&(r.approved||["available","approved"].includes(r.channel))?
+      btn(r.approved?t("Widerrufen","Revoke"):t("Freigeben","Approve"),"approve",r.key,"","flat"):"")+btn(r.skip?t("Aufnehmen","Include"):t("Auslassen","Skip"),"skip",r.key,"",r.skip?"warn":"flat"))];
+    if (activity) return [date(r.at),esc(systemText(r.action)),esc(systemText(r.summary))+" "+(r.ref?refLink(r.ref):""),pill(r.ok?"OK":t("Fehler","Error"),r.ok?"green":"amber")];
     if (inbox) return [date(r.at),esc(r.r?.company||"–"),pill(words[r.kind]||r.kind,r.r?.review?"amber":"")+
       `<small>${esc(r.excerpt?.slice(0,150))}</small>`,refLink(r.ref)];
-    const ai=r.has_ai?"<small>KI-Vorschlag vorhanden</small>":pendingAI.has(r.ref)?"<small>KI-Prüfung vorgemerkt</small>":"";
+    const ai=r.has_ai?t("<small>KI-Vorschlag vorhanden</small>","<small>AI suggestion available</small>"):pendingAI.has(r.ref)?t("<small>KI-Prüfung vorgemerkt</small>","<small>AI review queued</small>"):"";
     return [btn(r.company,"case",r.ref,"","flat company")+`<small>${esc(r.ref)} ${esc(r.theirs)}</small>`,statePill(r)+ai,date(r.sent,true),r.settled?"–":date(r.due,true)];
   }
   $("#rows").innerHTML=(selected.length?`<table><thead><tr>${titles.map(t=>`<th>${t}</th>`).join("")}</tr></thead>
     <tbody>${selected.slice((page-1)*18,page*18).map(r=>`<tr>${cells(r).map((c,i)=>`<td data-label="${titles[i]}"><div>${c}</div></td>`).join("")}</tr>`).join("")}</tbody></table>`:
-    empty(query||filter?"Keine passenden Einträge.":broker?"Noch keine Broker geladen. Über „Liste aktualisieren“ starten.":"Hier gibt es aktuell keine Einträge."))+
-    `<div class="row footer"><span>${fmt(selected.length)} Einträge · Seite ${page} von ${pages}</span>
-      ${btnRow((page>1?btn("Zurück","page","-1"):"")+(page<pages?btn("Weiter","page","1"):""))}</div>`;
+    empty(query||filter?t("Keine passenden Einträge.","No matching records."):broker?t("Noch keine Broker geladen. Über „Liste aktualisieren“ starten.","No brokers loaded. Select “Refresh list” to get started."):t("Hier gibt es aktuell keine Einträge.","No entries yet.")))+
+    `<div class="row footer"><span>${fmt(selected.length)}${t(" Einträge · Seite "," entries · Page ")}${page} ${t("von","of")} ${pages}</span>
+      ${btnRow((page>1?btn(t("Zurück","Back"),"page","-1"):"")+(page<pages?btn(t("Weiter","Next"),"page","1"):""))}</div>`;
 }
 function laws() {
-  return `<details><summary>Rechtsgrundlagen der EU-Prüfung</summary><p>Kurznotizen zur Orientierung. Eine Einzelfallprüfung kann erforderlich sein.</p>
-    ${Object.entries(D.law).map(([k,v])=>`<p><b>Art. ${esc(k)}</b> · ${esc(v)}</p>`).join("")}${link("DSGVO bei EUR-Lex",D.source)}</details>`;
+  return `<details><summary>${t("Rechtsgrundlagen der EU-Prüfung","EU legal references")}</summary><p>${t("Kurznotizen zur Orientierung. Eine Einzelfallprüfung kann erforderlich sein.","These notes are for guidance. Individual circumstances may need review.")}</p>
+    ${Object.entries(D.law).map(([k,v])=>`<p><b>Art. ${esc(k)}</b> · ${esc(language==="en"?englishRules[k]||v:v)}</p>`).join("")}${link(t("DSGVO bei EUR-Lex","GDPR on EUR-Lex"),language==="en"?D.source.replace("/deu","/eng"):D.source)}</details>`;
 }
 function system(){
   const s=D.system;
-  return heading("System & Wartung","Dienstzustand, Speicher und Version deines Containers.",btn("Aktualisieren","reload","","reload"))+
-    `<div class="columns"><div class="stack">${card("Systemprüfung",
-      line("Webdienst",pill("Erreichbar","green"))+line("Letztes Timersignal",date(s.heartbeat))+
-      line("Datenordner",pill(s.private?"Privat":"Rechte prüfen",s.private?"green":"amber"))+
-      line("Gmail-Schlüssel",s.external_key?"Vom CT bereitgestellt":"Lokale Schlüsseldatei")+
-      line("Freier Speicher",fmt(s.free_mb)+" MiB")+line("Zeitzone",esc(D.schedule.timezone))+
-      note("Der Zeitgeber prüft alle fünf Minuten. Bei mehr als 15 Minuten ohne Signal den Dienst im CT prüfen.","time"))}
-    ${card("Installation",line("Zweig",esc(s.branch))+line("Aktueller Stand",esc(s.version.slice(0,12)||"Entwicklung"))+
-      line("Letzte Update-Sicherung",esc(s.backup||"Keine vermerkt"))+
-      `<p>Die Prüfung fragt nur den Versionsstand des Zweigs bei GitHub ab. Für das Update im CT als root ausführen.</p>
+  return heading(t("System & Wartung","System & maintenance"),t("Dienstzustand, Speicher und Version deines Containers.","Container service health, storage and version."),btn(t("Aktualisieren","Refresh"),"reload","","reload"))+
+    `<div class="columns"><div class="stack">${card(t("Systemprüfung","System check"),
+      line(t("Webdienst","Web service"),pill(t("Erreichbar","Reachable"),"green"))+line(t("Letztes Timersignal","Last timer signal"),date(s.heartbeat))+
+      line(t("Datenordner","Data folder"),pill(s.private?t("Privat","Private"):t("Rechte prüfen","Check permissions"),s.private?"green":"amber"))+
+      line(t("Datenschlüssel","Data key"),s.external_key?t("Vom CT bereitgestellt","Provided by container"):t("Lokale Schlüsseldatei","Local key file"))+
+      line(t("Freier Speicher","Free disk space"),fmt(s.free_mb)+" MiB")+line(t("Zeitzone","Time zone"),esc(D.schedule.timezone))+
+      note(t("Der Zeitgeber prüft alle fünf Minuten. Bei mehr als 15 Minuten ohne Signal den Dienst im CT prüfen.","The timer runs every five minutes. Check the service if no signal arrives for 15 minutes."),"time"))}
+    ${card(t("Installation","Installation"),line(t("Zweig","Branch"),esc(s.branch))+line(t("Aktueller Stand","Current version"),esc(s.version.slice(0,12)||t("Entwicklung","Development")))+
+      line(t("Letzte Update-Sicherung","Latest update backup"),esc(s.backup||t("Keine vermerkt","None recorded")))+
+      `<p>${t("Die Prüfung fragt nur den Versionsstand des Zweigs bei GitHub ab. Für das Update im CT als root ausführen.","The check requests the branch revision from GitHub. Run this command as root in the container to update.")}</p>
       <code class="block">privacy-desk-update</code><p id="update-info"></p>`+
-      btn("Auf Updates prüfen","update","","reload","primary"))}</div><div class="stack">
+      btn(t("Auf Updates prüfen","Check for updates"),"update","","reload","primary"))}</div><div class="stack">
     ${D.ai.enabled?resourceCard():""}
-    ${card("Manuell ausführen",["inbox","daily","weekly","refresh"].map(k=>btn(words[k],"run",k,"play","wide")).join("")+
-      "<p>Ein manueller Lauf kann bei aktiver Automatik Standardpost versenden. Das Wochenlimit gilt weiterhin.</p>")}
-    ${card("Sicherung & Rückkehr","<p>Vor jedem Update wird im CT eine private Sicherung vorbereitet. Programm und Dienste lassen sich zurücksetzen.</p><code class='block'>privacy-desk-update --rollback</code><p>Versandhistorie vor jeder Datenwiederherstellung abgleichen.</p>")}
+    ${card(t("Manuell ausführen","Run manually"),["inbox","daily","weekly","refresh"].map(k=>btn(words[k],"run",k,"play","wide")).join("")+
+      t("<p>Ein manueller Lauf kann bei aktiver Automatik Standardpost versenden. Das Wochenlimit gilt weiterhin.</p>","<p>A manual run can send standard mail if automation is on. The weekly limit applies.</p>"))}
+    ${card(t("Sicherung & Rückkehr","Backup and rollback"),t("<p>Updates sichern Daten verschlüsselt. Eine Rückkehr ist nur zu kompatiblen Versionen möglich.</p><code class='block'>privacy-desk-update --rollback</code><p>Versandhistorie vor jeder Datenwiederherstellung abgleichen.</p>","<p>Updates create an encrypted data backup. Only compatible versions support rollback.</p><code class='block'>privacy-desk-update --rollback</code><p>Reconcile sent mail before restoring data.</p>"))}
     </div></div>`;
 }
 function settings(){
   const s=D.schedule;
-  return heading("Einstellungen","Profil, Postfach und Automatik verwalten.",btn("Assistent öffnen","setup","","settings","primary"))+
-    `<div class="columns"><div class="stack">${card("Datenschutzprofil",line("Name",esc(D.profile.name||"–"))+line("Absender",esc(D.profile.email||"–"))+
-    line("Rechtsraum",D.profile.place==="eu"?"Deutschland / EU / EWR":esc(D.profile.place)),btn("Bearbeiten","setup","0","","flat"))}
-    ${card("Gmail",line("Verbindung",pill(mailText(),mailReady()?"green":""))+line("Zuletzt geprüft",date(D.mail.verified))+
-      btnRow(btn("Verbindung testen","test-mail")+(D.mail.configured?btn("Zugang entfernen","remove-mail","","","warn"):"")),btn("Einrichten","setup","1","","flat"))}
-    ${card("Lokale KI",line("Modell",esc(D.ai.model||"Aus"))+line("Server",esc(D.ai.enabled?D.ai.endpoint:"–"))+line("Geprüft",date(D.ai_test))+
-      line("Automatische Prüfung",D.ai.automatic?(D.ai.automatic_excerpt?"Mit maskiertem Auszug":"Nur Status und Kategorie"):"Aus"),btn("Bearbeiten","setup","3","","flat"))}
-    </div><div class="stack">${card("Zeitplan",line("Postfach",s.read_inbox?`Alle ${s.inbox_minutes} Min.`:"Aus")+
-      line("Tägliche Prüfung",esc(s.daily_time))+line("Wochenlauf",days[s.weekday]+" · "+esc(s.time))+
-      line("Neue Schreiben",s.weekly_limit+" pro Woche")+line("Versand",s.send_automatically?"Automatisch":"Entwürfe")+
-      line("Erinnerungen",s.reminders?"Aktiviert":"Aus")+btnRow(s.enabled?btn("Pausieren","pause","","pause"):btn("Aktivierung prüfen","setup","4","play","primary")),
-      btn("Bearbeiten","setup","2","","flat"))}
-      ${card("Weitere Funktionen","<p>Formulare, Plattformen, Kontaktregeln und Werkzeuge der ursprünglichen Anwendung.</p>"+btn("Werkzeuge öffnen","tools","","settings"))}</div></div>`+laws();
+  return heading(t("Einstellungen","Settings"),t("Profil, Postfach und Automatik verwalten.","Manage your profile, inbox and automation."),btn(t("Assistent öffnen","Open wizard"),"setup","","settings","primary"))+
+    `<div class="columns"><div class="stack">${card(t("Datenschutzprofil","Privacy profile"),line("Name",esc(D.profile.name||"–"))+line(t("Absender","Sender"),esc(D.profile.email||"–"))+
+    line(t("Rechtsraum","Jurisdiction"),D.profile.place==="eu"?t("Deutschland / EU / EWR","Germany / EU / EEA"):esc(D.profile.place)),btn(t("Bearbeiten","Edit"),"setup","0","","flat"))}
+    ${card(t("Gmail","Gmail"),line(t("Verbindung","Connection"),pill(mailText(),mailReady()?"green":""))+line(t("Zuletzt geprüft","Last checked"),date(D.mail.verified))+
+      btnRow(btn(t("Verbindung testen","Test connection"),"test-mail")+(D.mail.configured?btn(t("Zugang entfernen","Remove credentials"),"remove-mail","","","warn"):"")),btn(t("Einrichten","Set up"),"setup","1","","flat"))}
+    ${card(t("Lokale KI","Local AI"),line(t("Modell","Model"),esc(D.ai.model||t("Aus","Off")))+line(t("Server","Server"),esc(D.ai.enabled?D.ai.endpoint:"–"))+line(t("Geprüft","Verified"),date(D.ai_test))+
+      line(t("Automatische Prüfung","Automatic review"),D.ai.automatic?(D.ai.automatic_excerpt?t("Mit maskiertem Auszug","With masked excerpt"):t("Nur Status und Kategorie","Status and category only")):t("Aus","Off")),btn(t("Bearbeiten","Edit"),"setup","3","","flat"))}
+    </div><div class="stack">${card(t("Zeitplan","Schedule"),line(t("Postfach","Mailbox"),s.read_inbox?t(`Alle ${s.inbox_minutes} Min.`,`Every ${s.inbox_minutes} minutes`):t("Aus","Off"))+
+      line(t("Tägliche Prüfung","Daily check"),esc(s.daily_time))+line(t("Wochenlauf","Weekly run"),days[s.weekday]+" · "+esc(s.time))+
+      line(t("Neue Schreiben","New letters"),s.weekly_limit+t(" pro Woche"," per week"))+line(t("Versand","Delivery"),s.send_automatically?t("Automatisch","Automatic"):t("Entwürfe","Drafts"))+
+      line(t("Erinnerungen","Reminders"),s.reminders?t("Aktiviert","Enabled"):t("Aus","Off"))+btnRow(s.enabled?btn(t("Pausieren","Pause"),"pause","","pause"):btn(t("Aktivierung prüfen","Review activation"),"setup","4","play","primary")),
+      btn(t("Bearbeiten","Edit"),"setup","2","","flat"))}
+      ${card(t("Weitere Funktionen","More features"),t("<p>Formulare, Plattformen, Kontaktregeln und Werkzeuge der ursprünglichen Anwendung.</p>","<p>Forms, platforms, contact rules and advanced tools.</p>")+btn(t("Werkzeuge öffnen","Open tools"),"tools","","settings"))}</div></div>`+laws();
 }
 function wizard(){
   const p=D.profile, s=selectedPlan||D.schedule, a=D.ai;
-  const places=tools.find(t=>t.name==="fdb_setup").choices.place.map(o=>[o.value,o.value==="eu"?"Deutschland / EU / EWR":o.label]);
-  const data=Object.entries({Name:p.name,"E-Mail":p.email,Weitere:p.email2,Ort:[p.city,p.region,p.country].filter(Boolean).join(", ")}).filter(([,v])=>v);
-  const title=["Dein Datenschutzprofil","Gmail verbinden","Läufe planen","Lokale KI einrichten","Einstellungen prüfen"][step];
-  const intro=["Für die erste Anfrage genügen Name, E-Mail und Rechtsraum.","Die Anmeldung wird für Versand und Empfang getestet. Dabei geht keine Nachricht raus.",
-    "Du bestimmst, wie oft Privacy Desk arbeitet und welche Standardpost es versenden darf.",
-    "Dieser Schritt ist optional. Standardanfragen und Fristen funktionieren auch ohne KI.",
-    "Prüfe die Zusammenfassung und entscheide, ob Privacy Desk im Hintergrund arbeiten darf."][step];
-  let main="",side="",action="Weiter";
+  const places=tools.find(t=>t.name==="fdb_setup").choices.place.map(o=>[o.value,o.value==="eu"?t("Deutschland / EU / EWR","Germany / EU / EEA"):o.label]);
+  const data=Object.entries(p.place==="eu"?{[t("Absender","Sender")]:p.email,[t("Briefsprache","Letter language")]:p.letter_language||"en"}:
+    {Name:p.name,"E-Mail":p.email,[t("Weitere","Other addresses")]:p.email2,[t("Ort","Location")]:[p.city,p.region,p.country].filter(Boolean).join(", ")}).filter(([,v])=>v);
+  const title=[t("Dein Datenschutzprofil","Your privacy profile"),t("Gmail verbinden","Connect Gmail"),t("Läufe planen","Schedule tasks"),t("Lokale KI einrichten","Set up local AI"),t("Einstellungen prüfen","Review settings")][step];
+  const intro=[t("Für EU-Standardbriefe genügen ein Kürzel, deine Absenderadresse und der Rechtsraum.","For EU broker letters you can use a profile alias, sender address and jurisdiction."),t("Die Anmeldung wird für Versand und Empfang getestet. Dabei geht keine Nachricht raus.","We test sign-in for sending and receiving. No message is sent."),
+    t("Du bestimmst, wie oft Privacy Desk arbeitet und welche Standardpost es versenden darf.","Choose how often Privacy Desk runs and which standard letters it can send."),
+    t("Dieser Schritt ist optional. Standardanfragen und Fristen funktionieren auch ohne KI.","This step is optional. Standard letters and deadlines work without AI."),
+    t("Prüfe die Zusammenfassung und entscheide, ob Privacy Desk im Hintergrund arbeiten darf.","Review the settings and decide whether Privacy Desk may run in the background.")][step];
+  let main="",side="",action=t("Weiter","Next");
   if(step===0){
-    main=(D.schedule.enabled?note("Profiländerungen erst nach einer Pause. "+btn("Pausieren","pause","","pause","flat"),"alert"):"")+
-      field("name","Vollständiger Name",p.name,"text",'required autocomplete="name" maxlength="160"')+
-      field("email","Absenderadresse",p.email,"email",'required autocomplete="email" placeholder="Gmail-Adresse für die Automatik"')+
-      select("place","Rechtsraum",places,p.place||"eu")+
-      `<details ${p.email2||p.city||p.region||p.country||p.alias_domain?"open":""}><summary>Zusätzliche Angaben · optional</summary>
-      ${field("email2","Weitere bekannte E-Mail-Adressen, mit Komma getrennt",p.email2)}
-      ${toggle("reply_only","Absender nur für Antworten nutzen",p.reply_only,"Für die Suche werden nur die weiteren E-Mail-Adressen genannt.")}
-      ${field("alias_domain","Eigene Catch-all-Domain · nur manuelle Entwürfe",p.alias_domain)}<small>Für Gmail leer lassen. Bei einer Catch-all-Domain erhält jeder Broker einen eigenen Alias für den manuellen Versand.</small>${field("city","Ort",p.city)}${field("region","Region",p.region)}${field("country","Land",p.country)}</details>`;
-    side=card("Welche Daten gehen raus?",note("Name und E-Mail stehen in der Anfrage. Jede zusätzliche Angabe kann ebenfalls im Schreiben erscheinen.")+
-      "<p>Der Rechtsraum bestimmt den Brieftext. Eine Adresse, Telefonnummer oder Ausweiskopie ist hier nicht erforderlich.</p>"+
-      "<p>Für die Gmail-Automatik muss die Absenderadresse mit dem Gmail-Konto übereinstimmen.</p>",icon("person"));
+    main=(D.schedule.enabled?note(t("Profiländerungen erst nach einer Pause. ","Pause automation before changing your profile. ")+btn(t("Pausieren","Pause"),"pause","","pause","flat"),"alert"):"")+
+      field("name",t("Profilname · für EU-Standardbriefe genügt ein Kürzel","Profile name · an alias is enough for EU broker letters"),p.name,"text",'required autocomplete="off" spellcheck="false" maxlength="160"')+
+      field("email",t("Absenderadresse","Sender address"),p.email,"email",'required autocomplete="off" spellcheck="false"')+
+      select("place",t("Rechtsraum","Jurisdiction"),places,p.place||"eu")+
+      select("letter_language",t("Sprache der EU-Standardbriefe","EU broker letter language"),[["en","English"],["de","Deutsch"]],p.letter_language||"en")+
+      `<details ${p.email2||p.city||p.region||p.country||p.alias_domain?"open":""}><summary>${t("Zusätzliche Angaben · optional","Optional details")}</summary>
+      ${field("email2",t("Weitere bekannte E-Mail-Adressen, mit Komma getrennt","Other known email addresses, separated by commas"),p.email2)}
+      ${toggle("reply_only",t("Absender nur für Antworten nutzen","Use sender only for replies"),p.reply_only,t("Für die Suche werden nur die weiteren E-Mail-Adressen genannt.","Only other email addresses are used for matching outside the automatic workflow."))}
+      ${field("alias_domain",t("Eigene Catch-all-Domain · nur manuelle Entwürfe","Your catch-all domain · manual drafts only"),p.alias_domain)}<small>${t("Für Gmail leer lassen. Bei einer Catch-all-Domain erhält jeder Broker einen eigenen Alias für den manuellen Versand.","Leave empty for Gmail. A catch-all domain gives each broker an alias for manual delivery.")}</small>${field("city",t("Ort","City"),p.city)}${field("region",t("Region","Region"),p.region)}${field("country",t("Land","Country"),p.country)}</details>`;
+    side=card(t("Welche Daten gehen raus?","Which data leaves my server?"),note(t("EU-Standardbriefe verwenden nur die Absenderadresse und eine zufällige Referenz. Andere Rechtsräume und Plattformen können zusätzliche Angaben enthalten. Prüfe diese einzeln.","Standard EU broker letters use only the sender address and a random reference. Other jurisdictions and platforms can include additional details. Review them individually."))+
+      t("<p>Der Rechtsraum bestimmt den Brieftext. Eine Adresse, Telefonnummer oder Ausweiskopie ist hier nicht erforderlich.</p>","<p>Your jurisdiction determines the letter. You do not need a street address, phone number or ID.</p>")+
+      t("<p>Für die Gmail-Automatik muss die Absenderadresse mit dem Gmail-Konto übereinstimmen.</p>","<p>Automated delivery requires the sender to match the Gmail account.</p>"),icon("person"));
   } else if(step===1){
-    main=field("address","Gmail-Adresse",p.email||D.mail.address,"email","required")+
-      field("app_password","Google-App-Passwort","","password",`autocomplete="new-password" placeholder="${D.mail.configured?"Leer lassen zum Beibehalten":"16 Zeichen"}"`)+
-      note("Verschlüsselt im CT gespeichert. Das normale Google-Passwort wird nicht benötigt.")+
-      btn("Ohne Gmail fortfahren","no-mail","","","flat");
-    side=card("Google vorbereiten",`<ol><li>Bestätigung in zwei Schritten im Google-Konto einschalten.</li>
-      <li>App-Passwort für „Privacy Desk“ erzeugen.</li><li>Code hier eingeben. Leerzeichen werden entfernt.</li></ol>${link("Google-App-Passwörter","https://myaccount.google.com/apppasswords")}
-      <p>Bei manchen Google-Konten ist diese Funktion gesperrt. Tuta bleibt manuell nutzbar.</p>`,icon("inbox"));
-    action="Testen & weiter";
+    main=field("address",t("Gmail-Adresse","Gmail address"),p.email||D.mail.address,"email","required")+
+      field("app_password",t("Google-App-Passwort","Google app password"),"","password",`autocomplete="new-password" placeholder="${D.mail.configured?t("Leer lassen zum Beibehalten","Leave empty to keep it"):t("16 Zeichen","16 characters")}"`)+
+      note(t("Verschlüsselt im CT gespeichert. Das normale Google-Passwort wird nicht benötigt.","Encrypted in the container. Your regular Google password is not needed."))+
+      btn(t("Ohne Gmail fortfahren","Continue without Gmail"),"no-mail","","","flat");
+    side=card(t("Google vorbereiten","Prepare Google"),`<ol><li>${t("Bestätigung in zwei Schritten im Google-Konto einschalten.","Enable two-step verification in your Google account.")}</li>
+      <li>${t("App-Passwort für „Privacy Desk“ erzeugen.","Create an app password for Privacy Desk.")}</li><li>${t("Code hier eingeben. Leerzeichen werden entfernt.","Enter it here. Spaces will be removed.")}</li></ol>${link(t("Google-App-Passwörter","Google app passwords"),"https://myaccount.google.com/apppasswords")}
+      <p>${t("Bei manchen Google-Konten ist diese Funktion gesperrt. Tuta bleibt manuell nutzbar.","Some Google accounts disable this option. You can still use Tuta manually.")}</p>`,icon("inbox"));
+    action=t("Testen & weiter","Test and continue");
   } else if(step===2){
-    main=toggle("send_automatically","Standardanfragen automatisch versenden",s.send_automatically,"Nur geprüfte Listeneinträge und EU-Standardbriefe.")+
-      toggle("reminders","Einmal an offene Anfragen erinnern",s.reminders,"Nach Fristprüfung und erfolgreichem Postfachabruf.")+
-      toggle("read_inbox","Postfach automatisch prüfen",s.read_inbox)+
-      `<div class="pair">${select("inbox_minutes","Postfachabruf",[15,30,60,120,360].map(n=>[n,`Alle ${n} Min.`]),s.inbox_minutes)}
-      ${field("daily_time","Tägliche Fristenprüfung",s.daily_time,"time","required")}
-      ${select("weekday","Wochentag",days.map((d,i)=>[i,d]),s.weekday)}
-      ${field("time","Uhrzeit",s.time,"time","required")}
-      ${field("weekly_limit","Neue Anfragen pro Woche",s.weekly_limit,"number",'min="1" max="20" required')}
-      ${field("timezone","Zeitzone",s.timezone,"text","required")}</div>`;
-    side=card("Sicherheitsregeln",note("Sonderfälle bleiben gesperrt, bis du sie prüfst.")+
-      "<p>Das Wochenlimit umfasst manuelle und automatische Erstsendungen im Web. Versäumte Termine werden beim nächsten Lauf nachgeholt.</p>"+
-      "<p>Formulare, CAPTCHA, Identitätsnachweise und frei formulierte Antworten werden nie automatisch versendet.</p>",icon("time"));
+    main=toggle("send_automatically",t("Standardanfragen automatisch versenden","Send standard requests automatically"),s.send_automatically,t("Nur geprüfte Listeneinträge und EU-Standardbriefe.","Only eligible listed recipients and standard EU letters."))+
+      select("scope",t("Empfänger der Automatik","Automatic recipients"),[["approved",t("Nur persönlich freigegebene Kontakte","Only contacts I approve")],["catalog",t("Alle geeigneten Listenkontakte","All eligible catalog contacts")]],s.scope)+
+      note(t("Jede Mail offenbart die Absenderadresse. Gib unter Datenbroker die passenden Empfänger frei. Bei der gesamten Liste können auch Firmen deine Adresse erfahren, die sie bisher nicht kannten.","Every email reveals your sender address. Approve recipients under Data brokers. Contacting the entire catalog may give your address to companies that never had it."),"alert")+
+      select("recheck_days",t("Nachkontrolle vormerken","Remind me to recheck"),[30,90,180,365].map(n=>[n,n+t(" Tage"," days")]),s.recheck_days)+
+      toggle("reminders",t("Einmal an offene Anfragen erinnern","Remind once about open requests"),s.reminders,t("Nach Fristprüfung und erfolgreichem Postfachabruf.","After checking deadlines and successfully retrieving mail."))+
+      toggle("read_inbox",t("Postfach automatisch prüfen","Check mailbox automatically"),s.read_inbox)+
+      `<div class="pair">${select("inbox_minutes",t("Postfachabruf","Inbox retrieval"),[15,30,60,120,360].map(n=>[n,t(`Alle ${n} Min.`,`Every ${n} minutes`)]),s.inbox_minutes)}
+      ${field("daily_time",t("Tägliche Fristenprüfung","Daily deadline check"),s.daily_time,"time","required")}
+      ${select("weekday",t("Wochentag","Day of week"),days.map((d,i)=>[i,d]),s.weekday)}
+      ${field("time",t("Uhrzeit","Time"),s.time,"time","required")}
+      ${field("weekly_limit",t("Neue Anfragen pro Woche","New requests per week"),s.weekly_limit,"number",'min="1" max="20" required')}
+      ${field("timezone",t("Zeitzone","Time zone"),s.timezone,"text","required")}</div>`;
+    side=card(t("Sicherheitsregeln","Safety rules"),note(t("Sonderfälle bleiben gesperrt, bis du sie prüfst.","Special cases stay blocked until you review them."))+
+      t("<p>Das Wochenlimit umfasst manuelle und automatische Erstsendungen im Web. Versäumte Termine werden beim nächsten Lauf nachgeholt.</p>","<p>The weekly cap covers manual and automatic first messages in this app. Missed tasks run at the next opportunity.</p>")+
+      t("<p>Formulare, CAPTCHA, Identitätsnachweise und frei formulierte Antworten werden nie automatisch versendet.</p>","<p>Forms, CAPTCHAs, identity documents and custom replies are never sent automatically.</p>"),icon("time"));
   } else if(step===3){
     main=aiFields(a);
     side=aiSide();
   } else {
-    main=line("Profil",esc(p.name||"Fehlt"))+line("Gmail",pill(mailText(),mailReady()?"green":""))+
-      line("Postfach",s.read_inbox?`Alle ${s.inbox_minutes} Min.`:"Manuell")+line("Fristen",esc(s.daily_time)+" Uhr")+
-      line("Wochenlauf",days[s.weekday]+" · "+esc(s.time))+line("Versand",s.send_automatically?`Automatisch · max. ${s.weekly_limit} neu`:"Nur Entwürfe")+
-      line("Erinnerungen",s.send_automatically&&s.reminders?"Einmalig":"Manuell")+line("KI",esc(a.enabled?a.model:"Aus"))+
-      line("Zeitgeber",pill(D.system.timer?"Erreichbar":"Noch kein Signal",D.system.timer?"green":"amber"))+
-      (!D.system.timer?note("Ohne Timersignal ist der automatische Betrieb nicht bestätigt. Unter System & Wartung prüfen.","alert"):"")+
-      toggle("activate","Automatik aktivieren",s.enabled,"Der erste Versand erfolgt zum Wochentermin oder durch einen bestätigten manuellen Lauf.");
-    side=card("Daten im Schreiben",data.map(([k,v])=>line(k,esc(v))).join("")+
-      note("Diese Daten können für die Zuordnung an Broker übertragen werden. Nur erforderliche Angaben behalten."),icon("send"));
-    action="Einrichtung speichern";
+    main=line(t("Profil","Profile"),esc(p.name||t("Fehlt","Missing")))+line(t("Gmail","Gmail"),pill(mailText(),mailReady()?"green":""))+
+      line(t("Postfach","Mailbox"),s.read_inbox?t(`Alle ${s.inbox_minutes} Min.`,`Every ${s.inbox_minutes} minutes`):t("Manuell","Manual"))+line(t("Fristen","Deadlines"),esc(s.daily_time)+t(" Uhr"," "))+
+      line(t("Wochenlauf","Weekly run"),days[s.weekday]+" · "+esc(s.time))+line(t("Versand","Delivery"),s.send_automatically?t(`Automatisch · max. ${s.weekly_limit} neu`,`Automatic · up to ${s.weekly_limit} new`):t("Nur Entwürfe","Drafts only"))+
+      line(t("Empfänger","Recipients"),esc(scopeNote(s)))+line(t("Erinnerungen","Reminders"),s.send_automatically&&s.reminders?t("Einmalig","Once"):t("Manuell","Manual"))+line(t("KI","AI"),esc(a.enabled?a.model:t("Aus","Off")))+
+      line(t("Zeitgeber","Scheduler"),pill(D.system.timer?t("Erreichbar","Reachable"):t("Noch kein Signal","No signal yet"),D.system.timer?"green":"amber"))+
+      (!D.system.timer?note(t("Ohne Timersignal ist der automatische Betrieb nicht bestätigt. Unter System & Wartung prüfen.","Automated operation has not been confirmed. Check System & maintenance."),"alert"):"")+
+      toggle("activate",t("Automatik aktivieren","Enable automation"),s.enabled,t("Der erste Versand erfolgt zum Wochentermin oder durch einen bestätigten manuellen Lauf.","First delivery takes place on the weekly schedule or during a confirmed manual run."));
+    side=card(t("Daten im Schreiben","Letter details"),data.map(([k,v])=>line(k,esc(v))).join("")+
+      note(t("Diese Daten können für die Zuordnung an Broker übertragen werden. Nur erforderliche Angaben behalten.","Only include essential data needed to match your records.")),icon("send"));
+    action=t("Einrichtung speichern","Save setup");
   }
-  return heading("Einrichtung",`Schritt ${step+1} von 5`,btn("Zur Übersicht","go","overview"))+
+  return heading(t("Einrichtung","Setup"),t(`Schritt ${step+1} von 5`,`Step ${step+1} of 5`),btn(t("Zur Übersicht","Overview"),"go","overview"))+
     `<div class="steps">${steps.map((t,i)=>`<div class="${i===step?"current":i<step?"past":""}"><b>${i<step?icon("check"):i+1}</b><span>${t}</span></div>`).join("")}</div>
-    ${D.schedule.migration?note("Bisherige Konfiguration übernommen. Bitte Gmail testen und die Automatik erneut aktivieren.","alert"):""}
+    ${D.schedule.migration?note(t("Bisherige Konfiguration übernommen. Bitte Gmail testen und die Automatik erneut aktivieren.","Previous configuration imported. Test Gmail and re-enable automation."),"alert"):""}
     <div class="columns setup"><article><h2>${title}</h2><p>${intro}</p><form id="wizard">${main}
-    <div class="row footer">${step?btn("Zurück","back"):"<span></span>"}<button type="submit" class="primary">${action}${icon("right")}</button></div></form></article>
+    <div class="row footer">${step?btn(t("Zurück","Back"),"back"):"<span></span>"}<button type="submit" class="primary">${action}${icon("right")}</button></div></form></article>
     <div class="stack">${side}</div></div>`;
 }
-const fields=["weekly_limit","time","weekday","timezone","read_inbox","daily_time","inbox_minutes","send_automatically","reminders"];
+const fields=["weekly_limit","time","weekday","timezone","read_inbox","daily_time","inbox_minutes","send_automatically","reminders","scope","recheck_days"];
 const scheduleData=s=>Object.fromEntries(fields.map(k=>[k,s[k]]));
 async function advance(form){
   const f=form.elements, data=Object.fromEntries(new FormData(form));
@@ -309,25 +323,27 @@ async function advance(form){
     const args=Object.fromEntries(Object.entries(data).filter(([k,v])=>k!=="reply_only" && v.trim()));
     if (f.reply_only.checked) args.reply_only="yes";
     if(!D.schedule.enabled) await api("profile",args);
-    else if (["name","email","email2","alias_domain","city","region","country","place","reply_only"].some(k=>
-      (args[k]||"")!==(k==="reply_only"?D.profile[k]?"yes":"":D.profile[k]||""))) throw Error("Vor Profiländerungen zuerst die Automatik pausieren.");
+    else if (args.letter_language!==(D.profile.letter_language||"en") || ["name","email","email2","alias_domain","city","region","country","place","reply_only"].some(k=>
+      (args[k]||"")!==(k==="reply_only"?D.profile[k]?"yes":"":D.profile[k]||""))) throw Error(t("Vor Profiländerungen zuerst die Automatik pausieren.","Pause automation before editing your profile."));
   }
   if(step===1) {
     await api("mail",data);
     f.app_password.value="";
-    toast("SMTP und IMAP erfolgreich geprüft.");
+    toast(t("SMTP und IMAP erfolgreich geprüft.","SMTP and IMAP checks passed."));
   }
   if(step===2) {
     const plan=scheduleData(data);
-    for(const k of ["weekly_limit","weekday","inbox_minutes"]) plan[k]=Number(data[k]);
+    for(const k of ["weekly_limit","weekday","inbox_minutes","recheck_days"]) plan[k]=Number(data[k]);
     for(const k of ["send_automatically","read_inbox","reminders"]) plan[k]=f[k].checked;
-    if(plan.send_automatically && (!plan.read_inbox || D.profile.place!=="eu" || !mailReady())) throw Error("Für den Automatikversand EU-Profil, Gmail-Test und Postfachabruf aktivieren.");
-    if(plan.read_inbox&&!mailReady()) throw Error("Gmail zuerst testen oder Postfachabruf deaktivieren.");
+    if(plan.send_automatically && (!plan.read_inbox || D.profile.place!=="eu" || D.profile.reply_only || !mailReady())) throw Error(t("Für den Automatikversand EU-Profil, Gmail-Test und Postfachabruf aktivieren.","Automatic delivery requires an EU profile, a Gmail sender address, a successful test and inbox checks."));
+    if(plan.read_inbox&&!mailReady()) throw Error(t("Gmail zuerst testen oder Postfachabruf deaktivieren.","Test Gmail first or disable inbox retrieval."));
     selectedPlan={...plan,enabled:D.schedule.enabled};
   }
   if(step===3) await api("ai/settings",aiForm(f));
   if(step===4){
-    if(!D.profile.name) throw Error("Bitte zuerst ein Profil einrichten.");
+    if(!D.profile.name) throw Error(t("Bitte zuerst ein Profil einrichten.","Set up your profile first."));
+    if(f.activate.checked && (selectedPlan||D.schedule).send_automatically && (selectedPlan||D.schedule).scope==="catalog" &&
+       !confirm(t("Die gesamte geeignete Liste anschreiben und dabei deine Absenderadresse auch bisher unbekannten Firmen mitteilen?","Contact all eligible recipients even if some companies may learn your address for the first time?"))) return;
     await api("automation",{...scheduleData(selectedPlan||D.schedule),enabled:f.activate.checked,complete:true},"PUT");
     selectedPlan=null;
     return go("overview",true);
@@ -337,34 +353,41 @@ async function advance(form){
 function caseDialog(r){
   current=r;
   const decision=(label,action,style="")=>btn(label,"decide",action,"",style);
-  const reviewBtn=D.ai.enabled&&r.law==="gdpr"?btn("KI-Prüfung","ai",r.ref,"review")+
-    (D.second_ai?btn("Zweitmeinung","second-ai",r.ref,"review"):""):"";
+  const reviewBtn=D.ai.enabled&&r.law==="gdpr"?btn(t("KI-Prüfung","AI review"),"ai",r.ref,"review")+
+    (D.second_ai?btn(t("Zweitmeinung","Second opinion"),"second-ai",r.ref,"review"):""):"";
   let html=`<div class="row">${statePill(r)}<code>${esc(r.ref)}</code></div>`+
-    line("Empfänger",esc(r.to||"Kein E-Mail-Kontakt"))+line("Antwort bis (geschätzt)",date(r.due))+
-    (r.theirs?line("Broker-Referenz",esc(r.theirs)):"")+
+    line(t("Empfänger","Recipient"),esc(r.to||t("Kein E-Mail-Kontakt","No email contact")))+line(t("Antwort bis (geschätzt)","Estimated reply deadline"),date(r.due))+
+    (r.theirs?line(t("Broker-Referenz","Broker reference"),esc(r.theirs)):"")+
     `<details ${!r.sent?"open":""}><summary>${esc(r.subject)}</summary><pre>${esc(r.body)}</pre></details>`;
-  if(r.kind) html+=`<h3>${esc(words[r.kind]||r.kind)}</h3><pre>${esc(r.excerpt||"Original im Gmail-Postfach prüfen.")}</pre>`;
+  if(r.kind) html+=`<h3>${esc(words[r.kind]||r.kind)}</h3><pre>${esc(r.excerpt||t("Original im Gmail-Postfach prüfen.","Check the original in Gmail."))}</pre>`;
   if(r.pending){
-    html+=note("Zustellung unklar. Vor der Entscheidung im Gmail-Ordner „Gesendet“ nachsehen. Keine automatische Wiederholung.","alert")+
-      line("Versandversuch",date(r.pending.at))+line("Message-ID",esc(r.pending.id))+
-      btnRow(decision("War versendet","sent")+decision("Sicher nicht versendet","not_sent","warn"));
+    html+=note(t("Zustellung unklar. Vor der Entscheidung im Gmail-Ordner „Gesendet“ nachsehen. Keine automatische Wiederholung.","Delivery uncertain. Check Sent in Gmail before deciding. There is no automatic retry."),"alert")+
+      line(t("Versandversuch","Delivery attempt"),date(r.pending.at))+line(t("Message-ID","Message ID"),esc(r.pending.id))+
+      btnRow(decision(t("War versendet","Already sent"),"sent")+decision(t("Sicher nicht versendet","Definitely not sent"),"not_sent","warn"));
   }else if(!r.sent||r.form){
-    html+=btnRow((r.form && r.form_url?link("Formular öffnen",r.form_url):"")+decision("Extern versendet","mark")+
-      (r.form?btn("Nachweis gefordert","id",r.ref):reviewBtn+(mailReady()&&!r.skipped?decision("Einzeln freigeben & senden","send","primary"):"")));
-   }else if(r.settled && r.review){
-    html+=btnRow(decision("Gelöscht","done")+decision("Kein Eintrag","no_record")+decision("Wieder öffnen","wait"));
+    html+=(r.can_minimize?note(t("Älterer Entwurf mit abweichendem Text. Für Gmail zuerst durch einen Standardbrief ersetzen.","Older draft with different content. Replace with a standard letter before using Gmail.")+btn(t("Minimieren","Minimize"),"decide","minimal"),"alert"):"")+
+      btnRow((r.form && r.form_url?link(t("Formular öffnen","Open form"),r.form_url):"")+decision(t("Extern versendet","Sent externally"),"mark")+
+      (r.form?btn(t("Nachweis gefordert","Proof requested"),"id",r.ref):reviewBtn+(mailReady()&&!r.skipped&&r.mail_safe?decision(t("Einzeln freigeben & senden","Approve and send individually"),"send","primary"):"")));
+   }else if(r.settled){
+    html+=line(t("Ergebnis erfasst","Outcome logged"),date(r.closed))+
+      line(t("Selbst nachgeprüft","Checked by you"),date(r.verified))+
+      (r.followup?btn(t("Folgeanfrage öffnen","Open follow-up"),"case",r.followup):
+        note(t("Prüfe die ursprüngliche Quelle. Eine Antwort des Anbieters ist kein unabhängiger Löschbeleg.","Check the original source. A reply is not independent proof of erasure."))+
+        btnRow(decision(t("Selbst nachgeprüft","I checked"),"verified")+
+        (r.can_repeat?decision(t("Wiedergefunden","Found again"),"reappeared"):"")+
+        (r.review?decision(t("Wieder öffnen","Reopen"),"wait"):"")));
   }else if(!r.settled){
-    html+=btnRow(decision("Gelöscht","done")+decision("Kein Eintrag","no_record")+decision("Abwarten","wait")+
-      (r.law==="gdpr"?decision("Um 2 Monate verlängert","extend"):""))+
-      '<details><summary>Frist korrigieren</summary><p>Versandtag und Eingang können abweichen. Bei Feiertagen oder einer anderen bestätigten Frist das Datum selbst wählen.</p>'+
-      field("until","Antwort bis","","date",'id="until"')+decision("Datum speichern","deadline")+'</details>'+
-      (r.ai_result?`<h3>KI-Vorschlag · ${r.ai_result.with_excerpt?"mit maskiertem Auszug":"nur Statusdaten"}</h3>
-      ${r.ai_result.at?`<small>${esc(r.ai_result.model)} · ${date(r.ai_result.at)} · Angaben und Rechtsgrundlagen prüfen</small>`:""}<pre>${esc(r.ai_result.analyse)}</pre><pre>${esc(r.ai_result.entwurf)}</pre>${btn("Vorschlag übernehmen","auto-draft")}`:"")+
-      `<label>Antwortentwurf<textarea maxlength="5000" rows="7" id="draft" placeholder="Antwort prüfen, dann separat speichern …">${esc(r.draft)}</textarea></label>`+
-      btnRow((r.suggestion?btn("Textvorlage einsetzen","suggest"):"")+reviewBtn+decision("Entwurf speichern","save")+(r.draft&&mailReady()&&!r.skipped?decision("Freigeben & senden","send","primary"):""))+
-      "<small>Nur der gespeicherte Text wird nach deiner Freigabe übermittelt. Keine Anhänge. Platzhalter und Rechtsgrundlagen vor dem Senden prüfen.</small>";
+    html+=btnRow(decision(t("Gelöscht","Erased"),"done")+decision(t("Kein Eintrag","No record"),"no_record")+decision(t("Abwarten","Wait"),"wait")+
+      (r.law==="gdpr"?decision(t("Um 2 Monate verlängert","Extended by 2 months"),"extend"):""))+
+      t('<details><summary>Frist korrigieren</summary><p>Versandtag und Eingang können abweichen. Bei Feiertagen oder einer anderen bestätigten Frist das Datum selbst wählen.</p>','<details><summary>Adjust deadline</summary><p>Delivery may differ from the sending date. Adjust for holidays or a confirmed deadline.</p>')+
+      field("until",t("Antwort bis","Reply due"),"","date",'id="until"')+decision(t("Datum speichern","Save date"),"deadline")+'</details>'+
+      (r.ai_result?`<h3>${t("KI-Vorschlag · ","AI suggestion · ")}${r.ai_result.with_excerpt?t("mit maskiertem Auszug","with masked excerpt"):t("nur Statusdaten","status only")}</h3>
+      ${r.ai_result.at?`<small>${esc(r.ai_result.model)} · ${date(r.ai_result.at)} · ${t("Angaben und Rechtsgrundlagen prüfen","Verify details and legal references")}</small>`:""}<pre>${esc(r.ai_result.analyse)}</pre><pre>${esc(r.ai_result.entwurf)}</pre>${btn(t("Vorschlag übernehmen","Use suggestion"),"auto-draft")}`:"")+
+      `<label>${t("Antwortentwurf<textarea","Reply draft<textarea")} maxlength="5000" rows="7" id="draft" placeholder="${t("Antwort prüfen, dann separat speichern …","Review the reply and save it separately …")}">${esc(r.draft)}</textarea></label>`+
+      btnRow((r.suggestion?btn(t("Textvorlage einsetzen","Insert template"),"suggest"):"")+reviewBtn+decision(t("Entwurf speichern","Save draft"),"save")+(r.draft&&mailReady()&&!r.skipped?decision(t("Freigeben & senden","Approve and send"),"send","primary"):""))+
+      t("<small>Nur der gespeicherte Text wird nach deiner Freigabe übermittelt. Keine Anhänge. Platzhalter und Rechtsgrundlagen vor dem Senden prüfen.</small>","<small>Only saved text will be sent after approval. No attachments. Review placeholders and legal references.</small>");
   }
-  html+=`<details><summary>Verlauf</summary>${r.log.map(entry=>`<p>${esc(entry)}</p>`).join("")}</details>`;
+  html+=`<details><summary${t(">Verlauf<",">History<")}/summary>${r.log.map(entry=>`<p>${esc(systemText(entry))}</p>`).join("")}</details>`;
   dialog(r.company,html);
 }
 async function openCase(ref){
@@ -373,29 +396,31 @@ async function openCase(ref){
 async function decide(action){
   const r=current, body=$("#draft")?.value||"";
   const until=action==="deadline"?$("#until").value:null;
-  if(action==="deadline"&&!until) throw Error("Bitte ein Datum wählen.");
-  const prompt={deadline:"Antwortfrist für diesen Vorgang ändern?",send:`Genau diese Nachricht von ${D.profile.email} an ${r.to} senden? Auch bei pausierter Automatik wird sie jetzt verschickt.`,
-    sent:"Verbindlich als bereits gesendet vermerken?",not_sent:"Sicher, dass Gmail diese Nachricht nicht angenommen hat?",
-    mark:"Externen Versand als erledigt vermerken?",extend:"Begründete Verlängerung auf insgesamt drei Monate vermerken?",
-    wait:"Als wartend markieren und den bisherigen Antwortentwurf verwerfen?",done:"Löschung als bestätigt vermerken?",
-    no_record:"Als „kein Eintrag“ abschließen?"};
+  if(action==="deadline"&&!until) throw Error(t("Bitte ein Datum wählen.","Choose a date."));
+  const prompt={minimal:t("Diesen Entwurf durch den aktuellen Standardbrief ersetzen?","Replace this draft with the current standard letter?"),deadline:t("Antwortfrist für diesen Vorgang ändern?","Change the reply deadline for this case?"),send:t(`Genau diese Nachricht von ${D.profile.email} an ${r.to} senden? Auch bei pausierter Automatik wird sie jetzt verschickt.`,`Send this exact message from ${D.profile.email} to ${r.to} now, even if automation is paused?`),
+    sent:t("Verbindlich als bereits gesendet vermerken?","Confirm this message has already been sent?"),not_sent:t("Sicher, dass Gmail diese Nachricht nicht angenommen hat?","Are you sure Gmail did not accept this message?"),
+    mark:t("Externen Versand als erledigt vermerken?","Record external delivery as complete?"),extend:t("Begründete Verlängerung auf insgesamt drei Monate vermerken?","Record a justified extension to three months in total?"),
+    wait:t("Als wartend markieren und den bisherigen Antwortentwurf verwerfen?","Mark as waiting and discard the current reply draft?"),done:t("Löschung als bestätigt vermerken?","Record reported erasure?"),
+    verified:t("Hast du die ursprüngliche Fundstelle selbst nachgeprüft?","Have you checked the original source yourself?"),
+    reappeared:t("Eine neue Anfrage als Entwurf vorbereiten? Es wird nichts gesendet.","Prepare a follow-up draft? Nothing will be sent."),
+    no_record:t("Als „kein Eintrag“ abschließen?","Close with no record found?")};
   if(action!=="save"&&!confirm(prompt[action])) return;
   await api("cases/"+encodeURIComponent(r.ref),{action,revision:r.revision,body,until,confirm:action!=="save"});
   await reload();
-  if(action==="save") await openCase(r.ref);
+  if(action==="save"||action==="minimal"||action==="reappeared") await openCase(r.ref);
   else $("#modal").close();
-  toast(action==="send"?"Von Gmail angenommen.":"Entscheidung gespeichert.");
+  toast(action==="send"?t("Von Gmail angenommen.","Accepted by Gmail."):t("Entscheidung gespeichert.","Decision saved."));
 }
 async function aiPreview(ref,second=false){
   formBeforeAI=$("#draft")?.value||"";
   const input={ref:ref==="all"?"":ref,draft:formBeforeAI,second};
   preview={input,data:await api("ai/preview",input)};
   const {payload,endpoint,refs}=preview.data;
-  dialog(second?"Zweitmeinung prüfen":"KI-Vorschau",line("Lokaler Server",esc(endpoint))+line("Modell",esc(payload.model))+
-    note("Nur die folgenden Inhalte werden an dein Modell gesendet. Prüfe den Auszug auf verbliebene persönliche Angaben.")+
-    `<h3>Falldaten</h3><pre>${esc(JSON.stringify(JSON.parse(payload.messages[1].content),null,2))}</pre>
-    <details><summary>Vollständige Übertragung anzeigen</summary><pre>${esc(JSON.stringify(payload,null,2))}</pre></details>`+
-    btnRow((refs?"":btn("Zurück","return"))+btn("Lokale Prüfung starten","analyze","","review","primary")));
+  dialog(second?t("Zweitmeinung prüfen","Review second opinion"):t("KI-Vorschau","AI preview"),line(t("Lokaler Server","Local server"),esc(endpoint))+line(t("Modell","Model"),esc(payload.model))+
+    note(t("Nur die folgenden Inhalte werden an dein Modell gesendet. Prüfe den Auszug auf verbliebene persönliche Angaben.","Only the following content goes to your model. Check the excerpt for personal details."))+
+    `<h3${t(">Falldaten<",">Case details<")}/h3><pre>${esc(JSON.stringify(JSON.parse(payload.messages[1].content),null,2))}</pre>
+    <details><summary>${t("Vollständige Übertragung anzeigen","Show complete payload")}</summary><pre>${esc(JSON.stringify(payload,null,2))}</pre></details>`+
+    btnRow((refs?"":btn(t("Zurück","Back"),"return"))+btn(t("Lokale Prüfung starten","Start local review"),"analyze","","review","primary")));
 }
 function restoreCase(text){
   caseDialog(current);
@@ -405,30 +430,31 @@ async function analyze(){
   const {input,data}=preview;
   const answer=await api("ai/review",{...input,digest:data.digest});
   preview.answer=answer;
-  dialog("KI-Prüfung",note("Maschineller Vorschlag. Rechtsgrundlagen und Daten vor jeder Verwendung prüfen.","alert")+
-    `<h3>Einschätzung</h3><pre>${esc(answer.analyse)}</pre>`+
-    (data.refs?`<details open><summary>Fallnummern · nur lokal</summary>${data.refs.map((ref,i)=>btn((i+1)+" · "+ref,"case",ref,"","flat")).join(" ")}</details>`:
-    `<h3>Entwurf</h3><pre>${esc(answer.entwurf)}</pre>`+
-      btnRow(btn("Zurück","return")+(current.sent&&answer.entwurf?btn("Als Entwurf übernehmen","adopt","","","primary"):"")))+laws());
+  dialog(t("KI-Prüfung","AI review"),note(t("Maschineller Vorschlag. Rechtsgrundlagen und Daten vor jeder Verwendung prüfen.","Machine suggestion. Check legal references and personal details before use."),"alert")+
+    `<h3>${t("Einschätzung","Assessment")}</h3><pre>${esc(answer.analyse)}</pre>`+
+    (data.refs?`<details open><summary>${t("Fallnummern · nur lokal","Case references · local only")}</summary>${data.refs.map((ref,i)=>btn((i+1)+" · "+ref,"case",ref,"","flat")).join(" ")}</details>`:
+    `<h3${t(">Entwurf<",">Draft<")}/h3><pre>${esc(answer.entwurf)}</pre>`+
+      btnRow(btn(t("Zurück","Back"),"return")+(current.sent&&answer.entwurf?btn(t("Als Entwurf übernehmen","Use as draft"),"adopt","","","primary"):"")))+laws());
 }
 function openTool(name,ref=""){
-  const t=tools.find(t=>t.name===name);
-  const fields=Object.entries(t.fields).map(([k,desc])=>{
-    const title=labels[k]||k, req=t.required.includes(k)?"required":"";
-    if(t.choices[k]) return select(k,title,t.choices[k].map(o=>[o.value,words[o.value]||o.label]),"");
-    if(k==="text"&&name==="fdb_read_reply")return `<label>Antwort mit Betreff<textarea rows="7" maxlength="20000" required name="text"></textarea></label>`;
+  const spec=tools.find(spec=>spec.name===name);
+  const fields=Object.entries(spec.fields).map(([k,desc])=>{
+    if(name==="fdb_check_form"&&k==="url")return "";
+    const title=labels[k]||k, req=spec.required.includes(k)?"required":"";
+    if(spec.choices[k]) return select(k,title,spec.choices[k].map(o=>[o.value,words[o.value]||systemText(o.label)]),"");
+    if(k==="text"&&name==="fdb_read_reply")return `<label>${t("Antwort mit Betreff","Reply with subject")}<textarea rows="7" maxlength="20000" required name="text"></textarea></label>`;
     return field(k,title,k==="ref"?ref:"",k==="limit"?"number":k==="email"?"email":"text",req+(k==="limit"?' min="1" max="500"':""));
   }).join("");
-  dialog(toolNames[name],`<form id="tool" data-name="${name}">${fields}${name==="fdb_read_reply"?note("Nur passende Brokerantworten einfügen. Sie können den Fallstatus ändern."):""}
-    <button class="primary" type="submit">Ausführen</button></form>`);
+  dialog(toolNames[name],`<form id="tool" data-name="${name}">${fields}${name==="fdb_read_reply"?note(t("Nur passende Brokerantworten einfügen. Sie können den Fallstatus ändern.","Only paste relevant broker replies. They can change the case status.")):""}
+    <button class="primary" type="submit">${t("Ausführen","Run")}</button></form>`);
 }
 function displayResult(value,level=0){
   if (level>5) return "";
-  if (Array.isArray(value)) return value.length?value.slice(0,100).map(row=>`<div class="result">${displayResult(row,level+1)}</div>`).join(""):empty("Keine Einträge");
+  if (Array.isArray(value)) return value.length?value.slice(0,100).map(row=>`<div class="result">${displayResult(row,level+1)}</div>`).join(""):empty(t("Keine Einträge","No entries"));
   if (value && typeof value==="object") return Object.entries(value).map(([key,v])=>{
     if(["draft","send_page","forms_page","page_for_the_person"].includes(key))return "";
-    const names={...labels,ref:"Referenz",subject:"Betreff",body:"Schreiben",to:"Empfänger",broker:"Broker",meaning:"Bedeutung",kind:"Kategorie",
-      added:"Hinzugefügt",marked_sent:"Als versendet markiert",letters:"Entwürfe",forms:"Formulare",requests:"Anfragen",status:"Status",added_to:"Ergänzt"};
+    const names={...labels,ref:t("Referenz","Reference"),subject:t("Betreff","Subject"),body:t("Schreiben","Letter"),to:t("Empfänger","Recipient"),broker:t("Broker","Broker"),meaning:t("Bedeutung","Meaning"),kind:t("Kategorie","Category"),
+      added:t("Hinzugefügt","Added"),marked_sent:t("Als versendet markiert","Marked as sent"),letters:t("Entwürfe","Drafts"),forms:t("Formulare","Forms"),requests:t("Anfragen","Requests"),status:"Status",added_to:t("Ergänzt","Added")};
     const content=key==="ref"?btn(v,"case",v,"","flat"):displayResult(v,level+1);
     return `<div class="entry"><small>${esc(names[key]||key.replaceAll("_"," "))}</small>${content}</div>`;
   }).join("");
@@ -436,21 +462,23 @@ function displayResult(value,level=0){
 }
 async function executeTool(form){
   const name=form.dataset.name;
-  const result=await tool(name,Object.fromEntries([...new FormData(form)].filter(([,v])=>v.trim())));
-  dialog(toolNames[name],btnRow((result?.send_page?link("Sendeseite","/outbox/send.html"):"")+
-    (result?.forms_page||result?.page_for_the_person?link("Formularseite","/outbox/forms.html"):""))+displayResult(result));
+  const args=Object.fromEntries([...new FormData(form)].filter(([,v])=>v.trim()));
+  const check=name==="fdb_check_form";
+  if(check&&!confirm(t("Die veröffentlichte Formularseite abrufen? Der Betreiber sieht deine IP-Adresse.","Fetch the published form? The operator will see your IP address.")))return;
+  const result=(await api("tools/"+name,{arguments:args,confirm_send:check})).result;
+  dialog(toolNames[name],displayResult(result));
   await reload();
 }
 async function run(task){
   const sends=D.schedule.enabled&&D.schedule.send_automatically&&["all","daily","weekly"].includes(task);
-  if(sends&&!confirm("Der Lauf kann Standardpost über Gmail versenden. Jetzt starten?")) return;
+  if(sends&&!confirm(t("Der Lauf kann Standardpost über Gmail versenden. Jetzt starten?","This run can send standard mail via Gmail. Start now?"))) return;
   const result=await api("automation/run",{task,confirm_send:sends});
   await reload();
-  dialog("Lauf abgeschlossen", result.results.map(r=>line(words[r.task],pill(r.ok?"OK":"Fehler",r.ok?"green":"amber"))+`<p>${esc(r.summary)}</p>`).join(""));
+  dialog(t("Lauf abgeschlossen","Run complete"), result.results.map(r=>line(words[r.task],pill(r.ok?"OK":t("Fehler","Error"),r.ok?"green":"amber"))+`<p>${esc(systemText(r.summary))}</p>`).join(""));
 }
 function draw(){
   navigation();
-  $("#page").innerHTML= view==="setup"?wizard():view==="overview"?overview():view==="settings"?settings():view==="system"?system():listPage();
+  $("#page").innerHTML= view==="setup"?wizard():view==="overview"?overview():view==="progress"?progressPage():view==="monitor"?monitorPage():view==="settings"?settings():view==="system"?system():listPage();
   if($("#rows")) listRows();
   initAI();
 }
@@ -462,6 +490,7 @@ async function reload(){
     view=Object.hasOwn(routes,hash)?hash:D.setup?"overview":"setup";
   }
   if(view==="brokers") brokerList=await api("brokers");
+  if(view==="monitor") watch=await api("monitor");
   draw();
 }
 async function go(target,refresh=false){
@@ -471,22 +500,34 @@ async function go(target,refresh=false){
   $("#modal").close();
   view=next; query=""; filter=f||""; page=1; selectedPlan=null;
   history.replaceState(null,"","#"+next);
-  if (refresh||view==="brokers") await reload(); else draw();
+  if (refresh||view==="brokers"||view==="monitor") await reload(); else draw();
   window.scrollTo(0,0);
 }
 async function action(key,v){
   switch(key){
     case "go": return go(v,true);
+    case "export-counts": return exportCounts();
+    case "approve":{
+      const b=brokerList.find(x=>x.key===v), allow=!b.approved;
+      if(allow&&!confirm(t("Für die Automatik freigeben? Diese Firma kann deine Absenderadresse erfahren.","Approve for automation? This company may learn your sender address.")+"\n"+b.name+" · "+b.email))return;
+      await api("brokers/approve",{key:v,recipient:b.email,allow});await reload();break;
+    }
+    case "find-broker":
+      await go("brokers",true);query=v;$("#search").value=query;listRows();break;
+    case "watch-run": await api("monitor/check",{});await reload();break;
+    case "resolve": await api("monitor/resolve",{id:v,resolved:!watch.items.find(x=>x.id===v).resolved});await reload();break;
+    case "watch-clear":
+      if(confirm(t("Alle Check-Einstellungen und Hinweise zurücksetzen?","Reset all check settings and findings?"))){await api("monitor/clear",{});await reload();} break;
     case "setup": step=Number(v||0); view="setup"; selectedPlan=null; draw(); window.scrollTo(0,0); break;
     case "back": step--; draw(); break;
     case "no-mail":
       selectedPlan={...D.schedule,send_automatically:false,read_inbox:false,reminders:false};
       step=2; draw(); break;
     case "pause":
-      await api("automation/pause",{}); await reload(); toast("Automatik pausiert. Laufende Übertragungen können noch abgeschlossen werden."); break;
-    case "test-mail": await api("mail/test",{}); await reload(); toast("SMTP und IMAP erfolgreich geprüft."); break;
+      await api("automation/pause",{}); await reload(); toast(t("Automatik pausiert. Laufende Übertragungen können noch abgeschlossen werden.","Automation paused. Transmissions already in progress may still complete.")); break;
+    case "test-mail": await api("mail/test",{}); await reload(); toast(t("SMTP und IMAP erfolgreich geprüft.","SMTP and IMAP checks passed.")); break;
     case "remove-mail":
-      if(confirm("Automatik stoppen und gespeicherten Gmail-Zugang entfernen?")){await api("mail/remove",{});await reload();}
+      if(confirm(t("Automatik stoppen und gespeicherten Gmail-Zugang entfernen?","Stop automation and remove saved Gmail credentials?"))){await api("mail/remove",{});await reload();}
       break;
     case "run": return run(v);
     case "case": return openCase(v);
@@ -494,10 +535,10 @@ async function action(key,v){
     case "id": openTool("fdb_form_demands_id",v);break;
     case "tool": openTool(v); break;
     case "tools":
-      dialog("Weitere Werkzeuge",`<div class="pair">${tools.filter(t=>toolNames[t.name]&&t.name!=="fdb_setup").map(t=>btn(toolNames[t.name],"tool",t.name)).join("")}</div>`);break;
+      dialog(t("Weitere Werkzeuge","More tools"),`<div class="pair">${tools.filter(t=>toolNames[t.name]&&t.name!=="fdb_setup").map(t=>btn(toolNames[t.name],"tool",t.name)).join("")}</div>`);break;
     case "skip": {
       const row=brokerList.find(b=>b.key===v);
-      if(!row.skip&&!confirm(`${row.name} ausschließen? Offene Entwürfe für diesen Broker werden entfernt.`)) return;
+      if(!row.skip&&!confirm(t(`${row.name} ausschließen? Offene Entwürfe für diesen Broker werden entfernt.`,`Exclude ${row.name}? Open drafts for this provider will be removed.`))) return;
       await api("brokers",{key:v,skip:!row.skip});await reload();break;
     }
     case "page": page+=Number(v);listRows();window.scrollTo(0,0);break;
@@ -505,17 +546,17 @@ async function action(key,v){
     case "second-ai": return aiPreview(v,true);
     case "analyze": return analyze();
     case "return": return restoreCase(formBeforeAI);
-    case "adopt": restoreCase(preview.answer.entwurf.replaceAll("[NAME]",()=>D.profile.name));break;
-    case "suggest": if(!$("#draft").value || confirm("Aktuellen Entwurf durch Textvorlage ersetzen?")) $("#draft").value=current.suggestion; break;
-    case "auto-draft": $("#draft").value=current.ai_result.entwurf.replaceAll("[NAME]",()=>D.profile.name);break;
+    case "adopt": restoreCase(preview.answer.entwurf.replaceAll("[NAME]",""));break;
+    case "suggest": if(!$("#draft").value || confirm(t("Aktuellen Entwurf durch Textvorlage ersetzen?","Replace the current draft with the template?"))) $("#draft").value=current.suggestion; break;
+    case "auto-draft": $("#draft").value=current.ai_result.entwurf.replaceAll("[NAME]","");break;
     case "ai-resources": return showResources();
     case "ai-test":
-      toast("Test läuft. Der erste Modellstart kann etwas dauern.");
+      toast(t("Test läuft. Der erste Modellstart kann etwas dauern.","Testing. The first model load can take some time."));
       await api("ai/test",aiForm($("#wizard").elements));
-      toast("Test mit erfundenem Fall erfolgreich. Antwortformat stimmt.");return showResources();
+      toast(t("Test mit erfundenem Fall erfolgreich. Antwortformat stimmt.","Synthetic test passed. Response format is correct."));return showResources();
     case "ai-select": return applyModel(v);
     case "ai-load":
-      if(managed($("#wizard").elements)&&confirm(v+" auf dieses Gerät herunterladen? Ollama verbindet sich dafür mit der Modell-Registry.")){
+      if(managed($("#wizard").elements)&&confirm(v+t(" auf dieses Gerät herunterladen? Ollama verbindet sich dafür mit der Modell-Registry."," on this device? Ollama will contact the model registry."))){
         monitorDownload(await api("ai/pull",{model:v,confirm:true}));
       }
       break;
@@ -523,14 +564,14 @@ async function action(key,v){
       const f=$("#wizard").elements;
       if(managed(f)) return detectAI();
       const data=await api("ai/models",aiForm(f));
-      if(!data.models.length)throw Error("Keine lokalen Modelle gefunden.");
-      chooseModels(f,data.models);toast("Modellliste geladen.");break;
+      if(!data.models.length)throw Error(t("Keine lokalen Modelle gefunden.","No local models found."));
+      chooseModels(f,data.models);toast(t("Modellliste geladen.","Models loaded."));break;
     }
     case "update": {
       const u=await api("system/updates",{});
-      $("#update-info").textContent=u.different?`Abweichender Stand auf GitHub · ${u.latest.slice(0,12)}. Änderungen vor dem Update prüfen.`:"Zweig ist aktuell."; break;
+      $("#update-info").textContent=u.different?t(`Abweichender Stand auf GitHub · ${u.latest.slice(0,12)}. Änderungen vor dem Update prüfen.`,`Different version on GitHub · ${u.latest.slice(0,12)}. Review changes before updating.`):t("Zweig ist aktuell.","Branch is up to date."); break;
     }
-    case "reload": await reload();toast("Ansicht aktualisiert.");break;
+    case "reload": await reload();toast(t("Ansicht aktualisiert.","View refreshed."));break;
   }
 }
 async function busy(el,work){
@@ -542,7 +583,7 @@ async function busy(el,work){
 }
 document.addEventListener("submit",e=>{
   e.preventDefault();
-  busy(e.submitter,()=>e.target.id==="wizard"?advance(e.target):executeTool(e.target));
+  busy(e.submitter,()=>e.target.id==="wizard"?advance(e.target):["finding","watch"].includes(e.target.id)?saveWatch(e.target):executeTool(e.target));
 });
 document.addEventListener("click",e=>{
   const a=e.target.closest('a[href^="#"]');
@@ -562,7 +603,7 @@ document.addEventListener("change",e=>{
   }
   const f=$("#wizard").elements;
   if(["provider","endpoint"].includes(e.target.name)){
-    f.model.innerHTML=option("","Modell wählen","");
+    f.model.innerHTML=option("",t("Modell wählen","Choose model"),"");
     if(!isLocal(f)) f.guard.value="off";
     else if(f.guard.value==="off") f.guard.value="local";
   }
@@ -577,4 +618,4 @@ $("#shade").onclick=closeMenu;
 $("#close").onclick=()=>$("#modal").close();
 $("#reload").onclick=()=>busy($("#reload"),()=>action("reload"));
 window.addEventListener("keydown",e=>{if(e.key==="Escape") closeMenu();});
-reload().catch(e=>{ $("#page").textContent=e.message+" Bitte Ansicht aktualisieren."; });
+reload().catch(e=>{ $("#page").textContent=e.message+t(" Bitte Ansicht aktualisieren."," Refresh the view."); });

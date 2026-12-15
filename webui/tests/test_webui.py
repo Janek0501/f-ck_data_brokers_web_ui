@@ -21,7 +21,7 @@ os.environ["FDB_WEB_PASSWORD"] = "test-password-long-enough-for-ci"
 from fastapi.testclient import TestClient
 from webui.app import app
 from deploy.proxmox import host_metrics
-from webui import ai_queue, ai_resources, automation, cases, control, local_ai, ollama_manager, views
+from webui import ai_queue, ai_resources, automation, cases, control, local_ai, monitor, ollama_manager, views
 from fuck_data_brokers import clock, inbound, person, roster, storage, tracker
 
 client = TestClient(app)
@@ -140,7 +140,7 @@ class DeskTests(Isolated):
         storage.save(state)
         reply = client.post("/api/mail", auth=AUTH, json={"address": self.address, "app_password": self.value})
         self.assertEqual(reply.status_code, 200, reply.text)
-        self.plan = control.Schedule(enabled=True).model_dump()
+        self.plan = control.Schedule(enabled=True, scope="catalog").model_dump()
         self.schedule()
 
     def start_mock(self, item):
@@ -541,10 +541,298 @@ class DeskTests(Isolated):
         profile = state["profile"]
         for auth, expected in [("fail", "unconfirmed"), ("pass", "review")]:
             raw = (f"From: sender@example.org\r\nSubject: {ref}\r\n"
-                   f"Authentication-Results: mx.google.com; dmarc={auth}\r\n\r\nYour information has been deleted.").encode()
+                   f"Authentication-Results: mx.google.com; dmarc={auth} header.from=example.org\r\n\r\nYour information has been deleted.").encode()
             item = inbound.read_message(state, profile, state["requests"], set(), set(), ref, "subject", raw, review=True)
             self.assertEqual(item["kind"], expected)
             self.assertEqual(state["requests"][ref]["state"], "sent")
+
+    def decide(self, ref, action, code=200, **values):
+        path = "/api/cases/" + ref
+        row = client.get(path, auth=AUTH).json()
+        response = client.post(path, auth=AUTH, json=dict(action=action, revision=row["revision"], confirm=True, **values))
+        self.assertEqual(response.status_code, code, response.text)
+
+    def test_default_scope_never_sends_or_reuses_changed_recipient(self):
+        self.assertEqual(control.Schedule().scope, "approved")
+        self.schedule(scope="approved")
+        self.assertTrue(automation.run("weekly")["ok"])
+        self.server.send_message.assert_not_called()
+        p = "/api/brokers/approve"
+        data = {"key": "ca-2", "recipient": "broker2@example.org", "allow": True}
+        self.assertEqual(client.post(p, auth=AUTH, json=dict(data, recipient="other@example.org")).status_code, 409)
+        self.assertEqual(client.post(p, auth=AUTH, json=data).status_code, 200)
+        state = storage.load()
+        self.assertEqual(views.channels(state)["ca-2"], "approved")
+        state["brokers"]["ca-2"]["email"] = "different@example.org"
+        self.assertFalse(cases.allowed(state, "ca-2", self.plan))
+        self.assertEqual(views.desk()["progress"]["ready"], 1)
+        self.assertTrue(automation.run("weekly")["ok"])
+        self.assertEqual(self.server.send_message.call_count, 1)
+        self.assertEqual(self.server.send_message.call_args.kwargs["to_addrs"], [data["recipient"]])
+        self.assertEqual(client.post(p, auth=AUTH, json=dict(data, allow=False)).status_code, 200)
+        self.now += clock.DAY * 45
+        self.assertTrue(automation.run("daily")["ok"])
+        self.assertEqual(self.server.send_message.call_count, 1)
+
+    def test_minimal_letters_and_reminders_with_full_profile(self):
+        state = storage.load()
+        state["profile"].update(letter_language="de", country="Musterland", email2="other@example.org")
+        storage.save(state)
+        ref = self.send_one()
+        self.now += clock.DAY * 45
+        self.assertTrue(automation.run("daily")["ok"])
+        self.assertEqual(self.server.send_message.call_count, 2)
+        for delivery in self.server.send_message.call_args_list:
+            msg = delivery.args[0]
+            text = str(msg["Subject"]) + msg.get_content()
+            self.assertIn("Datenschutzanfrage", text)
+            self.assertIn(ref, text)
+            self.assertEqual(msg["From"], self.address)
+            for detail in ["Test Person", "Musterort", "Musterland", "other@example.org", self.address, self.value]:
+                self.assertNotIn(detail, text)
+        self.assertIn("Identität", cases.suggestion(dict(storage.load()["requests"][ref], category="wants_id"), "de"))
+        for path in storage.home().glob("outbox/*"):
+            self.fail(path.name)
+
+    def test_legacy_or_personal_draft_blocked_until_minimized(self):
+        state = storage.load()
+        r = tracker.prepare(state, 1)[0]
+        r.update(subject="Test Person", body="Musterort")
+        storage.save(state)
+        self.decide(r["ref"], "send", 409)
+        self.server.send_message.assert_not_called()
+        self.decide(r["ref"], "minimal")
+        self.assertNotIn("Musterort", storage.load()["requests"][r["ref"]]["body"])
+        self.server.send_message.assert_not_called()
+        self.decide(r["ref"], "send")
+        self.assertEqual(self.server.send_message.call_count, 1)
+        self.now += 120
+        for text in ["Test Person", "other@example.org", "tel 01234567", "Musterort", "https://example.org", "[NAME]"]:
+            self.decide(r["ref"], "save", body=text)
+            self.decide(r["ref"], "send", 409, body=text)
+        self.assertEqual(self.server.send_message.call_count, 1)
+
+    def test_progress_rechecks_and_followups_never_send_or_double_count(self):
+        ref = self.send_one()
+        self.decide(ref, "done")
+        desk = views.desk()
+        report = desk["progress"]
+        self.assertEqual((desk["counts"]["deleted"], desk["counts"]["empty"]), (1, 0))
+        self.assertEqual((report["history"][-1]["done"], report["history"][-1]["sent"]), (1, 1))
+        self.assertEqual(sum(report["channels"].values()), report["catalog"])
+        for secret in [ref, self.address, "Test Person", "Musterort", "example.org", "ca-0"]:
+            self.assertNotIn(secret, json.dumps([report, desk["counts"]]))
+        self.now += 91 * clock.DAY
+        self.assertEqual(views.desk()["progress"]["recheck"], 1)
+        self.decide(ref, "verified")
+        self.assertEqual(views.desk()["progress"]["recheck"], 0)
+        self.assertEqual(views.desk()["progress"]["checked"], 1)
+        self.decide(ref, "reappeared")
+        self.decide(ref, "reappeared", 409)
+        self.decide(ref, "wait", 409)
+        desk = views.desk()
+        self.assertEqual((desk["progress"]["returned"], desk["counts"]["deleted"]), (1, 0))
+        rows = storage.load()["requests"]
+        other = rows[ref]["followup"]
+        self.assertEqual(rows[other]["state"], "draft")
+        self.assertFalse(cases.eligible(storage.load(), rows[other], "request"))
+        self.server.send_message.assert_called_once()
+        self.decide(other, "mark")
+        self.decide(other, "no_record")
+        desk = views.desk()
+        self.assertEqual((desk["counts"]["empty"], desk["progress"]["contacted"]), (1, 1))
+
+    def test_no_false_success_for_ambiguous_or_mismatched_mail(self):
+        for text in ("Wir haben Ihre Daten gelöscht, aber behalten die Anschrift weiterhin.",
+                     "Your information has been deleted, except some data retained.",
+                     "We have not deleted your information.", "Ihre Daten wurden nicht gelöscht."):
+            self.assertNotIn(cases.categorize(text, []), {"done", "no_record"})
+        self.assertEqual(cases.categorize("Wir haben Ihre Daten gelöscht.", []), "done")
+        self.assertEqual(cases.categorize("Wir haben keine Daten zu Ihnen.", []), "no_record")
+        ref = self.send_one()
+        state = storage.load()
+        for header, subject in [("other.example.org", ref), ("example.org", ref + " req-aabbccdd"), ("", ref)]:
+            raw = (f"From: sender@example.org\r\nSubject: {subject}\r\n"
+                   f"Authentication-Results: mx.google.com; dmarc=pass header.from={header}\r\n\r\n"
+                   "Your information has been deleted.").encode()
+            item = inbound.read_message(state, state["profile"], state["requests"], set(), set(), ref,
+                                        "subject", raw, review=True)
+            self.assertEqual(item["kind"], "unconfirmed")
+
+    def test_source_controls_off_by_default_reject_personal_urls_and_clear(self):
+        with patch.object(monitor, "public_catalog") as public, patch.object(monitor, "alert_hits") as alerts:
+            monitor.run()
+            monitor.run(manual=True)
+            public.assert_not_called()
+            alerts.assert_not_called()
+        self.assertEqual(client.get("/api/monitor").status_code, 401)
+        p = "/api/monitor/add"
+        for value in ["https://example.org/me", self.address, "a b", "localhost", "127.0.0.1"]:
+            self.assertEqual(client.post(p, auth=AUTH, json={"domain": value}).status_code, 409)
+        for value in ["www.example.org", "EXAMPLE.ORG"]:
+            self.assertEqual(client.post(p, auth=AUTH, json={"domain": value}).status_code, 200)
+        info = client.get("/api/monitor", auth=AUTH).json()
+        self.assertEqual((info["open"], len(info["items"])), (1, 1))
+        client.post("/api/monitor/resolve", auth=AUTH, json={"id": info["items"][0]["id"], "resolved": True})
+        self.assertEqual(views.desk()["progress"]["new_findings"], 0)
+        client.post("/api/monitor/clear", auth=AUTH, json={})
+        self.assertNotIn("monitor", storage.load())
+
+    def test_only_fixed_public_breach_request_with_local_matching_and_retry(self):
+        watch = {"catalog": True, "domains": ["example.org"], "days": 1}
+        self.assertEqual(client.put("/api/monitor", auth=AUTH, json=watch).status_code, 200)
+        row = {"Name": "Test", "Domain": "example.org", "BreachDate": "2021-01-02", "IsVerified": True,
+               "Description": "private text, must not be stored"}
+        with patch.object(monitor.http.client, "HTTPSConnection") as https:
+            conn = https.return_value
+            response = conn.getresponse.return_value
+            response.status = 200
+            response.read.return_value = json.dumps([row, row, dict(row, Domain="another.example.org"),
+                dict(row, IsVerified=False, Name="Fake"), dict(row, IsSpamList=True, Name="Spam")]).encode()
+            monitor.run()
+            monitor.run()
+            https.assert_called_once_with("haveibeenpwned.com", timeout=15)
+            conn.request.assert_called_once_with("GET", "/api/v3/breaches",
+                headers={"User-Agent": "Privacy-Desk-Local-Monitor", "Accept": "application/json"})
+            report = monitor.view(storage.load())
+            self.assertEqual(report["open"], 1)
+            self.assertNotIn("private text", json.dumps(report))
+            self.assertEqual(report["checks"]["catalog"]["new"], 1)
+            self.now += clock.DAY
+            monitor.run()
+            self.assertEqual(monitor.view(storage.load())["checks"]["catalog"]["new"], 0)
+            response.status = 302
+            monitor.run(manual=True)
+            check = monitor.view(storage.load())["checks"]["catalog"]
+            self.assertFalse(check["ok"])
+            self.assertEqual(check["next"], self.now + 21600)
+            self.assertEqual(https.call_count, 3)
+            self.schedule(enabled=False)
+            self.now += clock.DAY
+            monitor.run()
+            self.assertEqual(https.call_count, 3)
+        self.server.send_message.assert_not_called()
+
+    def test_alert_mail_is_readonly_no_tracking_or_content_saved(self):
+        monitor.configure(monitor.Watch(alerts=True))
+        box = self.imap.return_value.__enter__.return_value
+        sender = "googlealerts-noreply" + "@" + "google.com"
+        raw = (f"From: {sender}\r\nMessage-ID: <test@example.org>\r\n"
+               "Authentication-Results: mx.google.com; dmarc=pass header.from=google.com\r\n"
+               "Content-Type: text/html\r\n\r\n"
+               '<a href="https://www.google.com/url?q=https%3A%2F%2Fexample.org%2Fprofile">Test Person</a>').encode()
+        def uid(method, *args):
+            if method == "SEARCH":
+                return "OK", [b"1 2" if args[-1] == sender else b""]
+            message = raw if args[0] == b"1" else raw.replace(b"dmarc=pass", b"dmarc=fail")
+            return "OK", [(b"DATA", message)]
+        box.uid.side_effect = uid
+        with patch.object(monitor.http.client, "HTTPSConnection") as http:
+            monitor.run()
+            http.assert_not_called()
+        box.select.assert_called_with("INBOX", readonly=True)
+        self.assertTrue(all("BODY.PEEK" in c.args[-1] for c in box.uid.call_args_list if c.args[0] == "FETCH"))
+        results = monitor.view(storage.load())
+        self.assertEqual(results["open"], 1)
+        self.assertEqual(results["items"][0]["domain"], "example.org")
+        for value in ["Test Person", "test@example.org", "https", "/profile", self.address]:
+            self.assertNotIn(value, json.dumps(results))
+        self.server.send_message.assert_not_called()
+
+    def test_encrypted_state_migration_tampering_and_incompatible_key(self):
+        root = storage.home()
+        state = storage.load()
+        legacy = json.dumps(state)
+        (root / "outbox").mkdir(exist_ok=True)
+        for name in ("state.json", "state.bak", "outbox/send.html", "outbox/request.eml"):
+            (root / name).write_text(legacy)
+        control.migrate()
+        self.assertEqual(storage.load(), state)
+        for name in ("state.json", "state.bak", "desk.json", "outbox/send.html", "outbox/request.eml"):
+            raw = (root / name).read_bytes()
+            self.assertTrue(raw.startswith(control.Vault.header))
+            self.assertNotIn(self.address.encode(), raw)
+            self.assertNotIn(b"Test Person", raw)
+        self.assertEqual(client.get("/outbox/send.html", auth=AUTH).status_code, 410)
+        with patch.dict(os.environ, {"FDB_SECRET_KEY": control.Fernet.generate_key().decode()}):
+            with self.assertRaises(control.Problem):
+                storage.load()
+        (root / "state.json").write_text(legacy)
+        with self.assertRaises(control.Problem):
+            automation.run("weekly")
+        self.server.send_message.assert_not_called()
+
+    def test_encrypted_installer_backup_survives_roundtrip_and_rejects_damage(self):
+        root = storage.home()
+        archive, output = root / "backup.pd", root / "recovered"
+        args = [sys.executable, "-I", str(Path(control.__file__).with_name("backup.py"))]
+        env = dict(os.environ, FDB_SECRET_KEY=control.Fernet.generate_key().decode())
+        data = (b"private test content" * 80000)
+        subprocess.run(args + ["seal", archive], input=data, env=env, check=True)
+        self.assertNotIn(data[:25], archive.read_bytes())
+        subprocess.run(args + ["verify", archive], env=env, check=True)
+        subprocess.run(args + ["recover", archive, output], env=env, check=True)
+        self.assertEqual(output.read_bytes(), data)
+        self.assertEqual(output.stat().st_mode & 0o777, 0o600)
+        output.unlink()
+        archive.write_bytes(archive.read_bytes()[:-1])
+        result = subprocess.run(args + ["recover", archive, output], env=env, capture_output=True)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertFalse(output.exists())
+
+    def test_existing_broker_contact_uses_only_headers_without_approval(self):
+        monitor.configure(monitor.Watch(contacts=True))
+        box = self.imap.return_value.__enter__.return_value
+        raw = (f"From: sender@example.org\r\nTo: {self.address}\r\n"
+               "Authentication-Results: mx.google.com; dmarc=pass header.from=example.org\r\n\r\n").encode()
+        def fetch(method, *args):
+            if method == "SEARCH":
+                self.assertEqual(args[1], "SINCE")
+                return "OK", [b"1 2 3"]
+            self.assertEqual(args[0], b"1,2,3")
+            self.assertIn("BODY.PEEK[HEADER.FIELDS (FROM TO AUTHENTICATION-RESULTS)]", args[1])
+            return "OK", [(b"header", raw), (b"header", raw.replace(b"pass", b"fail")),
+                          (b"header", raw.replace(self.address.encode(), b"other@example.org"))]
+        box.uid.side_effect = fetch
+        monitor.run()
+        state = storage.load()
+        self.assertEqual(len(state["monitor"]["items"]), 1)
+        item = state["monitor"]["items"][0]
+        self.assertEqual((item["domain"], item["source"]), ("example.org", "contact"))
+        self.assertNotIn("sender", json.dumps(item))
+        self.assertNotIn(self.address, json.dumps(item))
+        self.assertFalse(state.get("approved"))
+        self.server.send_message.assert_not_called()
+
+    def test_no_model_excerpt_when_endpoint_is_another_device(self):
+        ref = self.send_one()
+        state = storage.load()
+        settings = local_ai.Settings(enabled=True, model="demo", endpoint=PRIVATE_ENDPOINT, excerpts=True)
+        request = dict(state["requests"][ref], excerpt="confidential")
+        body = local_ai.preview(settings, state, request, "private draft")["payload"]["messages"][1]["content"]
+        self.assertNotIn("confidential", body)
+        self.assertNotIn("private draft", body)
+
+    def test_legacy_form_url_is_never_followed_without_current_catalog_entry(self):
+        ref = self.send_one()
+        state = storage.load()
+        state["requests"][ref]["form_url"] = "https://example.org/private"
+        storage.save(state)
+        with patch("webui.app.mcp_server.call_tool") as call:
+            for approve in (True, False):
+                response = client.post("/api/tools/fdb_check_form", auth=AUTH,
+                    json={"arguments": {"ref": ref}, "confirm_send": approve})
+                self.assertEqual(response.status_code, 409)
+            call.assert_not_called()
+
+    def test_english_ai_output_with_minimized_metadata(self):
+        self.send_one()
+        state = storage.load()
+        settings = local_ai.Settings(enabled=True, model="test", language="en")
+        payload = local_ai.preview(settings, state, next(iter(state["requests"].values())))["payload"]
+        self.assertIn("Reply in English", payload["messages"][0]["content"])
+        self.assertNotIn(self.address, json.dumps(payload))
+        self.assertNotIn("Test Person", json.dumps(payload))
 
 
 class SafetyTests(Isolated):
@@ -554,7 +842,9 @@ class SafetyTests(Isolated):
             self.assertEqual(client.post("/api/profile", auth=AUTH, json=data).status_code, 200)
         state = storage.load()
         self.assertGreater(len(state["brokers"]), 100)
-        self.assertEqual(cases.prepare(control.load(), state), 20)
+        cfg = control.load()
+        cfg["schedule"]["scope"] = "catalog"
+        self.assertEqual(cases.prepare(cfg, state), 20)
         self.assertTrue(all(cases.eligible(state, r, "request") for r in state["requests"].values()))
         self.assertEqual(len({r["standard"] for r in state["requests"].values()}), 20)
 
@@ -565,7 +855,7 @@ class SafetyTests(Isolated):
         r = tracker.prepare(state, 1)[0]
         tracker.mark_sent(state, [r["ref"]])
         raw = ("From: sender@example.org\r\nSubject: " + r["ref"] + "\r\nMessage-ID: <msg@example.org>\r\n"
-               "Authentication-Results: mx.google.com; dmarc=pass\r\n\r\nYour information has been deleted.").encode()
+               "Authentication-Results: mx.google.com; dmarc=pass header.from=example.org\r\n\r\nYour information has been deleted.").encode()
         mailbox = MagicMock()
         box = mailbox.return_value.__enter__.return_value
         box.select.return_value = ("OK", [])
@@ -708,7 +998,8 @@ class ResourceTests(Isolated):
         for script in ("create-ct.sh", "install-in-ct.sh", "install-ollama.sh"):
             subprocess.run(["bash", "-n", root / "deploy/proxmox" / script], check=True)
         if shutil.which("node"):
-            subprocess.run(["node", "--check", root / "webui/static/ai.js"], check=True)
+            for script in (root / "webui/static").glob("*.js"):
+                subprocess.run(["node", "--check", script], check=True)
 
 
 @unittest.skipUnless(shutil.which("systemd-analyze") and Path("/tmp").is_dir(), "systemd validation environment required")

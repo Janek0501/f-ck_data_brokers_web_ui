@@ -6,10 +6,12 @@ import hashlib
 import json
 import os
 import re
+import secrets
 import smtplib
+import unicodedata
 from copy import deepcopy
 from datetime import datetime, timedelta
-from email.utils import formatdate, make_msgid
+from email.utils import formatdate
 from functools import lru_cache
 from zoneinfo import ZoneInfo
 
@@ -62,7 +64,7 @@ def attention(r):
                 or (overdue(r) and r.get("reminded") and clock.now() > r["reminded"] + 14 * clock.DAY))
 
 
-def suggestion(r):
+def suggestion(r, language="en"):
     """Short, deliberately neutral options for human review, never a queue item."""
     if r["law"] != "gdpr" or not r.get("sent_at") or r["state"] in replies.SETTLED:
         return ""
@@ -80,6 +82,17 @@ def suggestion(r):
                      "in light of Article 12(3) GDPR.",
         "unclear": "Please clarify which parts of my request have been addressed and which are still pending.",
     }
+    if language == "de":
+        choices = {
+            "wants_id": "Welche begründeten Zweifel an meiner Identität bestehen nach Art. 12 Abs. 6 DSGVO? Bitte prüfen Sie eine Bestätigung über diesen Kontaktweg ohne Ausweiskopie.",
+            "wants_details": "Welche Angaben benötigen Sie zwingend? Können Sie die Anfrage anhand der vorhandenen Informationen zuordnen?",
+            "refused": "Bitte nennen Sie die konkreten Gründe für Ihre Entscheidung und die Beschwerdemöglichkeiten und Rechtsbehelfe gemäß Art. 12 Abs. 4 DSGVO.",
+            "use_form": "Bitte bearbeiten Sie mein Anliegen über diesen Kontaktweg. Falls ein Formular nötig ist, erläutern Sie bitte den Grund und die erforderlichen Felder.",
+            "extension": "Bitte nennen Sie den Grund für die Verlängerung und das erwartete Antwortdatum gemäß Art. 12 Abs. 3 DSGVO.",
+            "unclear": "Welche Teile meines Antrags sind erledigt, welche sind noch offen?",
+        }
+        note = choices.get(r.get("category")) or ("Bitte bestätigen Sie den Eingang und den Stand der Bearbeitung." if overdue(r) else "")
+        return "Guten Tag,\n\nzu meiner Anfrage " + r["ref"] + " · " + note + "\n\nVielen Dank." if note else ""
     text = options.get(r.get("category"))
     if not text and overdue(r):
         text = "Could you please confirm receipt and let me know the current status of my request?"
@@ -91,6 +104,7 @@ def suggestion(r):
 def categorize(text, learned):
     # Risk indicators take precedence over a greeting or receipt confirmation.
     for pattern, kind in [
+        (r"not (?:yet )?(?:been )?(?:removed|deleted|erased)|no deletion|never deleted|nicht (?:vollständig )?gelöscht|nicht entfernt|teilweise gelöscht|partially deleted|unable to (?:delete|remove)", "unclear"),
         (r"personalausweis|ausweiskopie|identit[äa]tsnachweis|reisepass|\bpassport\b|photo id|identity document", "wants_id"),
         (r"geburtsdatum|anschrift|date of birth|further personal|weitere (angaben|daten)", "wants_details"),
         (r"captcha|webform|formular|online portal", "use_form"),
@@ -100,11 +114,18 @@ def categorize(text, learned):
     ]:
         if re.search(pattern, text, re.I):
             return kind
+    if re.search(r"\b(but|except|unless|however|excluding|retain(?:ed|ing)?|außer|jedoch|aber|ausgenommen|behalten|weiterhin|teilweise|nicht vollständig)\b", text, re.I):
+        return "unclear"
     if re.search(r"\b(wir haben (ihre|deine) (personenbezogenen )?daten gelöscht|ihre daten wurden gelöscht)\b", text, re.I):
         return "done"
+    if re.search(r"\b(wir haben keine daten (zu|über) (sie|ihnen)|kein eintrag (zu ihnen )?gefunden)\b", text, re.I):
+        return "no_record"
     if re.search(r"\b(wir haben ihre anfrage erhalten|eingang ihrer anfrage)\b", text, re.I):
         return "received"
-    return replies.classify(text, learned)
+    kind = replies.classify(text, learned)
+    if kind in replies.SETTLED and kind != replies.classify(text, ()):
+        return "unclear"
+    return kind
 
 
 def record(state, item):
@@ -128,7 +149,7 @@ def record(state, item):
         r["review"] = True
     elif kind in replies.SETTLED:
         records.clear_mail(state, lambda m: m["ref"] == ref, sent=False)
-        r.update(state=kind, review=False)
+        r.update(state=kind, review=False, closed_at=clock.now(), evidence="manual" if item["kind"] == "manual" else "mail")
         r.pop("draft_reply", None)
     elif kind == "received" and r["state"] in ("sent", "acknowledged"):
         r["state"] = "acknowledged"
@@ -182,11 +203,32 @@ def usable(state, key):
             and address not in {e.lower() for e in person.own_emails(state["profile"])})
 
 
+def allowed(state, key, plan):
+    profile = state.get("profile") or {}
+    return bool(profile.get("place") == "eu" and not profile.get("alias_domain") and not profile.get("reply_only")
+                and usable(state, key) and (plan["scope"] == "catalog" or
+                state.get("approved", {}).get(key) == state["brokers"][key].get("email")))
+
+
+def unsafe_reply(body, profile):
+    """Block common accidental disclosures, even after a machine suggestion was edited."""
+    flat = unicodedata.normalize("NFKC", body).casefold()
+    flat = re.sub(r"req-[0-9a-f]{8}\b", "", flat)
+    if re.search(r"@|https?://|www\.|\[name\]|\[kennung\]|\[adresse\]|\[zahl\]|\[vertraulich\]|"
+                 r"\b(?:iban|passwort|password|api[_ -]?key|bearer)\b|(?:\d[ ./()+-]*){5,}", flat):
+        return True
+    for field in ("name", "city", "region", "country", "alias_domain"):
+        value = unicodedata.normalize("NFKC", profile.get(field, "")).casefold().strip()
+        if value and re.search(r"(?<!\w)" + re.escape(value) + r"(?!\w)", flat):
+            return True
+    return False
+
+
 def prepare(cfg, state):
     plan = cfg["schedule"]
     profile = person.need_profile(state)
     room = max(0, plan["weekly_limit"] - first_count(state, plan))
-    waiting = sum(1 for r in state["requests"].values() if eligible(state, r, "request"))
+    waiting = sum(1 for r in state["requests"].values() if eligible(state, r, "request") and allowed(state, r["broker"], plan))
     limit = max(0, room - waiting)
     if not limit:
         return 0
@@ -199,7 +241,7 @@ def prepare(cfg, state):
     taken = {state["brokers"].get(key, {}).get("email") for key in asked}
     candidates = []
     for key, broker in sorted(state["brokers"].items(), key=lambda pair: pair[1]["name"].lower()):
-        if key in asked or not usable(state, key) or broker["email"] in taken:
+        if key in asked or not allowed(state, key, plan) or broker["email"] in taken:
             continue
         candidates.append(key)
         taken.add(broker["email"])
@@ -211,6 +253,12 @@ def prepare(cfg, state):
         r["standard"] = state["brokers"][r["broker"]]["email"]
         r["owner"] = profile["email"].lower()
     return len(made)
+
+
+def minimal_case(state, r):
+    p = state["profile"]
+    return bool(p.get("place") == "eu" and r["law"] == "gdpr" and not r["broker"].startswith("app-")
+                and not p.get("reply_only") and not p.get("alias_domain"))
 
 
 def eligible(state, r, label):
@@ -271,14 +319,24 @@ def deliver(server, cfg, state, r, label, body=None):
         raise Problem("Diese Anfrage wurde bereits verschickt.")
     if label == "request" and first_count(state, plan) >= plan["weekly_limit"]:
         raise Problem("Wochenlimit erreicht.")
+    if not re.fullmatch(r"req-[0-9a-f]{8}", r["ref"]):
+        raise Problem("Unbekanntes Referenzformat. Bitte manuell prüfen.")
+    if label == "request":
+        expected = templates.minimal(r["ref"], state["profile"].get("letter_language"))
+        if (r["subject"], body or r["body"]) != expected or not minimal_case(state, r):
+            raise Problem("Dieses Schreiben enthält zusätzliche Daten oder betrifft ein Konto. Bitte manuell prüfen.")
     subject = r["subject"]
     if label == "reminder":
-        subject, body = templates.reminder_letter(state["profile"], broker, r["law"], r)
+        if not minimal_case(state, r) or not eligible(state, r, label) or not allowed(state, r["broker"], plan):
+            raise Problem("Empfänger oder Status ungeeignet. Bitte den Vorgang manuell prüfen.")
+        subject, body = templates.minimal(r["ref"], state["profile"].get("letter_language"), True)
     if label == "reply":
-        subject = "Re: " + subject
+        if not body or unsafe_reply(body, state["profile"]):
+            raise Problem("Mögliche private Angaben oder Platzhalter im Text. Vor dem Versand entfernen.")
+        subject = "Re: Privacy request [" + r["ref"] + "]"
     message = outbound.make_email({"email": sender}, address, subject, body or r["body"])
     message["Date"] = formatdate()
-    message["Message-ID"] = make_msgid(domain=sender.split("@")[1])
+    message["Message-ID"] = "<" + secrets.token_hex(18) + "@" + sender.split("@")[1] + ">"
     r["pending"] = {"label": label, "at": clock.now(), "id": str(message["Message-ID"])}
     persist(state)
     try:
@@ -305,7 +363,8 @@ def dispatch(cfg, state, label, limit=20):
     plan = cfg["schedule"]
     if not plan["enabled"] or not plan["send_automatically"] or (label == "reminder" and not plan["reminders"]):
         return 0
-    items = [r for r in state["requests"].values() if eligible(state, r, label)]
+    items = [r for r in state["requests"].values()
+             if eligible(state, r, label) and allowed(state, r["broker"], plan)]
     if label == "request":
         limit = min(limit, max(0, plan["weekly_limit"] - first_count(state, plan)))
     if not items or not limit:

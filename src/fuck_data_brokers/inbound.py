@@ -186,7 +186,10 @@ def read_message(state, profile, sent, mine, seen, ref, how, raw, fallback=None,
             top = (message.get_all('Authentication-Results') or [''])[0]
             trusted = (not bounce and not forged and addresses.plain_domain(sender) not in SHARED_MAIL
                        and re.match(r'^mx\.google\.com\s*;', str(top).strip(), re.I)
-                       and re.search(r'\bdmarc=pass\b', str(top), re.I))
+                       and len(message.get_all('From', [])) == 1 and len(message['From'].addresses) == 1
+                       and re.search(r'\bdmarc=pass\b[^;]*?\bheader\.from=' + re.escape(addresses.plain_domain(sender))
+                                     + r'(?=[;\s]|$)', str(top), re.I)
+                       and set(re.findall(r'req-[a-f0-9]{8}', text.lower())) == {ref})
             return {'ref': ref, 'kind': 'review' if trusted else 'unconfirmed',
                     'text': text if trusted else ''}
         return replies.read_reply(state, ref, text)

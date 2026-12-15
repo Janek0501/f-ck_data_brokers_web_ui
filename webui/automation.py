@@ -7,7 +7,7 @@ from zoneinfo import ZoneInfo
 
 from fuck_data_brokers import clock, errors, pages, roster, storage, tracker
 
-from . import ai_queue, cases, control
+from . import ai_queue, cases, control, monitor
 from .control import Problem
 
 TASKS = {"inbox": "Posteingang", "daily": "Fristen", "weekly": "Wochenlauf", "refresh": "Brokerliste"}
@@ -53,8 +53,9 @@ def configure(cfg, state, schedule, complete=False):
             control.credentials(cfg, state)
             if not cfg["mail"].get("verified") or cfg["mail"].get("error"):
                 raise Problem("Bitte zuerst Gmail erfolgreich testen.")
-        if plan["send_automatically"] and (not plan["read_inbox"] or state["profile"]["place"] != "eu"):
-            raise Problem("Automatischer Versand setzt Postfachprüfung und ein EU-/EWR-Profil voraus.")
+        if plan["send_automatically"] and (not plan["read_inbox"] or state["profile"]["place"] != "eu"
+                                             or state["profile"].get("reply_only")):
+            raise Problem("Automatischer Versand braucht ein EU-Profil mit nutzbarer Absenderadresse und Postfachprüfung.")
         if paused(cfg) or cfg["schedule"] != plan:
             cfg["since"] = clock.now()
     cfg["schedule"] = plan
@@ -91,6 +92,11 @@ def check_cases(state, plan):
 
 def run(task="scheduled", *, confirm_send=None):
     result = run_mail(task, confirm_send=confirm_send)
+    if task == "scheduled":
+        try:
+            monitor.run()
+        except (Problem, errors.Oops, OSError, ValueError):
+            logging.warning("Datenschutz-Check verschoben.")
     if task in ("scheduled", "inbox", "all"):
         try:
             ai_queue.process()

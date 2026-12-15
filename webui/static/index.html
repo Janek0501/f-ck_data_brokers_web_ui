@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="de">
+<html lang="de" translate="no" spellcheck="false">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -7,6 +7,8 @@
   <title>Privacy Desk</title>
   <link rel="icon" href="/static/shield.svg" type="image/svg+xml">
   <link rel="stylesheet" href="/static/style.css">
+  <script defer src="/static/language.js"></script>
+  <script defer src="/static/privacy.js"></script>
   <script defer src="/static/ai.js"></script>
   <script defer src="/static/app.js"></script>
 </head>
@@ -23,6 +25,7 @@
       <span class="crumb">Privacy Desk <span> / </span></span><strong id="section">Übersicht</strong>
       <div class="grow"></div>
       <span id="status"></span>
+      <button id="language" type="button" aria-label="Sprache wechseln / Switch language">EN</button>
       <button class="icon" id="reload" title="Aktualisieren" aria-label="Aktualisieren"></button>
     </header>
     <div id="page"><p>Lokale Daten werden geladen …</p></div>
@@ -33,6 +36,6 @@
     <div id="feedback" role="alert"></div>
   </dialog>
   <div id="toast" role="status" hidden></div>
-  <noscript>Bitte JavaScript aktivieren, um Privacy Desk zu verwenden.</noscript>
+  <noscript>Bitte JavaScript aktivieren, um Privacy Desk zu verwenden. Please enable JavaScript.</noscript>
 </body>
 </html>

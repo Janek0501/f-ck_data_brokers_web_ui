@@ -16,8 +16,8 @@ from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from pydantic import BaseModel, ConfigDict, Field
 from starlette.staticfiles import StaticFiles
 
-from fuck_data_brokers import clock, errors, laws, mcp_server, person, records, replies, roster, storage, tracker
-from . import ai_resources, automation, cases, control, local_ai, ollama_manager, views
+from fuck_data_brokers import addresses, clock, errors, formcheck, laws, mcp_server, person, records, replies, roster, storage, tracker
+from . import ai_resources, automation, cases, control, local_ai, monitor, ollama_manager, views
 from .control import AutomationRequest, Input, Problem
 
 BASE = Path(__file__).resolve().parent
@@ -152,6 +152,9 @@ def run_tool(name: str, request: ToolRequest, _: str = Depends(require_auth)):
 
     if name == SEND_TOOL:
         raise HTTPException(409, "Versand bitte einzeln am Vorgang freigeben oder den Standardlauf verwenden.")
+    if name == "fdb_check_form":
+        if request.arguments.get("url") or not request.confirm_send:
+            raise Problem("Nur die veröffentlichte Formularseite kann nach Bestätigung geprüft werden.")
     if name == "fdb_check_inbox":
         return {"ok": True, "result": automation.run("inbox")}
     if name == "fdb_routine" and request.arguments.get("read_inbox") == "yes":
@@ -162,6 +165,12 @@ def run_tool(name: str, request: ToolRequest, _: str = Depends(require_auth)):
         state = storage.load()
         if any(r.get("pending") for r in state["requests"].values()):
             raise Problem("Zuerst den unklaren Versandstatus im betroffenen Vorgang prüfen.")
+        if name == "fdb_check_form":
+            r = lookup(state, request.arguments["ref"])
+            published = addresses.form_url(cases.bundled().get(r["broker"], {}))
+            if not published or published != formcheck.request_form(state, r):
+                raise Problem("Nur die veröffentlichte Formularseite kann nach Bestätigung geprüft werden.")
+            request.arguments["url"] = published
         if name == "fdb_read_reply":
             ref = request.arguments.get("ref") or replies.find_ref(state, request.arguments["text"])
             r = lookup(state, ref)
@@ -171,19 +180,23 @@ def run_tool(name: str, request: ToolRequest, _: str = Depends(require_auth)):
             storage.save(state)
             return {"ok": True, "result": {"ref": ref, "kind": kind}}
         if name == "fdb_setup":
-            if not automation.paused(control.load()):
-                raise Problem("Für eine Profiländerung zuerst die Automatik pausieren.")
-            if any(r.get("standard") for r in state["requests"].values()):
-                raise Problem("Bitte Profil im Einrichtungsassistenten bearbeiten.")
+            raise Problem("Bitte Profil im Einrichtungsassistenten bearbeiten.")
         try:
             result = mcp_server.call_tool(name, request.arguments)
             if name in {"fdb_setup", "fdb_mark_sent", "fdb_form_demands_id", "fdb_chase", "fdb_routine"}:
                 state = storage.load()
                 automation.check_cases(state, control.load()["schedule"])
                 storage.save(state)
+            if isinstance(result, dict):
+                # Suppress CLI instructions, profile fields and filesystem paths.
+                for key in ("send_page", "forms_page", "page_for_the_person", "next", "tell_the_person"):
+                    result.pop(key, None)
+                if name == "fdb_forms":
+                    for entry in result.get("forms", []):
+                        entry.pop("enter", None)
             return {"ok": True, "result": result}
         except errors.Oops as exc:
-            return {"ok": False, "error": str(exc)}
+            return {"ok": False, "error": "Eingaben und aktuellen Vorgang prüfen."}
         except Exception:
             return {"ok": False, "error": "Aktion fehlgeschlagen. Eingaben und Systemstatus prüfen."}
 
@@ -199,12 +212,7 @@ def requests_view(query: str = Query(default="", max_length=120), page: int = Qu
 def outbox_page(page: str, _: str = Depends(require_auth)):
     if page not in {"send.html", "forms.html"}:
         raise HTTPException(404, "Seite nicht gefunden")
-    file = storage.outbox(page)
-    if not file.is_file():
-        raise HTTPException(404, "Noch keine Seite vorhanden. Bitte zuerst die passenden Entwürfe erstellen.")
-    return FileResponse(file, media_type="text/html", headers={
-        "Content-Security-Policy": "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'"
-    })
+    raise HTTPException(410, "Bitte die geschützte Vorgangsansicht verwenden.")
 
 
 @app.get("/api/profile")
@@ -242,6 +250,40 @@ def brokers():
     return views.brokers()
 
 
+@api.get("/monitor")
+def monitor_view():
+    return monitor.view(storage.load())
+
+
+@api.put("/monitor")
+def monitor_save(form: monitor.Watch):
+    return monitor.configure(form)
+
+
+@api.post("/monitor/check")
+def monitor_check():
+    return monitor.run(manual=True)
+
+
+@api.post("/monitor/add")
+def monitor_add(form: monitor.Finding):
+    return monitor.record(form)
+
+
+@api.post("/monitor/resolve")
+def monitor_resolve(form: monitor.Resolve):
+    return monitor.record(form)
+
+
+@api.post("/monitor/clear")
+def monitor_clear():
+    with control.exclusive():
+        state = storage.load()
+        state.pop("monitor", None)
+        storage.save(state)
+    return {"ok": True}
+
+
 class Profile(Input):
     name: str = Field(min_length=1, max_length=160)
     email: str = Field(min_length=3, max_length=254)
@@ -252,6 +294,7 @@ class Profile(Input):
     region: str = Field(default="", max_length=120)
     country: str = Field(default="", max_length=120)
     reply_only: bool = False
+    letter_language: Literal["de", "en"] = "en"
 
 
 @api.post("/profile")
@@ -262,12 +305,16 @@ def save_profile(form: Profile):
             raise Problem("Erst die Automatik pausieren und unklaren Versand klären.")
         previous = state["profile"]
         try:
-            person.set_profile(state, **form.model_dump())
+            person.set_profile(state, **form.model_dump(exclude={"letter_language"}))
+            state["profile"]["letter_language"] = form.letter_language
         except errors.Oops:
             raise Problem("Name, E-Mail-Adressen und Domain prüfen. Bei reiner Antwortadresse ist eine andere Suchadresse erforderlich.") from None
         if not state["brokers"]:
             roster.take(state, cases.bundled())
         if state["profile"] != previous:
+            if not previous or previous["email"] != state["profile"]["email"]:
+                state.pop("approved", None)
+                state.pop("monitor", None)
             tracker.redraft(state)
             # Never silently change what a previous activation authorized.
             for r in state["requests"].values():
@@ -292,6 +339,7 @@ def broker_action(form: BrokerAction):
         skips = set(state.get("skip", []))
         if form.skip:
             skips.add(form.key)
+            state.get("approved", {}).pop(form.key, None)
             refs = {r["ref"] for r in state["requests"].values() if r["broker"] == form.key}
             if any(state["requests"][ref].get("pending") for ref in refs):
                 raise Problem("Bitte zuerst unklaren Versand klären.")
@@ -300,10 +348,38 @@ def broker_action(form: BrokerAction):
                 r = state["requests"][ref]
                 if r["state"] == "draft" and not r["sent_at"]:
                     del state["requests"][ref]
+                    for prior in state["requests"].values():
+                        if prior.get("followup") == ref:
+                            prior.pop("followup")
+                            prior["review"] = True
         else:
             skips.discard(form.key)
         state["skip"] = sorted(skips)
         cases.log(state, "Broker", "Ausgeschlossen" if form.skip else "Wieder aufgenommen")
+        storage.save(state)
+    return {"ok": True}
+
+
+class Permission(Input):
+    key: str
+    recipient: str
+    allow: bool
+
+
+@api.post("/brokers/approve")
+def approve(form: Permission):
+    with control.exclusive():
+        state = storage.load()
+        broker = state["brokers"].get(form.key)
+        if not broker or not state.get("profile") or form.recipient != broker.get("email"):
+            raise Problem("Empfänger geändert. Liste aktualisieren.")
+        if form.allow:
+            if views.channels(state)[form.key] not in ("available", "approved"):
+                raise Problem("Empfänger nicht für die Automatik geeignet.")
+            state.setdefault("approved", {})[form.key] = form.recipient
+        else:
+            state.get("approved", {}).pop(form.key, None)
+        cases.log(state, "Broker", "Empfänger freigegeben" if form.allow else "Freigabe zurückgenommen")
         storage.save(state)
     return {"ok": True}
 
@@ -473,7 +549,8 @@ def detail(ref: str):
 
 
 class Decision(Input):
-    action: Literal["save", "send", "done", "no_record", "wait", "extend", "deadline", "sent", "not_sent", "mark"]
+    action: Literal["save", "send", "done", "no_record", "wait", "extend", "deadline", "sent", "not_sent", "mark",
+                    "verified", "reappeared", "minimal"]
     revision: str
     body: str = Field(default="", max_length=5000)
     confirm: bool = False
@@ -504,6 +581,10 @@ def decide(ref: str, form: Decision):
             tracker.mark_sent(state, [ref])
             cases.adjust_due(r, cfg["schedule"])
             r.update(standard="", review=False)
+        elif action == "minimal" and r["state"] == "draft" and not r.get("sent_at") and cases.minimal_case(state, r):
+            from fuck_data_brokers import templates
+            r["subject"], r["body"] = templates.minimal(ref, state["profile"].get("letter_language"))
+            r.update(standard="", review=True, owner=state["profile"]["email"].lower())
         elif action == "save":
             if not form.body or not r.get("sent_at") or r["state"] in replies.SETTLED:
                 raise Problem("Antworttext und offene Anfrage erforderlich.")
@@ -532,16 +613,42 @@ def decide(ref: str, form: Decision):
                 raise Problem("Datum ab Versandtag wählen.")
             target = datetime.combine(form.until, time(23, 59, 59), tzinfo=zone)
             r.update(due_at=int(target.timestamp()), calendar_due=True)
-        elif action in ("done", "no_record", "wait", "extend") and r.get("sent_at"):
+        elif action in ("verified", "reappeared") and r["state"] in replies.SETTLED:
+            if r.get("followup"):
+                raise Problem("Dieser Vorgang hat bereits eine Folgeanfrage.")
+            if action == "verified":
+                r.update(verified_at=clock.now(), review=False)
+            else:
+                if not cases.minimal_case(state, r) or r["broker"] in state.get("skip", []):
+                    raise Problem("Vorgang nicht für eine Folgeanfrage geeignet.")
+                from fuck_data_brokers import templates
+                new_ref = records.new_ref()
+                subject, body = templates.minimal(new_ref, state["profile"].get("letter_language"))
+                b = state["brokers"][r["broker"]]
+                if new_ref in state["requests"] or any(x["broker"] == r["broker"] and x["state"] not in replies.SETTLED
+                                                       for x in state["requests"].values()):
+                    raise Problem("Es gibt bereits einen offenen Vorgang.")
+                state["requests"][new_ref] = dict(ref=new_ref, broker=r["broker"], law=r["law"], state="draft",
+                    subject=subject, body=body, sent_at=0, due_at=0, answers=[], review=True,
+                    owner=state["profile"]["email"].lower(), **({} if b.get("email") else {"via": "form"}))
+                r.update(followup=new_ref, review=False)
+        elif action in ("done", "no_record", "wait", "extend") and r.get("sent_at") and not r.get("followup"):
             records.clear_mail(state, lambda item: item["ref"] == ref, sent=False)
             r.update(state=action if action in replies.SETTLED else "acknowledged", review=False, standard="")
+            if action in replies.SETTLED:
+                r.update(closed_at=clock.now(), evidence="manual")
+            else:
+                r.pop("closed_at", None)
+                r.pop("evidence", None)
+            r.pop("verified_at", None)
             if action == "extend":
                 r.update(due_at=cases.due_date(r["sent_at"], cfg["schedule"]["timezone"], 3), calendar_due=True)
             r.pop("draft_reply", None)
             r.pop("ai_result", None)
         else:
             raise Problem("Aktion für diese Anfrage nicht möglich.")
-        note = {"deadline": "Antwortfrist angepasst", "save": "Antwortentwurf gespeichert", "not_sent": "Versand ausgeschlossen",
+        note = {"minimal": "Minimierter Standardbrief erstellt", "verified": "Selbst nachgeprüft", "reappeared": "Wiedergefunden, Folgeentwurf erstellt",
+                "deadline": "Antwortfrist angepasst", "save": "Antwortentwurf gespeichert", "not_sent": "Versand ausgeschlossen",
                 "mark": "Manuell versendet", "done": "Löschung bestätigt", "no_record": "Kein Eintrag",
                 "wait": "Antwort abwarten", "extend": "Verlängerung vermerkt"}[action]
         records.log(r, note)

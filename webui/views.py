@@ -3,10 +3,11 @@ import http.client
 import os
 import re
 import shutil
+from collections import Counter
 
-from fuck_data_brokers import addresses, clock, formcheck, records, replies, storage
+from fuck_data_brokers import addresses, clock, formcheck, records, replies, storage, templates
 
-from . import ai_queue, ai_resources, automation, cases, control, local_ai, ollama_manager
+from . import ai_queue, ai_resources, automation, cases, control, local_ai, monitor, ollama_manager
 
 
 def summary(cfg, state):
@@ -27,15 +28,76 @@ def row(state, r):
             "state": r["state"], "theirs": r.get("their_ref", ""), "sent": r.get("sent_at"),
             "due": r.get("due_at"), "overdue": cases.overdue(r), "review": cases.attention(r),
             "pending": bool(r.get("pending")), "kind": r.get("category", ""), "form": records.form_waiting(r),
-            "has_ai": bool(r.get("ai_result")), "reminded": r.get("reminded"), "settled": r["state"] in replies.SETTLED}
+            "has_ai": bool(r.get("ai_result")), "reminded": r.get("reminded"), "settled": r["state"] in replies.SETTLED,
+            "verified": r.get("verified_at"), "closed": r.get("closed_at"), "evidence": r.get("evidence"),
+            "followup": r.get("followup")}
+
+
+def channels(state):
+    """Disjoint reachability groups, one per catalog key. Do not equate reach with exposure."""
+    data = {}
+    profile = state.get("profile") or {}
+    used = {r["broker"] for r in state["requests"].values()}
+    taken = {state["brokers"].get(k, {}).get("email") for k in used}
+    for k, b in sorted(state["brokers"].items(), key=lambda pair: pair[1]["name"].lower()):
+        if k.startswith("app-"):
+            kind = "platform"
+        elif k in state.get("skip", []) or b.get("same_as") or b.get("business") and not state.get("business"):
+            kind = "excluded"
+        elif not profile or profile.get("place") not in b.get("only", [profile.get("place")]):
+            kind = "region"
+        elif k in used:
+            kind = "started"
+        elif not b.get("email") and addresses.form_url(b):
+            kind = "forms"
+        elif (profile.get("place") != "eu" or profile.get("alias_domain") or profile.get("reply_only")
+              or not cases.usable(state, k) or b["email"] in taken):
+            kind = "manual"
+        else:
+            kind = "approved" if state.get("approved", {}).get(k) == b["email"] else "available"
+            taken.add(b["email"])
+        data[k] = kind
+    return data
+
+
+def progress(state, plan, rows):
+    now = clock.now()
+    for row_ in rows:
+        if row_["settled"] and not row_["followup"]:
+            previous = row_["verified"] or row_["closed"]
+            row_["recheck"] = previous + plan["recheck_days"] * clock.DAY if previous else now
+            row_["check_due"] = row_["recheck"] <= now
+    active = [r for r in rows if not r["followup"]]
+    breakdown = Counter(channels(state).values())
+    # Counts in the history are events, not distinct people or a risk score.
+    history = []
+    for n in reversed(range(8)):
+        start = now - (n + 1) * 7 * clock.DAY
+        end = start + 7 * clock.DAY
+        history.append({"end": end, "sent": sum(start < (r["sent"] or 0) <= end for r in rows),
+                        "done": sum(r["state"] == "done" and start < (r["closed"] or 0) <= end for r in rows),
+                        "empty": sum(r["state"] == "no_record" and start < (r["closed"] or 0) <= end for r in rows)})
+    return {"channels": dict(breakdown), "history": history, "catalog": len(state["brokers"]),
+            "contacted": len({r["broker"] for r in state["requests"].values() if r.get("sent_at")}),
+            "ready": breakdown["approved"] + (breakdown["available"] if plan["scope"] == "catalog" else 0),
+            "checked": sum(bool(r["verified"]) for r in active),
+            "recheck": sum(bool(r.get("check_due")) for r in active),
+            "new_findings": monitor.view(state)["open"],
+            "unconfirmed": sum(r["pending"] for r in rows),
+            "reminders": sum(bool(r["reminded"]) for r in rows),
+            "returned": sum(bool(r["followup"]) for r in rows)}
 
 
 def case(state, r):
     waiting = [m["body"] for m in state.get("mail", []) if m["ref"] == r["ref"]]
     version = cases.revision(state, r)
     cases.adjust_due(r, control.load()["schedule"])
-    return {**row(state, r), "revision": version, "body": r["body"], "subject": r["subject"],
-            "suggestion": cases.suggestion(r),
+    suitable = cases.minimal_case(state, r) and r["broker"] not in state.get("skip", [])
+    standard = (r["subject"], r["body"]) == templates.minimal(r["ref"], state["profile"].get("letter_language"))
+    return {"can_repeat": suitable, "mail_safe": suitable and standard,
+            "can_minimize": suitable and not standard and not r.get("sent_at") and r["state"] == "draft",
+            **row(state, r), "revision": version, "body": r["body"], "subject": r["subject"],
+            "suggestion": cases.suggestion(r, state["profile"].get("letter_language")),
             "to": state["brokers"][r["broker"]].get("email"), "form_url": formcheck.request_form(state, r),
             "pending": r.get("pending"), "log": r.get("log", [])[-30:], "ai_result": r.get("ai_result"),
             "excerpt": r.get("excerpt", ""), "draft": r.get("draft_reply", waiting[0] if waiting else ""),
@@ -48,14 +110,15 @@ def desk():
     for r in state["requests"].values():
         cases.adjust_due(r, plan)
     rows = [row(state, r) for r in state["requests"].values()]
+    report = progress(state, plan, rows)
     queued = {item["ref"] for item in state.get("mail", [])}
     for item in rows:
-        item["review"] |= item["ref"] in queued
+        item["review"] |= item["ref"] in queued or item.get("check_due", False)
     rows.sort(key=lambda item: (not item["pending"], not item["review"], not item["overdue"], -(item["sent"] or 0)))
     counts = {"known": len(state["brokers"]),
               "contacted": len({r["broker"] for r in state["requests"].values() if r.get("sent_at")}),
-              "deleted": sum(r["state"] == "done" for r in rows),
-              "empty": sum(r["state"] == "no_record" for r in rows),
+              "deleted": sum(r["state"] == "done" and not r["followup"] for r in rows),
+              "empty": sum(r["state"] == "no_record" and not r["followup"] for r in rows),
               "open": sum(not r["settled"] for r in rows),
               "waiting": sum(r["state"] in ("sent", "answered", "acknowledged") for r in rows),
               "overdue": sum(r["overdue"] for r in rows), "review": sum(r["review"] for r in rows)}
@@ -71,18 +134,20 @@ def desk():
             "ai": local_ai.Settings(**(cfg["ai"] or {"guard": first_guard})).model_dump(),
             "ai_queue": ai_queue.summary(cfg, state), "ai_catalog": ollama_manager.CATALOG,
             "second_ai": bool(os.getenv("FDB_SECOND_AI_URL") and os.getenv("FDB_SECOND_AI_MODEL")),
-            "ai_test": cfg.get("ai_test"), "counts": counts, "rows": rows, "system": system,
+            "ai_test": cfg.get("ai_test"), "counts": counts, "rows": rows, "system": system, "progress": report,
             "inbox": state.get("inbox", []), "activity": state.get("activity", []),
             "law": local_ai.RULES, "source": local_ai.SOURCE}
 
 
 def brokers():
     state = storage.load()
+    groups = channels(state)
     requests = {}
     for r in state["requests"].values():
         requests.setdefault(r["broker"], []).append(r["ref"])
     skipped = set(state.get("skip", []))
-    return [{"key": k, "name": b["name"], "email": b.get("email"), "url": addresses.form_url(b),
+    return [{"key": k, "name": b["name"], "email": b.get("email"), "url": addresses.form_url(b), "channel": groups[k],
+             "approved": bool(b.get("email") and state.get("approved", {}).get(k) == b["email"]),
              "refs": requests.get(k, []), "skip": k in skipped, "source": b.get("source", ""),
              "manual": bool(b.get("unseen") or k.startswith("app-") or b.get("business") and not state.get("business"))}
             for k, b in sorted(state["brokers"].items(), key=lambda p: p[1]["name"].casefold())]

@@ -1,30 +1,30 @@
 "use strict";
 
 function aiFields(a) {
-  return toggle("enabled","Lokale KI verwenden",a.enabled)+
+  return toggle("enabled",t("Lokale KI verwenden","Use local AI"),a.enabled)+
     `<fieldset id="ai-fields" ${a.enabled?"":"hidden disabled"}>
-      ${select("provider","Schnittstelle",[["ollama","Ollama"],["openai","OpenAI-kompatibel · lokal"]],a.provider)}
-      ${field("endpoint","Serveradresse im eigenen Netz",a.endpoint,"url","required")}
+      ${select("provider",t("Schnittstelle","Interface"),[["ollama","Ollama"],["openai",t("OpenAI-kompatibel · lokal","OpenAI compatible · local")]],a.provider)}
+      ${field("endpoint",t("Serveradresse im eigenen Netz","Local network server address"),a.endpoint,"url","required")}
       <div id="ai-install" hidden></div>
-      <label>Modell<select name="model">${option("","Modell wählen",a.model)}${a.model?option(a.model,a.model,a.model):""}</select></label>
-      ${btnRow(btn("Modelle abrufen","models","","reload")+btn("Test ohne Falldaten","ai-test","","review"))}
-      <h3>Auslastung prüfen</h3>
-      ${select("guard","Vor jeder KI-Anfrage",[["local","Lokalen Arbeitsspeicher und CPU prüfen"],["pve","Lokal und auf dem Proxmox-Host prüfen"],["off","Keine Lastprüfung"]],a.guard)}
-      <details id="ai-limits"><summary>Grenzwerte und Modellbetrieb</summary>
+      <label${t(">Modell<",">Model<")}select name="model">${option("",t("Modell wählen","Choose model"),a.model)}${a.model?option(a.model,a.model,a.model):""}</select></label>
+      ${btnRow(btn(t("Modelle abrufen","Get models"),"models","","reload")+btn(t("Test ohne Falldaten","Test without case data"),"ai-test","","review"))}
+      <h3>${t("Auslastung prüfen","Check resources")}</h3>
+      ${select("guard",t("Vor jeder KI-Anfrage","Before each AI request"),[["local",t("Lokalen Arbeitsspeicher und CPU prüfen","Check local RAM and CPU")],["pve",t("Lokal und auf dem Proxmox-Host prüfen","Check local and Proxmox host resources")],["off",t("Keine Lastprüfung","No resource check")]],a.guard)}
+      <details id="ai-limits"><summary>${t("Grenzwerte und Modellbetrieb","Limits and model settings")}</summary>
         <div id="resource-fields">
-          ${field("min_local_mib","Mindestens lokal verfügbar (MiB)",a.min_local_mib,"number",'min="512" max="1048576" required')}
-          ${field("min_host_mib","Mindestens auf dem Host verfügbar (MiB)",a.min_host_mib,"number",'min="512" max="1048576" required')}
-          ${field("max_cpu","CPU höchstens (%)",a.max_cpu,"number",'min="10" max="100" required')}
+          ${field("min_local_mib",t("Mindestens lokal verfügbar (MiB)","Minimum available locally (MiB)"),a.min_local_mib,"number",'min="512" max="1048576" required')}
+          ${field("min_host_mib",t("Mindestens auf dem Host verfügbar (MiB)","Minimum available on the host (MiB)"),a.min_host_mib,"number",'min="512" max="1048576" required')}
+          ${field("max_cpu",t("CPU höchstens (%)","Maximum CPU (%)"),a.max_cpu,"number",'min="10" max="100" required')}
         </div>
         <div id="ollama-options">
-          ${field("context","Kontext (Tokens)",a.context,"number",'min="2048" max="32768" required')}
-          ${toggle("unload","Nach jeder Antwort entladen",a.unload,"Sonst bleibt das Modell bis zu fünf Minuten geladen. Das kann die nächste Lastprüfung verzögern.")}
+          ${field("context",t("Kontext (Tokens)","Context (tokens)"),a.context,"number",'min="2048" max="32768" required')}
+          ${toggle("unload",t("Nach jeder Antwort entladen","Unload after each response"),a.unload,t("Sonst bleibt das Modell bis zu fünf Minuten geladen. Das kann die nächste Lastprüfung verzögern.","Otherwise, the model remains loaded for up to five minutes. This can delay the next check."))}
         </div>
       </details>
-      <h3>Datenschutz und Freigabe</h3>
-      ${toggle("excerpts","Textauszug bei manueller Prüfung",a.excerpts,"Vor dem Senden an das Modell siehst du die maskierten Daten.")}
-      ${toggle("automatic","Sonderfälle automatisch vorprüfen",a.automatic,"Nur mit aktiver Automatik. Standardmäßig erhält die KI Status, Kategorie und Erinnerungskennzeichen.")}
-      ${toggle("automatic_excerpt","Auch automatisch einen Auszug verwenden",a.automatic_excerpt,"Nur auf diesem Gerät. Bis zu 1.600 maskierte Zeichen ohne Einzelvorschau. Personenbezogene Angaben können verbleiben.")}
+      <h3>${t("Datenschutz und Freigabe","Privacy and approval")}</h3>
+      ${toggle("excerpts",t("Textauszug bei manueller Prüfung","Include an excerpt for manual review"),a.excerpts,t("Vor dem Senden an das Modell siehst du die maskierten Daten.","You see the masked data before sending it to the model."))}
+      ${toggle("automatic",t("Sonderfälle automatisch vorprüfen","Review special cases automatically"),a.automatic,t("Nur mit aktiver Automatik. Standardmäßig erhält die KI Status, Kategorie und Erinnerungskennzeichen.","Requires automation. By default the AI gets only status, category and reminder information."))}
+      ${toggle("automatic_excerpt",t("Auch automatisch einen Auszug verwenden","Include an excerpt automatically"),a.automatic_excerpt,t("Nur auf diesem Gerät. Bis zu 1.600 maskierte Zeichen ohne Einzelvorschau. Personenbezogene Angaben können verbleiben.","This device only. Up to 1,600 masked characters without individual preview. Personal data may remain."))}
       </fieldset>`;
 }
 
@@ -33,27 +33,27 @@ function aiSide() {
       ${resourceCard()}
       <div id="ai-catalog"></div>
     </section>`+
-    card("Deine Kontrolle",note("Vorschläge werden erst nach deiner Prüfung und separaten Freigabe verschickt.")+
-    "<p>Localhost bezeichnet das Gerät, auf dem Privacy Desk läuft. Erlaubt sind lokale IP-Adressen und localhost auf Port 11434, 1234, 8000, 8080 oder 13305.</p>"+
-    "<p>Verwende einen eigenen Modellserver ohne Cloud-Weiterleitung. Der Modell-Download benötigt Internetzugang.</p>",icon("lock"));
+    card(t("Deine Kontrolle","You stay in control"),note(t("Vorschläge werden erst nach deiner Prüfung und separaten Freigabe verschickt.","A suggestion can be sent only after your review and separate approval."))+
+    t("<p>Localhost bezeichnet das Gerät, auf dem Privacy Desk läuft. Erlaubt sind lokale IP-Adressen und localhost auf Port 11434, 1234, 8000, 8080 oder 13305.</p>","<p>Localhost is the device running Privacy Desk. Use a private IP or localhost on port 11434, 1234, 8000, 8080 or 13305.</p>")+
+    t("<p>Verwende einen eigenen Modellserver ohne Cloud-Weiterleitung. Der Modell-Download benötigt Internetzugang.</p>","<p>Use your own model server without cloud routing. Downloading a model requires internet access.</p>"),icon("lock"));
 }
 
 function resourceCard(){
-  return card("Verfügbare Ressourcen",'<div id="resources" aria-live="polite">Messung läuft …</div>',btn("Prüfen","ai-resources","","reload","flat"));
+  return card(t("Verfügbare Ressourcen","Available resources"),t('<div id="resources" aria-live="polite">Messung läuft …</div>','<div id="resources" aria-live="polite">Measuring …</div>'),btn(t("Prüfen","Check"),"ai-resources","","reload","flat"));
 }
 
 function aiQueueCard(){
   const q=D.ai_queue, last=q.last;
-  return card("KI-Warteschlange",
-    line("Wartend",fmt(q.count))+line("Vorschläge zur Prüfung",fmt(q.ready))+
-    (last?line("Letzter Versuch",date(last.at))+`<p>${esc(last.message)}</p>`:"")+
-    "<small>Pro Fünfminutenlauf wird höchstens ein Fall bearbeitet. Bei knappen Ressourcen warten die Fälle bis zum nächsten Lauf.</small>",
-    pill(!q.running?"Pausiert":!D.system.timer?"Timer prüfen":q.count&&last?.kind==="waiting"?"Wartet":"Aktiv",
+  return card(t("KI-Warteschlange","AI queue"),
+    line(t("Wartend","Waiting"),fmt(q.count))+line(t("Vorschläge zur Prüfung","Suggestions to review"),fmt(q.ready))+
+    (last?line(t("Letzter Versuch","Last attempt"),date(last.at))+`<p>${esc(systemText(last.message))}</p>`:"")+
+    t("<small>Pro Fünfminutenlauf wird höchstens ein Fall bearbeitet. Bei knappen Ressourcen warten die Fälle bis zum nächsten Lauf.</small>","<small>At most one case is processed every five minutes. If resources are low, cases wait until the next run.</small>"),
+    pill(!q.running?t("Pausiert","Paused"):!D.system.timer?t("Timer prüfen","Check timer"):q.count&&last?.kind==="waiting"?t("Wartet","Waiting"):t("Aktiv","Active"),
       q.running&&D.system.timer&&!(q.count&&last?.kind==="waiting")?"green":"amber"));
 }
 
 function aiForm(f){
-  return {enabled:f.enabled.checked,provider:f.provider.value,endpoint:f.endpoint.value.trim(),
+  return {language,enabled:f.enabled.checked,provider:f.provider.value,endpoint:f.endpoint.value.trim(),
     model:f.model.value,excerpts:f.excerpts.checked,automatic:f.automatic.checked,
     automatic_excerpt:f.automatic.checked&&f.automatic_excerpt.checked,guard:f.guard.value,
     min_local_mib:Number(f.min_local_mib.value),min_host_mib:Number(f.min_host_mib.value),
@@ -76,6 +76,8 @@ function syncAI(){
   f.min_host_mib.parentElement.hidden=f.guard.value!=="pve";
   $("#ollama-options").hidden=!ollama;
   $("#ai-limits").hidden=!ollama&&f.guard.value==="off";
+  f.excerpts.parentElement.hidden=!local;
+  if(!local) f.excerpts.checked=false;
   f.automatic_excerpt.parentElement.hidden=!local||!f.automatic.checked;
   if(!local||!f.automatic.checked) f.automatic_excerpt.checked=false;
   if(!managed(f)||!on) {
@@ -91,20 +93,20 @@ async function showResources(){
   const form=$("#ai-fields")?aiForm($("#wizard").elements):D.ai;
   const r=await api("ai/resources",form);
   if(!node.isConnected||id!==measurement) return;
-  const data=(name,s)=>!s?line(name,"Keine Messung"):
+  const data=(name,s)=>!s?line(name,t("Keine Messung","No reading")):
     line(name+" · RAM",fmt(s.available_mib)+(s.total_mib?" / "+fmt(s.total_mib):"")+" MiB")+
     line(name+" · CPU",fmt(s.cpu_percent)+" %");
-  node.innerHTML=data("Lokal",r.local)+(r.host||r.mode==="pve"?data("PVE",r.host):"")+
-    (r.host?`<small>Hostmessung vor ${r.host.age} s · gültig für ${r.max_age} s</small>`:"")+
-    (r.mode==="off"?"<p>Lastprüfung ausgeschaltet.</p>":r.ready?note("Genügend Ressourcen für die eingestellten Grenzwerte.","check"):
-      note(esc(r.reason)+" Die KI wartet.","alert"))+
-    (r.mode==="pve"&&!r.host?`<p>${r.reason===r.host_error?"":esc(r.host_error)} Der Hostdienst stellt die Werte schreibgeschützt im CT bereit.</p>
-      <code class="block">/mnt/privacy-desk-host/status.json</code><small>Einrichtung auf dem Host siehe docs/lokale-ki.md im Repository.</small>`:"");
+  node.innerHTML=data(t("Lokal","Local"),r.local)+(r.host||r.mode==="pve"?data("PVE",r.host):"")+
+    (r.host?`<small>${t("Hostmessung vor ","Host reading ")}${r.host.age}${t(" s · gültig für "," s ago · valid for ")}${r.max_age} s</small>`:"")+
+    (r.mode==="off"?t("<p>Lastprüfung ausgeschaltet.</p>","<p>Resource check disabled.</p>"):r.ready?note(t("Genügend Ressourcen für die eingestellten Grenzwerte.","Enough resources at the current thresholds."),"check"):
+      note(esc(systemText(r.reason))+t(" Die KI wartet."," The AI will wait."),"alert"))+
+    (r.mode==="pve"&&!r.host?`<p>${r.reason===r.host_error?"":esc(systemText(r.host_error))}${t(" Der Hostdienst stellt die Werte schreibgeschützt im CT bereit."," The host provides read-only values to the container.")}</p>
+      <code class="block">/mnt/privacy-desk-host/status.json</code><small>${t("Einrichtung auf dem Host siehe docs/lokale-ki.md im Repository.","See docs/lokale-ki.md in the repository for host setup.")}</small>`:"");
 }
 
 function chooseModels(f,models,selected){
   const next=selected||f.model.value;
-  f.model.innerHTML=option("","Modell wählen",next)+models.map(m=>option(m,m,next)).join("");
+  f.model.innerHTML=option("",t("Modell wählen","Choose model"),next)+models.map(m=>option(m,m,next)).join("");
   if(!models.includes(next)&&models.length===1) f.model.value=models[0];
 }
 
@@ -118,20 +120,20 @@ async function detectAI(selected=""){
   const info=$("#ai-install");
   info.hidden=data.online;
   if(!data.online){
-    info.innerHTML=note("Ollama antwortet noch nicht. Bei einer neuen Installation einmal im Debian-Container als root ausführen.")+
-      '<code class="block">bash /opt/privacy-desk/deploy/proxmox/install-ollama.sh</code><p>Danach „Modelle abrufen“ wählen.</p>';
+    info.innerHTML=note(t("Ollama antwortet noch nicht. Bei einer neuen Installation einmal im Debian-Container als root ausführen.","Ollama is not responding. For a new installation, run this once as root in the Debian container."))+
+      t('<code class="block">bash /opt/privacy-desk/deploy/proxmox/install-ollama.sh</code><p>Danach „Modelle abrufen“ wählen.</p>','<code class="block">bash /opt/privacy-desk/deploy/proxmox/install-ollama.sh</code><p>Then select Get models.</p>');
     el.innerHTML="";
     return;
   }
   chooseModels(f,data.models,selected);
-  const loaded=data.loaded_mib===null?"Unbekannt":data.loaded_mib?fmt(data.loaded_mib)+" MiB":"Kein Modell geladen";
+  const loaded=data.loaded_mib===null?t("Unbekannt","Unknown"):data.loaded_mib?fmt(data.loaded_mib)+" MiB":t("Kein Modell geladen","No model loaded");
   const choices=Object.entries(D.ai_catalog).map(([m,[size,ram,host]])=>
-    `<div class="model-choice"><div><strong>${esc(m)}</strong><small>ca. ${fmt(size)} MiB Download · RAM-Grenzwerte<br>Lokal ${fmt(ram)} MiB · PVE ${fmt(host)} MiB</small></div>
-    ${data.models.includes(m)?btn("Auswählen","ai-select",m,"","flat"):btn("Laden","ai-load",m)}</div>`).join("");
-  el.innerHTML=card("Ollama vor Ort",line("Modellspeicher",loaded)+choices+
-    '<div id="ai-download" role="status"></div><small>Nur die Modellbezeichnung geht beim Download an die Registry. Es werden keine Falldaten benötigt.</small>',pill("Erreichbar","green"));
+    `<div class="model-choice"><div><strong>${esc(m)}</strong><small>ca. ${fmt(size)}${t(" MiB Download · RAM-Grenzwerte"," MiB download · RAM thresholds")}${t("<br>Lokal ","<br>Local ")}${fmt(ram)} MiB · PVE ${fmt(host)} MiB</small></div>
+    ${data.models.includes(m)?btn(t("Auswählen","Select"),"ai-select",m,"","flat"):btn(t("Laden","Download"),"ai-load",m)}</div>`).join("");
+  el.innerHTML=card(t("Ollama vor Ort","Local Ollama"),line(t("Modellspeicher","Model memory"),loaded)+choices+
+    t('<div id="ai-download" role="status"></div><small>Nur die Modellbezeichnung geht beim Download an die Registry. Es werden keine Falldaten benötigt.</small>','<div id="ai-download" role="status"></div><small>The registry receives the model name. No case data is needed.</small>'),pill(t("Erreichbar","Reachable"),"green"));
   if(data.download.state==="running") monitorDownload(data.download);
-  else if(data.download.state==="error") $("#ai-download").textContent=data.download.message;
+  else if(data.download.state==="error") $("#ai-download").textContent=systemText(data.download.message);
 }
 
 function applyModel(model){
@@ -140,7 +142,7 @@ function applyModel(model){
   f.min_local_mib.value=D.ai_catalog[model][1];
   f.min_host_mib.value=D.ai_catalog[model][2];
   showResources().catch(e=>toast(e.message,true));
-  toast("Modell und RAM-Grenzwerte übernommen.");
+  toast(t("Modell und RAM-Grenzwerte übernommen.","Model and RAM thresholds applied."));
 }
 function monitorDownload(progress){
   const at=$("#ai-download");
@@ -156,7 +158,7 @@ function monitorDownload(progress){
       else if(data.state==="done"){
         await detectAI(data.model);
         if($("#ai-download")) applyModel(data.model);
-      }else at.textContent=data.message||"Status unbekannt. Modellliste erneut abrufen.";
+      }else at.textContent=data.message||t("Status unbekannt. Modellliste erneut abrufen.","Status unknown. Refresh models.");
     }catch(e){at.textContent=e.message;}
   },1500);
 }
