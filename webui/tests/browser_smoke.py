@@ -1,0 +1,94 @@
+"""Browser regression test for Ubuntu runners with the preinstalled Chrome/ChromeDriver pair."""
+import base64
+import socket
+import subprocess
+import threading
+import time
+from contextlib import closing
+
+import httpx
+import uvicorn
+
+
+def wait(check, timeout=12):
+    until = time.monotonic() + timeout
+    while time.monotonic() < until:
+        try:
+            if check():
+                return
+        except httpx.TransportError:
+            pass
+        time.sleep(0.1)
+    raise AssertionError("Browser or local test app did not become ready")
+
+
+def exercise(test, app, auth):
+    token = base64.b64encode(":".join(auth).encode())
+
+    async def fixture(scope, receive, send):
+        if scope["type"] == "http":
+            scope = dict(scope, headers=scope["headers"] + [(b"authorization", b"Basic " + token)])
+        await app(scope, receive, send)
+
+    with closing(socket.socket()) as sock, closing(socket.socket()) as ephemeral:
+        sock.bind(("127.0.0.1", 0))
+        port = sock.getsockname()[1]
+        ephemeral.bind(("127.0.0.1", 0))
+        driver_port = ephemeral.getsockname()[1]
+        ephemeral.close()
+        server = uvicorn.Server(uvicorn.Config(fixture, log_level="error", lifespan="off"))
+        thread = threading.Thread(target=server.run, kwargs={"sockets": [sock]}, daemon=True)
+        thread.start()
+        driver = subprocess.Popen(["chromedriver", f"--port={driver_port}"], stdout=subprocess.DEVNULL)
+        try:
+            with httpx.Client(base_url=f"http://127.0.0.1:{driver_port}", trust_env=False, timeout=20) as client:
+                wait(lambda: server.started and client.get("/status").is_success)
+                opts = {"browserName": "chrome", "goog:chromeOptions": {
+                    "args": ["--headless=new", "--disable-dev-shm-usage", "--disable-background-networking"]}}
+                response = client.post("/session", json={"capabilities": {"alwaysMatch": opts}})
+                test.assertEqual(response.status_code, 200, response.text[:500])
+                session = "/session/" + response.json()["value"]["sessionId"]
+
+                def post(path, **data):
+                    answer = client.post(session + path, json=data)
+                    test.assertEqual(answer.status_code, 200, answer.text[:300])
+                    return answer.json()["value"]
+
+                def js(script, *args):
+                    return post("/execute/sync", script=script, args=list(args))
+
+                def visible(selector):
+                    wait(lambda: js("return !!document.querySelector(arguments[0])", selector))
+
+                def click(selector):
+                    visible(selector)
+                    js("document.querySelector(arguments[0]).click()", selector)
+
+                post("/url", url=f"http://127.0.0.1:{port}/")
+                visible('#wizard [name="name"]')
+                js("document.querySelector('[name=name]').value='Example Person';"
+                   "document.querySelector('[name=email]').value='person@example.org'")
+                click("#wizard [type=submit]")
+                click("[data-action=no-mail]")
+                visible("[name=weekly_limit]")
+                click("#wizard [type=submit]")
+                visible("[name=provider]")
+                click("#wizard [type=submit]")
+                visible("[name=activate]")
+                click("#wizard [type=submit]")
+                visible(".stats")
+                for width in (1360, 390):
+                    post("/window/rect", width=width, height=890)
+                    for view in ("brokers", "requests", "inbox", "review", "activity", "settings", "system", "overview"):
+                        if width < 980:
+                            click("#menu")
+                        link = f'nav a[href="#{view}"]'
+                        click(link)
+                        visible(link + "[aria-current]")
+                        test.assertTrue(js("return document.body.scrollWidth <= window.innerWidth"), (view, width))
+                client.delete(session)
+        finally:
+            driver.terminate()
+            driver.wait(timeout=10)
+            server.should_exit = True
+            thread.join(5)

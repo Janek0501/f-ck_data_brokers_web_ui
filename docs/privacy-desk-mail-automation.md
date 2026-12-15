@@ -1,33 +1,57 @@
-# Privacy Desk: Mail and weekly automation
+# Privacy Desk im Alltag
 
-## Mail account
+## Erste Einrichtung
 
-The first web integration deliberately supports Gmail only. Use a Gmail account whose address is also the sender address in the Privacy Desk profile. This prevents Gmail SMTP from attempting to send a message with an unrelated Tuta From address.
+1. **Profil** verlangt Name, Absenderadresse und Rechtsraum. Deutschland gehört zur EU-Auswahl. Optionale Orte und weitere E-Mail-Adressen erscheinen in Standardbriefen. Felder leer lassen, die für die Zuordnung nicht benötigt werden. Bei einer reinen Antwortadresse zusätzlich eine bekannte Suchadresse angeben.
+2. **Gmail** erfordert dieselbe Adresse wie im Profil, ohne Catch-all. [Bestätigung in zwei Schritten](https://support.google.com/accounts/answer/185839?hl=de) aktivieren und [Google-App-Passwort](https://support.google.com/accounts/answer/185833?hl=de) erstellen. Den 16-stelligen Code im Assistenten hinterlegen. Ein Test meldet sich an SMTP und IMAP an und öffnet INBOX lesend. Es wird keine Testmail zugestellt. Manche Konten unterstützen keine App-Passwörter. Tuta bleibt manuell.
+3. **Automatik** bietet standardmäßig stündlichen Abruf, tägliche Prüfung um 08:00 und sonntags um 03:15 Uhr bis zu 20 neue Erstanschreiben in Europe/Berlin. Zeiten, Wochentag und Intervall sind änderbar.
+4. **Lokale KI** ist optional. Die App lädt keine Modelle. Wenn der PC mit dem Modell ausgeschaltet ist, funktionieren Mail und Fristen weiter.
+5. **Abschluss** zeigt Angaben, Dienste und Zeitplan. Erst das Aktivieren und Speichern startet die geplanten Läufe. Für den Testbetrieb die Aktivierung auslassen oder „Standardanfragen automatisch versenden“ ausschalten.
 
-1. Enable Google's two-step verification.
-2. Create an app password in the Google Account security settings.
-3. In **E-Mail & Automatik**, enter the Gmail address and app password.
-4. Save, then run the SMTP and IMAP connection test.
+## Welche Nachricht geht wann raus?
 
-The app password is stored in `$FDB_HOME/mail-config.json`, with mode `0600`; the containing directory is mode `0700`. It is not returned by any API endpoint. This is local at-rest permission protection, not encryption against root or the service account. Backups of `FDB_HOME` therefore contain this credential and must be protected.
+| Situation | Verhalten im Webdienst |
+| --- | --- |
+| EU-Standardanfrage | Nur selbst erzeugte, unveränderte Standardvorlagen an Listenkontakte, deren Adresse auch im mitgelieferten Bestand steht. Der Text ist auf Englisch. |
+| Manuelle Entwürfe, zusätzliche Plattformen, abweichende Empfänger, neue Quellen | Kein automatischer Versand. Empfänger und Text prüfen. |
+| Gmail-Abruf misslingt | Automatischer Versand des Laufs gesperrt. Wiederholungen mit Wartezeiten von 15 Minuten, 1, 4 und anschließend 12 Stunden. |
+| Frist abgelaufen | Höchstens eine automatische Erinnerung je geeigneter Standardanfrage, bis zu 20 pro Tageslauf. |
+| Formulare, Links, Identitätsnachweise, Ablehnung oder unklare Antworten | Fall öffnen und Original im Postfach prüfen. Keine automatische Linkverfolgung, keine Ausweiskopien, keine CAPTCHA-Bearbeitung. |
+| Verbindungsabbruch während der Zustellung | Vor SMTP liegt eine dauerhafte Versandmarkierung vor. Im Ordner „Gesendet“ nach der Message-ID suchen, dann den Versandstatus im Fall bestätigen. |
+| KI schlägt Text vor | Bearbeiten, separat speichern und genau diesen Stand einzeln freigeben. Änderungen am Vorgang machen eine alte Freigabe ungültig. |
 
-Tuta does not offer ordinary IMAP/SMTP access. It remains a manually operated mailbox in this version. Do not enter Tuta credentials in the Gmail integration.
+Das Wochenlimit zählt ab Montag 00:00 in der eingestellten Zeitzone. Offene Versandmarkierungen zählen vorsorglich mit. Manuell in Privacy Desk verschickte Erstanfragen zählen ebenfalls. Externe Mailprogramme, CLI und MCP haben eigene Regeln und können die Sperren der Weboberfläche nicht garantieren. Den automatischen Versand deshalb nur an einer Stelle betreiben. Der generische Webaufruf von `fdb_send` ist durch Einzelfreigaben ersetzt.
 
-## Weekly automation
+Der systemd-Zeitgeber prüft alle fünf Minuten. Versäumte Termine werden pro Aufgabe in einem Lauf zusammengefasst. Ein Neustart über einen Wochenwechsel hinweg verliert einen bereits fälligen Wochentermin nicht. Eine neue Aktivierung beginnt mit dem nächsten Termin. „Pausieren“ stoppt den nächsten automatischen Versand auch während eines Stapels. Eine bereits übertragene Mail lässt sich nicht zurückholen. Manuell gestartete Aufgaben funktionieren weiter. Eine ausdrücklich freigegebene Einzelmail kann auch bei Pause versendet werden.
 
-The installer enables `privacy-desk-automation.timer`. It checks once an hour whether the configured weekly schedule is due. The schedule itself (weekday, local time, timezone and new-letter limit) is stored in `$FDB_HOME/automation-config.json`.
+## Zuordnung und Aufbewahrung
 
-The worker runs the existing `fdb_routine` function. It refreshes broker data, prepares letters and forms, reads Gmail replies when enabled and configured, creates follow-ups and records a run log. It never sends mail. CAPTCHA and broker forms remain manual.
+Der IMAP-Abruf liest Kopfzeilen seit dem ersten Versand. Volltexte werden nur bei passenden Referenzen, möglichen Rückläufern und eindeutigen Brokerdomains begrenzt abgerufen. Der Webdienst prüft Referenz, Absenderdomain und Gmail-Authentifizierungsergebnis, bevor eine Antwort automatisch einen Fall abschließen darf. Klassifikationen können irren. Eine Bestätigung ist die Aussage des Brokers. Sie ist kein unabhängiger Löschbeleg.
 
-The last successful run is stored in `automation-state.json`; recent log entries are in `automation.log`. Both files are private to the service account.
+Das lokale Datenverzeichnis enthält das Profil, Brieftexte, Vorgänge, Kennungen, maximal 500 Posteingangszeilen und 300 Aktivitätseinträge. Gekürzte, automatisch maskierte Zitate können weiterhin personenbezogene Daten enthalten. Pro Vorgang bleiben das letzte Zitat und gegebenenfalls ein Vorschlag gespeichert. Die Vorgangshistorie und die ID-Liste haben keinen automatischen Löschtermin. Auch Entwurfsdateien und ältere Backups schützen. Gmail-Zugangsdaten liegen verschlüsselt in `desk.json`. Der Installer hält den Schlüssel getrennt in der root-lesbaren Dienstkonfiguration, Entwicklungsinstallationen nutzen eine geschützte lokale Schlüsseldatei. Root und der laufende Dienst können entschlüsseln. „Zugang entfernen“ stoppt die Automatik und entfernt den aktiven Zugang. Alte Sicherungen und das App-Passwort bei Google separat verwalten.
 
-Useful commands inside the container:
+## Lokale Modelle
 
-```sh
-systemctl status privacy-desk-automation.timer
-systemctl list-timers privacy-desk-automation.timer
-journalctl -u privacy-desk-automation.service -n 100 --no-pager
-systemctl start privacy-desk-automation.service
+[Ollama](https://docs.ollama.com/api/chat) verwendet `/api/tags` und `/api/chat`. [LM Studio](https://lmstudio.ai/docs/developer/openai-compat) und andere kompatible Server verwenden `/v1/models` und `/v1/chat/completions`. Ein JSON-fähiges Modell auswählen. Zugelassen sind localhost, private IPv4-Netze und lokale IPv6-Adressen einschließlich ULA auf den Ports 11434, 1234, 8000 und 8080. Die App akzeptiert keine beliebigen DNS-Namen, Redirects, Umgebungsproxys oder Cloud-Modelle mit erkennbarer Markierung. HTTPS mit gültigem Zertifikat bevorzugen. HTTP ist nur für ein abgeschottetes Netz geeignet.
+
+Ein lokaler Server kann selbst an Cloud-Dienste weiterleiten. Nur eigene Offline-Modelle einsetzen, [Ollama-Cloud abschalten](https://docs.ollama.com/faq#how-do-i-disable-ollamas-cloud-features) und ausgehenden Internetzugang des Modellservers bei Bedarf unterbinden. Prüfungen erhalten keine Mailzugangsdaten, Anhangdateien oder Werkzeuge. Automatische Vorschläge erhalten nur Kategorie, Status und Erinnerungskennzeichen. Manuell sind nach Vorschau auch maskierte Textauszüge möglich. Die Gesamtschau verwendet nummerierte offene EU-Fälle. Vorschläge, insbesondere Rechtsaussagen und Zitate, immer im Original überprüfen.
+
+## Rechtsgrundlagen und Grenzen
+
+Die lokale Wissensbasis in `webui/local_ai.py` fasst Art. 5, 12, 15–19, 21 und 77 [DSGVO im Amtsblatt der EU](https://eur-lex.europa.eu/eli/reg/2016/679/oj/deu) zusammen. Bei einer Änderung zuerst Normtext und [EDSA-Leitlinien](https://www.edpb.europa.eu/system/files/documents/2025-09/right-of-access-guidelines-summary_en.pdf) abgleichen, dann Vorlagen, Notizen und Tests gemeinsam anpassen.
+
+Die Oberfläche schätzt die Antwortfrist ab Versand anhand eines Kalendermonats, korrigiert Monatsende und Wochenende. Maßgeblich ist der tatsächliche Eingang. Lokale Feiertage, Identitätszweifel und Einzelumstände werden nicht automatisch abschließend bewertet. Eine begründete Verlängerung um zwei Monate lässt sich nach Prüfung vermerken. Die Erinnerung behauptet keinen Rechtsverstoß. Ob die DSGVO für einen einzelnen ausländischen Broker gilt und die Voraussetzungen der Löschung vorliegen, muss im Einzelfall geklärt werden. Modelltexte sind keine Rechtsberatung.
+
+## Entwicklung und Prüflauf
+
+In einer Python-Umgebung ab 3.11 im Repository ausführen.
+
+```bash
+python -m pip install -r webui/requirements.txt httpx
+python -m unittest -q
+python -m unittest discover -s webui/tests -p 'test_webui.py' -v
+node --check webui/static/app.js
+bash -n deploy/proxmox/install-in-ct.sh
 ```
 
-The manual **Jetzt manuell ausführen** action in the web UI runs the same existing routine and records its result. Automatic mail sending is intentionally not exposed as a schedule option.
+Die Webtests arbeiten mit temporären Daten und simulierten Maildiensten. Mit Chrome und passendem ChromeDriver testen sie den manuellen Assistenten und die Navigation auf zwei Fensterbreiten. Ein produktiver CT, echte Mailkonten und ein konkreter lokaler Inferenzserver müssen separat geprüft werden.

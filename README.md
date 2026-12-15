@@ -1,10 +1,11 @@
-# Privacy Desk – Proxmox Web UI
+# Privacy Desk für Proxmox LXC
 
-> This repository extends the original [f*ck_data_brokers.py](https://github.com/gary23w/f-ck_data_brokers) project with a self-hosted web interface and Proxmox LXC deployment. The original CLI, broker data, policy and license are retained. The web UI calls the original project's MCP tool implementation rather than reimplementing its business logic.
+Die deutschsprachige Weboberfläche ergänzt die ursprüngliche CLI um Gmail, Zeitplanung, Posteingang, Einzelfreigaben und optionale lokale KI. Einrichtung und Betrieb erfolgen direkt im Debian-CT.
 
-**Proxmox installation:** see [README-PROXMOX.md](README-PROXMOX.md).
+- [Installation, HTTPS, Umstieg und Wiederherstellung](README-PROXMOX.md)
+- [Bedienung, Versandregeln, Datenschutz und Tests](docs/privacy-desk-mail-automation.md)
 
-**Current status:** first web UI integration and LXC installer committed. Treat as an initial release candidate: test setup, status, broker refresh and draft generation before relying on it. Email sending requires explicit confirmation in the UI.
+Beim ersten Start und bei der Migration älterer Einstellungen bleibt der Versand pausiert. Der Assistent bietet bis zu 20 neue EU-Standardanfragen je Kalenderwoche an. KI-Antworten brauchen eine Einzelfreigabe. Die folgenden englischen Abschnitte beschreiben die ursprüngliche Kommandozeile und deren eigene Versandregeln.
 
 ---
 

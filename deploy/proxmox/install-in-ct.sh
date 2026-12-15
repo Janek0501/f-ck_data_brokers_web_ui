@@ -1,62 +1,196 @@
 #!/usr/bin/env bash
+# Run as root inside a Debian LXC. The web service never runs the updater.
 set -Eeuo pipefail
-REPO="https://github.com/Janek0501/f-ck_data_brokers_web_ui.git"
-APP_DIR="/opt/privacy-desk"
-DATA_DIR="/var/lib/fuck_data_brokers"
-APP_USER="privacydesk"
-WEB_PORT="${WEB_PORT:-8787}"
-WEB_USER="${WEB_USER:-admin}"
-if [[ $EUID -ne 0 ]]; then echo "Bitte als root ausführen." >&2; exit 1; fi
-apt-get update
-DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends git python3 python3-venv python3-pip ca-certificates openssl
-if ! id "$APP_USER" >/dev/null 2>&1; then useradd --system --home-dir "$DATA_DIR" --create-home --shell /usr/sbin/nologin "$APP_USER"; fi
-install -d -o "$APP_USER" -g "$APP_USER" -m 0700 "$DATA_DIR"
-if [[ -d "$APP_DIR/.git" ]]; then git -C "$APP_DIR" fetch --all --prune; git -C "$APP_DIR" reset --hard origin/main; else git clone --depth 1 "$REPO" "$APP_DIR"; fi
-python3 -m venv "$APP_DIR/.venv"
-"$APP_DIR/.venv/bin/pip" install --upgrade pip
-"$APP_DIR/.venv/bin/pip" install -e "$APP_DIR" -r "$APP_DIR/webui/requirements.txt"
-if [[ ! -s /etc/privacy-desk.env ]]; then
-  WEB_PASSWORD="$(openssl rand -base64 30 | tr -d '/+=' | cut -c1-32)"
-  cat > /etc/privacy-desk.env <<EOF
-FDB_HOME=$DATA_DIR
-FDB_WEB_USER=$WEB_USER
-FDB_WEB_PASSWORD=$WEB_PASSWORD
-WEB_PORT=$WEB_PORT
-EOF
-  chmod 600 /etc/privacy-desk.env
-  echo "Login: $WEB_USER"
-  echo "Passwort: $WEB_PASSWORD"
-  echo "Bitte jetzt sicher speichern; wird bei Updates nicht erneut ausgegeben."
+umask 077
+export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+APP=/opt/privacy-desk
+RELEASES=/opt/privacy-desk-releases
+DATA=/var/lib/fuck_data_brokers
+BACKUPS=/var/backups/privacy-desk
+ENV=/etc/privacy-desk.env
+META=/etc/privacy-desk-release.env
+TLS=/etc/privacy-desk-tls
+UNITS=/etc/systemd/system
+REPO=https://github.com/Janek0501/f-ck_data_brokers_web_ui.git
+STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
+DEPLOY="$RELEASES/$STAMP"
+BACK="$BACKUPS/$STAMP"
+SERVICE=privacy-desk
+TIMER=privacy-desk-automation.timer
+WORKER=privacy-desk-automation.service
+
+die() { echo "$*" >&2; exit 1; }
+[[ $EUID == 0 ]] || die "Im Debian-CT als root ausführen."
+[[ ! -d /etc/pve && ! -x /usr/bin/pveversion ]] || die "Abbruch auf dem PVE-Host. Bitte im CT ausführen."
+[[ -d /run/systemd/system ]] || die "Laufendes systemd im CT erforderlich."
+exec 9>/run/privacy-desk-install.lock
+flock -n 9 || die "Ein Update läuft bereits."
+install -d -m 700 "$BACKUPS"
+install -d -m 755 "$RELEASES"
+
+value_of() {
+  if [[ -f "$1" ]]; then sed -n "s/^$2=//p" "$1" | tail -n 1; fi
+}
+stop_jobs() {
+  for timer in "$TIMER" privacy-desk-weekly.timer; do
+    if [[ -f "$UNITS/$timer" ]]; then systemctl disable --now "$timer"; fi
+  done
+  # Let any SMTP handoff finish before taking a consistent snapshot.
+  for unit in "$WORKER" privacy-desk-weekly.service; do
+    for ((i=0;i<600;i++)); do
+      state="$(systemctl show -p ActiveState --value "$unit" 2>/dev/null || true)"
+      [[ "$state" != activating && "$state" != active && "$state" != deactivating ]] && break
+      sleep 2
+    done
+    [[ $i -lt 600 ]] || die "Aufgabe noch aktiv. Timer gestoppt, später erneut versuchen."
+  done
+  if [[ -e "$UNITS/$SERVICE.service" ]]; then systemctl stop "$SERVICE"; fi
+}
+restore_code() {
+  local backup="$1" previous
+  [[ -s "$backup/previous" ]] || die "Keine Vorgängerversion in dieser Sicherung."
+  previous="$(cat "$backup/previous")"
+  [[ "$previous" == "$RELEASES/"* && -d "$previous" ]] || die "Vorgängerversion fehlt."
+  stop_jobs
+  ln -s "$previous" "$APP.revert.$$"
+  mv -Tf "$APP.revert.$$" "$APP"
+  for unit in privacy-desk.service "$WORKER" "$TIMER" privacy-desk-weekly.timer privacy-desk-weekly.service; do
+    if [[ -f "$backup/$unit" ]]; then
+      install -m 644 "$backup/$unit" "$UNITS/$unit"
+    else
+      rm -f "$UNITS/$unit"
+    fi
+  done
+  if [[ -f "$backup/privacy-desk-release.env" ]]; then
+    install -m 600 "$backup/privacy-desk-release.env" "$META"
+  else
+    rm -f "$META"
+  fi
+  # Keep the new key and the latest delivery history. Even a legacy timer
+  # must not silently restart on old credentials.
+  runuser -u privacydesk -- touch "$DATA/paused"
+  systemctl daemon-reload
+  systemctl enable --now "$SERVICE"
+  echo "Vorheriger Programmstand aktiv. Timer aus, Versandhistorie erhalten. Zugang und Dienste prüfen."
+}
+if [[ "${1:-}" == --rollback ]]; then
+  [[ -s "$BACKUPS/last" ]] || die "Keine Sicherung gefunden."
+  saved="$(cat "$BACKUPS/last")"
+  [[ "$saved" =~ ^[0-9]{8}T[0-9]{6}Z$ ]] || die "Sicherungsverweis ungültig."
+  restore_code "$BACKUPS/$saved"
+  exit 0
 fi
-cat > /etc/systemd/system/privacy-desk.service <<EOF
-[Unit]
-Description=Privacy Desk Web UI
-After=network-online.target
-Wants=network-online.target
-[Service]
-Type=simple
-User=$APP_USER
-Group=$APP_USER
-WorkingDirectory=$APP_DIR
-EnvironmentFile=/etc/privacy-desk.env
-Environment=PYTHONUNBUFFERED=1
-ExecStart=$APP_DIR/.venv/bin/uvicorn webui.app:app --app-dir $APP_DIR --host 0.0.0.0 --port ${WEB_PORT}
-Restart=on-failure
-RestartSec=5
-UMask=0077
-NoNewPrivileges=true
-PrivateTmp=true
-ProtectSystem=strict
-ProtectHome=true
-ReadWritePaths=$DATA_DIR
-[Install]
-WantedBy=multi-user.target
-EOF
-install -m 0644 "$APP_DIR/deploy/proxmox/privacy-desk-automation.service" /etc/systemd/system/privacy-desk-automation.service
-install -m 0644 "$APP_DIR/deploy/proxmox/privacy-desk-automation.timer" /etc/systemd/system/privacy-desk-automation.timer
+[[ $# == 0 ]] || die "Aufruf ohne Parameter oder mit --rollback."
+BRANCH="${FDB_BRANCH:-$(value_of "$META" FDB_BRANCH)}"
+BRANCH="${BRANCH:-main}"
+PORT="${WEB_PORT:-$(value_of "$META" WEB_PORT)}"
+PORT="${PORT:-$(value_of "$ENV" WEB_PORT)}"
+PORT="${PORT:-8787}"
+LOGIN="${WEB_USER:-admin}"
+[[ "$PORT" =~ ^[1-9][0-9]{3,4}$ && "$PORT" -le 65535 && "$PORT" -ge 1024 ]] || die "Ungültiger Port."
+[[ "$LOGIN" =~ ^[a-zA-Z0-9_.-]+$ && "$BRANCH" =~ ^[a-zA-Z0-9][a-zA-Z0-9._/-]*$ ]] || die "Nutzer oder Zweig ungültig."
+[[ ! -e "$DATA" || ! -L "$DATA" ]] || die "Datenpfad darf kein Symlink sein."
+if [[ -f "$ENV" ]]; then
+  [[ "$(value_of "$ENV" FDB_HOME)" == "$DATA" ]] || die "Abweichendes Datenverzeichnis vor Update prüfen."
+fi
+export DEBIAN_FRONTEND=noninteractive
+apt-get update
+apt-get install -y --no-install-recommends git python3 python3-venv ca-certificates openssl tzdata curl util-linux
+python3 -c 'import sys; sys.exit(sys.version_info < (3, 11))' || die "Python 3.11 oder neuer erforderlich."
+if ! id privacydesk >/dev/null 2>&1; then
+  useradd --system --user-group --home-dir "$DATA" --create-home --shell /usr/sbin/nologin privacydesk
+fi
+install -d -o privacydesk -g privacydesk -m 700 "$DATA"
+# Stage in the final location so the venv's absolute paths survive activation.
+(
+  umask 022
+  git clone --single-branch --depth 1 --branch "$BRANCH" "$REPO" "$DEPLOY"
+  cd "$DEPLOY"
+  if [[ -n "${FDB_COMMIT:-}" && "$(git rev-parse HEAD)" != "$FDB_COMMIT" ]]; then
+    die "Der Zweig hat sich geändert. Bitte Commit prüfen."
+  fi
+  [[ -f webui/control.py && -f deploy/proxmox/privacy-desk.service ]] || die "Dieser Zweig enthält die neue CT-Version noch nicht."
+  python3 -m venv .venv
+  .venv/bin/python -m pip install --disable-pip-version-check -r webui/requirements.txt
+  .venv/bin/python -m compileall -q webui src
+  FDB_WEB_PASSWORD="$(openssl rand -hex 24)" .venv/bin/python -c 'from webui.app import app; assert app.title == "Privacy Desk"'
+)
+REVISION="$(git -C "$DEPLOY" rev-parse HEAD)"
+mkdir -m 700 "$BACK"
+for file in "$ENV" "$META" "$UNITS"/privacy-desk*.service "$UNITS"/privacy-desk*.timer; do
+  if [[ -f "$file" ]]; then cp -a "$file" "$BACK/"; fi
+done
+if [[ -d "$TLS" ]]; then cp -a "$TLS" "$BACK/"; fi
+if [[ -L "$APP" ]]; then
+  readlink -f "$APP" > "$BACK/previous"
+elif [[ -d "$APP/.git" ]]; then
+  echo "$RELEASES/legacy-$STAMP" > "$BACK/previous"
+elif [[ -e "$APP" ]]; then
+  die "Unbekannte Installation unter $APP. Abbruch ohne Überschreiben."
+fi
+IP="$(hostname -I | tr ' ' '\n' | grep -Em1 '^[0-9]+(\.[0-9]+){3}$' || true)"
+install -d -o root -g privacydesk -m 750 "$TLS"
+if [[ ! -s "$TLS/key" || ! -s "$TLS/crt" ]] || ! openssl x509 -checkend 2592000 -noout -in "$TLS/crt" >/dev/null; then
+  openssl req -x509 -newkey rsa:3072 -nodes -days 825 -subj '/CN=privacy-desk' \
+    -addext "subjectAltName=DNS:privacy-desk,DNS:localhost,IP:127.0.0.1${IP:+,IP:$IP}" \
+    -out "$TLS/crt" -keyout "$TLS/key" 2>"$BACK/tls.log"
+fi
+chown root:privacydesk "$TLS/key" "$TLS/crt"
+chmod 640 "$TLS/key" "$TLS/crt"
+if [[ ! -s "$ENV" ]]; then
+  WEB_PASSWORD="$(openssl rand -hex 20)"
+  printf 'FDB_HOME=%s\nFDB_WEB_USER=%s\nFDB_WEB_PASSWORD=%s\nWEB_PORT=%s\n' "$DATA" "$LOGIN" "$WEB_PASSWORD" "$PORT" >"$ENV"
+  echo "Login $LOGIN"
+  echo "Einmaliges Anzeigen des Webpassworts $WEB_PASSWORD"
+fi
+chmod 600 "$ENV"
+if ! grep -q '^FDB_SECRET_KEY=' "$ENV"; then
+  printf '\nFDB_SECRET_KEY=%s\n' "$("$DEPLOY/.venv/bin/python" -c 'from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())')" >> "$ENV"
+fi
+stop_jobs
+tar -C /var/lib -czf "$BACK/data.tar.gz" fuck_data_brokers
+tar -tzf "$BACK/data.tar.gz" >/dev/null
+if [[ -d "$APP" && ! -L "$APP" ]]; then
+  mv "$APP" "$RELEASES/legacy-$STAMP"
+fi
+recover_install() {
+  trap - ERR
+  echo "Installation fehlgeschlagen. Daten und Sicherung unter $BACK prüfen." >&2
+  if [[ -s "$BACK/previous" ]]; then restore_code "$BACK"; fi
+  exit 1
+}
+trap recover_install ERR
+ln -s "$DEPLOY" "$APP.new.$$"
+mv -Tf "$APP.new.$$" "$APP"
+printf 'FDB_REVISION=%s\nFDB_BRANCH=%s\nFDB_BACKUP=%s\nWEB_PORT=%s\n' "$REVISION" "$BRANCH" "$STAMP" "$PORT" >"$META"
+(
+  cd "$APP"
+  export FDB_HOME="$DATA" PYTHONDONTWRITEBYTECODE=1
+  FDB_SECRET_KEY="$(value_of "$ENV" FDB_SECRET_KEY)"
+  export FDB_SECRET_KEY
+  runuser -u privacydesk -p -- "$APP/.venv/bin/python" -m webui.control
+)
+for unit in privacy-desk.service "$WORKER" "$TIMER"; do
+  install -m 644 "$APP/deploy/proxmox/$unit" "$UNITS/$unit"
+done
 systemctl daemon-reload
-systemctl enable --now privacy-desk
-systemctl enable --now privacy-desk-automation.timer
-echo "Privacy Desk installiert. Status: systemctl status privacy-desk"
-echo "Port: $WEB_PORT"
-echo "Wochenautomatik: systemctl status privacy-desk-automation.timer"
+systemctl enable "$SERVICE"
+systemctl restart "$SERVICE"
+# A 401 on a pinned loopback connection proves both HTTPS and the auth gate are up.
+ready=0
+for ((i=0;i<25;i++)); do
+  if [[ "$(curl -s --noproxy '*' --cacert "$TLS/crt" --max-time 3 -o /dev/null -w '%{http_code}' "https://127.0.0.1:$PORT/api/health" || true)" == 401 ]]; then
+    ready=1
+    break
+  fi
+  sleep 1
+done
+[[ "$ready" == 1 ]] || recover_install
+install -m 755 "$APP/deploy/proxmox/install-in-ct.sh" /usr/local/sbin/privacy-desk-update
+systemctl enable --now "$TIMER"
+printf '%s\n' "$STAMP" >"$BACKUPS/last"
+trap - ERR
+echo "Privacy Desk $REVISION unter https://${IP:-localhost}:$PORT"
+openssl x509 -in "$TLS/crt" -noout -fingerprint -sha256
+echo "Zertifikat über einen vertrauenswürdigen Weg prüfen. Sicherung unter $BACK"
+echo "Der Zeitgeber prüft alle fünf Minuten. Bei der Ersteinrichtung und Migration ist die Automatik pausiert."

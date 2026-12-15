@@ -1,186 +1,269 @@
-"""Private mail and weekly automation settings for the local Privacy Desk."""
+"""Configuration, private storage and mail account checks shared by HTTP and systemd."""
 from __future__ import annotations
 
 import imaplib
 import json
 import os
+import re
 import smtplib
 import ssl
-from datetime import datetime, timezone
+import tempfile
+import threading
+from contextlib import contextmanager
 from pathlib import Path
-from typing import Any
+from typing import Literal
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
-from fastapi import APIRouter, HTTPException
-from pydantic import BaseModel, ConfigDict, Field
+from cryptography.fernet import Fernet, InvalidToken
+from pydantic import BaseModel, ConfigDict, Field, SecretStr, field_validator
 
-router = APIRouter(prefix="/api")
-
-
-def home() -> Path:
-    path = Path(os.environ.get("FDB_HOME") or Path.home() / ".fuck_data_brokers")
-    path.mkdir(mode=0o700, parents=True, exist_ok=True)
-    try:
-        path.chmod(0o700)
-    except OSError:
-        pass
-    return path
+from fuck_data_brokers import clock, storage
 
 
-def read_json(name: str, default: dict[str, Any]) -> dict[str, Any]:
-    try:
-        value = json.loads((home() / name).read_text(encoding="utf-8"))
-        return value if isinstance(value, dict) else default.copy()
-    except (OSError, ValueError):
-        return default.copy()
+class Problem(Exception):
+    """Only fixed, user-facing messages. Never pass a server response here."""
 
 
-def write_json(name: str, value: dict[str, Any]) -> None:
-    target = home() / name
-    temp = target.with_suffix(target.suffix + ".tmp")
-    fd = os.open(temp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
-    with os.fdopen(fd, "w", encoding="utf-8") as handle:
-        json.dump(value, handle, ensure_ascii=False, indent=2)
-        handle.flush()
-        os.fsync(handle.fileno())
-    os.replace(temp, target)
-    target.chmod(0o600)
+class Input(BaseModel):
+    model_config = ConfigDict(extra="forbid", str_strip_whitespace=True)
 
 
-class MailConfig(BaseModel):
-    model_config = ConfigDict(extra="forbid")
-    provider: str = "gmail"
-    address: str = Field(min_length=3, max_length=254)
-    smtp_user: str = Field(min_length=3, max_length=254)
-    app_password: str = Field(min_length=8, max_length=256)
-    smtp_host: str = "smtp.gmail.com"
-    smtp_port: int = Field(default=587, ge=1, le=65535)
-    imap_host: str = "imap.gmail.com"
-
-
-class AutomationConfig(BaseModel):
-    model_config = ConfigDict(extra="forbid")
+class Schedule(Input):
     enabled: bool = False
-    weekday: int = Field(default=0, ge=0, le=6)
-    time: str = "08:00"
-    timezone: str = "Europe/Berlin"
-    limit: int = Field(default=20, ge=1, le=50)
+    weekly_limit: int = Field(default=20, ge=1, le=20)
+    weekday: int = Field(default=6, ge=0, le=6)
+    time: str = Field(default="03:15", pattern=r"^([01][0-9]|2[0-3]):[0-5][0-9]$")
+    timezone: str = Field(default="Europe/Berlin", max_length=64)
     read_inbox: bool = True
+    inbox_minutes: Literal[15, 30, 60, 120, 360] = 60
+    daily_time: str = Field(default="08:00", pattern=r"^([01][0-9]|2[0-3]):[0-5][0-9]$")
+    send_automatically: bool = True
+    reminders: bool = True
 
-
-@router.get("/mail")
-def get_mail():
-    data = read_json("mail-config.json", {})
-    from fuck_data_brokers import storage
-    profile_email = str((storage.load().get("profile") or {}).get("email") or "").strip().lower()
-    sender_matches = bool(profile_email and profile_email == str(data.get("address") or "").strip().lower())
-    return {"configured": bool(data.get("app_password")), "sender_matches": sender_matches, "provider": data.get("provider", "gmail"),
-            "address": data.get("address", ""), "smtp_host": data.get("smtp_host", "smtp.gmail.com"),
-            "imap_host": data.get("imap_host", "imap.gmail.com"), "smtp_port": data.get("smtp_port", 587),
-            "password_saved": bool(data.get("app_password")),
-            "tuta_supported": False, "note": "Tuta bietet keinen normalen IMAP-/SMTP-Zugang."}
-
-
-@router.post("/mail")
-def save_mail(config: MailConfig):
-    if config.provider != "gmail":
-        raise HTTPException(422, "Direkter IMAP-/SMTP-Zugriff wird hier nur für Gmail unterstützt. Tuta bleibt manuell.")
-    if config.smtp_host != "smtp.gmail.com" or config.imap_host != "imap.gmail.com":
-        raise HTTPException(422, "Für diese erste Version sind ausschließlich die offiziellen Gmail-Server zugelassen.")
-    if config.address.lower() != config.smtp_user.lower():
-        raise HTTPException(422, "Gmail-Absender und SMTP-Anmeldename müssen übereinstimmen.")
-    from fuck_data_brokers import storage
-    profile = (storage.load().get("profile") or {})
-    profile_address = str(profile.get("email") or "").strip().lower()
-    if profile_address and profile_address != config.address.lower():
-        raise HTTPException(409, "Die Gmail-Adresse muss der im Privacy-Desk-Profil hinterlegten Absenderadresse entsprechen. Bitte ändere zuerst das Profil über „Profil einrichten“ oder verwende die dort eingetragene Gmail-Adresse. So wird kein falscher Absender vorgetäuscht.")
-    write_json("mail-config.json", config.model_dump())
-    return {"ok": True, "configured": True, "address": config.address, "password_saved": True}
-
-
-@router.post("/mail/test")
-def test_mail():
-    data = read_json("mail-config.json", {})
-    if not data.get("app_password"):
-        raise HTTPException(409, "Noch keine Gmail-Verbindung eingerichtet.")
-    result = {"smtp": False, "imap": False}
-    password = data["app_password"].replace(" ", "")
-    try:
-        with smtplib.SMTP_SSL(data["smtp_host"], 465, timeout=15, context=ssl.create_default_context()) if data["smtp_port"] == 465 else smtplib.SMTP(data["smtp_host"], data["smtp_port"], timeout=15) as server:
-            if data["smtp_port"] != 465:
-                server.starttls(context=ssl.create_default_context())
-            server.login(data["smtp_user"], password)
-        result["smtp"] = True
-    except Exception as exc:
-        result["smtp_error"] = str(exc)[:240]
-    try:
-        with imaplib.IMAP4_SSL(data["imap_host"], 993, ssl_context=ssl.create_default_context(), timeout=15) as mailbox:
-            mailbox.login(data["smtp_user"], password)
-            mailbox.logout()
-        result["imap"] = True
-    except Exception as exc:
-        result["imap_error"] = str(exc)[:240]
-    return {"ok": result["smtp"] and result["imap"], **result}
-
-
-@router.get("/automation")
-def get_automation():
-    cfg = read_json("automation-config.json", AutomationConfig().model_dump())
-    mail = read_json("mail-config.json", {})
-    from fuck_data_brokers import storage
-    profile_email = str((storage.load().get("profile") or {}).get("email") or "").strip().lower()
-    sender_matches = bool(profile_email and profile_email == str(mail.get("address") or "").strip().lower())
-    return {**cfg, "last_run": read_json("automation-state.json", {}).get("last_run"),
-            "timer": "hourly-check", "send_automatically": False,
-            "mail_configured": bool(mail.get("app_password")) and sender_matches}
-
-
-@router.put("/automation")
-def save_automation(config: AutomationConfig):
-    try:
+    @field_validator("timezone")
+    @classmethod
+    def check_timezone(cls, value):
         try:
-            from zoneinfo import ZoneInfo
-        except ImportError:  # Python 3.8
-            from backports.zoneinfo import ZoneInfo
-        ZoneInfo(config.timezone)
-    except Exception:
-        raise HTTPException(422, "Ungültige Zeitzone.") from None
+            ZoneInfo(value)
+        except (ValueError, ZoneInfoNotFoundError):
+            raise ValueError("Zeitzone unbekannt") from None
+        return value
+
+
+class AutomationRequest(Schedule):
+    gmail_address: str = Field(min_length=6, max_length=254)
+    app_password: SecretStr | None = Field(default=None, max_length=100)
+
+
+class MailConfig(Input):
+    provider: Literal["gmail"] = "gmail"
+    address: str = Field(min_length=6, max_length=254)
+    smtp_user: str = ""
+    app_password: SecretStr | None = Field(default=None, max_length=100)
+    smtp_host: Literal["smtp.gmail.com"] = "smtp.gmail.com"
+    smtp_port: Literal[465, 587] = 465
+    imap_host: Literal["imap.gmail.com"] = "imap.gmail.com"
+
+
+_MUTEX = threading.RLock()
+
+
+@contextmanager
+def exclusive():
+    # The CLI's nested lock counter is process-wide. Always take the thread
+    # mutex first and additionally fail closed if the CT cannot lock files.
+    if not _MUTEX.acquire(blocking=False):
+        raise Problem("Ein Vorgang läuft bereits. Bitte einen Moment warten.")
     try:
-        datetime.strptime(config.time, "%H:%M")
-    except ValueError:
-        raise HTTPException(422, "Uhrzeit bitte als HH:MM angeben.") from None
-    write_json("automation-config.json", config.model_dump())
-    return {"ok": True, **config.model_dump(), "send_automatically": False}
+        import fcntl
+        with (storage.home() / "desk.lock").open("a") as handle:
+            try:
+                fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            except OSError:
+                raise Problem("Ein Lauf ist aktiv oder die Dateisperre ist nicht verfügbar.") from None
+            with storage.one_at_a_time(wait=0):
+                yield
+    finally:
+        _MUTEX.release()
 
 
-@router.post("/automation/run")
-def run_now():
-    from fuck_data_brokers import mcp_server
-    mail = read_json("mail-config.json", {})
-    from fuck_data_brokers import storage
-    profile = storage.load().get("profile") or {}
-    mail_ready = bool(mail.get("app_password")) and str(profile.get("email") or "").strip().lower() == str(mail.get("address") or "").strip().lower()
-    if mail_ready:
-        os.environ.update({"FDB_SMTP_USER": mail["smtp_user"], "FDB_SMTP_PASS": mail["app_password"],
-                           "FDB_SMTP_HOST": mail["smtp_host"], "FDB_SMTP_PORT": str(mail["smtp_port"]),
-                           "FDB_IMAP_HOST": mail["imap_host"]})
+def read_json(name):
+    try:
+        value = json.loads((storage.home() / name).read_text(encoding="utf-8"))
+        if not isinstance(value, dict):
+            raise ValueError
+        return value
+    except FileNotFoundError:
+        return {}
+    except (OSError, ValueError):
+        raise Problem("Konfiguration beschädigt. Bitte Sicherung prüfen. Versand bleibt gesperrt.") from None
+
+
+def write_json(name, data):
+    target = storage.home() / name
+    fd, path = tempfile.mkstemp(dir=target.parent)
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as handle:
+            json.dump(data, handle, ensure_ascii=False, indent=2)
+            handle.flush()
+            os.fsync(handle.fileno())
+        os.replace(path, target)
+        sync_directory()
+    finally:
+        Path(path).unlink(missing_ok=True)
+
+
+def sync_directory():
+    fd = os.open(storage.home(), os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        os.fsync(fd)
+    finally:
+        os.close(fd)
+
+
+def cipher(create=False):
+    key = os.environ.get("FDB_SECRET_KEY")
+    path = storage.home() / ".desk.key"
+    if not key:
+        if create and not path.exists():
+            with os.fdopen(os.open(path, os.O_CREAT | os.O_WRONLY | os.O_EXCL, 0o600), "wb") as file:
+                file.write(Fernet.generate_key())
+                file.flush()
+                os.fsync(file.fileno())
+        if not path.is_file():
+            raise Problem("Schlüssel fehlt. Bitte CT-Konfiguration wiederherstellen.")
+        key = path.read_bytes().strip()
+    return Fernet(key)
+
+
+def save(cfg):
+    write_json("desk.json", cfg)
+
+
+def load():
+    cfg = read_json("desk.json")
+    if not cfg:
+        if (storage.home() / "desk.json").exists():
+            raise Problem("Leere Konfiguration. Bitte Sicherung prüfen.")
+        return {"version": 1, "schedule": Schedule().model_dump(), "mail": {}, "ai": {}}
+    if cfg.get("version") != 1:
+        raise Problem("Unbekannte Konfigurationsversion. Bitte Installation prüfen.")
+    cfg["schedule"] = Schedule.model_validate(cfg["schedule"]).model_dump()
+    return cfg
+
+
+def migrate():
+    """Run offline as the service user, after taking the CT backup."""
+    with exclusive():
+        storage.load()
+        cfg = load()
+        if (storage.home() / "desk.json").exists():
+            if cfg["mail"].get("token"):
+                decrypt(cfg["mail"])
+            return
+        old = read_json("automation.json")
+        plan = old or read_json("automation-config.json")
+        mail = old if old.get("app_password") else read_json("mail-config.json")
+        if plan or mail:
+            cfg["schedule"] = Schedule(
+                weekly_limit=min(int(plan.get("weekly_limit", plan.get("limit", 20))), 20),
+                weekday=plan.get("weekday", 6),
+                time=plan.get("time", "%02d:%02d" % (plan.get("hour", 3), plan.get("minute", 15))),
+                timezone=plan.get("timezone", "Europe/Berlin"),
+                read_inbox=plan.get("read_inbox", True), send_automatically=bool(old)
+            ).model_dump()
+            cfg["migration"] = True
+            cfg["previous_run"] = plan.get("last_run") or read_json("automation-state.json").get("last_run")
+            address = mail.get("gmail_address") or mail.get("address", "")
+            if mail.get("app_password"):
+                cfg["mail"] = encrypted(address.lower(), mail["app_password"].replace(" ", ""))
+        save(cfg)
+        # Removal happens only after successful write and decryption. Retain the
+        # originals in the installer backup outside the service's data directory.
+        if cfg["mail"]:
+            decrypt(load()["mail"])
+        for name in ("automation.json", "mail-config.json", "automation-config.json"):
+            (storage.home() / name).unlink(missing_ok=True)
+
+
+def encrypted(address, value):
+    return {"address": address, "token": cipher(True).encrypt(value.encode()).decode()}
+
+
+def decrypt(mail):
+    try:
+        return cipher().decrypt(mail["token"].encode()).decode()
+    except (InvalidToken, KeyError, ValueError):
+        raise Problem("App-Passwort nicht lesbar. Schlüssel prüfen oder Zugang neu einrichten.") from None
+
+
+def matches(profile, address):
+    return bool(profile and not profile.get("alias_domain") and
+                profile.get("email", "").strip().lower() == address and
+                re.fullmatch(r"[a-z0-9][a-z0-9.+_-]{0,63}@(gmail|googlemail)\.com", address))
+
+
+def credentials(cfg, state):
+    mail = cfg["mail"]
+    address = mail.get("address", "")
+    if not mail.get("token") or not matches(state.get("profile"), address):
+        raise Problem("Gmail einrichten und Profiladresse abgleichen. Catch-all bleibt manuell.")
+    return address, decrypt(mail)
+
+
+@contextmanager
+def smtp(address, value):
+    with smtplib.SMTP_SSL("smtp.gmail.com", 465, local_hostname="localhost",
+                          timeout=25, context=ssl.create_default_context()) as server:
+        server.login(address, value)
+        yield server
+
+
+def imap():
+    return imaplib.IMAP4_SSL("imap.gmail.com", 993, ssl_context=ssl.create_default_context(), timeout=25)
+
+
+def test_mail(cfg, state, form=None):
+    if form:
+        address = form.address.lower()
+        if (form.smtp_user and form.smtp_user.lower() != address) or not matches(state.get("profile"), address):
+            raise Problem("Gmail und Profil müssen dieselbe Gmail-Adresse ohne Catch-all verwenden.")
+        value = form.app_password.get_secret_value().replace(" ", "") if form.app_password else ""
+        if not value:
+            address, value = credentials(cfg, state)
+        if not re.fullmatch("[a-zA-Z0-9]{16}", value):
+            raise Problem("Google-App-Passwort mit 16 Zeichen eingeben. Leerzeichen werden entfernt.")
     else:
-        for key in ("FDB_SMTP_USER", "FDB_SMTP_PASS", "FDB_SMTP_HOST", "FDB_SMTP_PORT", "FDB_IMAP_HOST"):
-            os.environ.pop(key, None)
-    cfg = read_json("automation-config.json", AutomationConfig().model_dump())
-    result = mcp_server.call_tool("fdb_routine", {"limit": min(50, max(1, int(cfg.get("limit", 20)))),
-                                                  "read_inbox": "yes" if cfg.get("read_inbox") and mail_ready else ""})
-    stamp = datetime.now(timezone.utc).astimezone().isoformat()
-    state = read_json("automation-state.json", {})
-    state.update(last_run=stamp, result=result)
-    write_json("automation-state.json", state)
-    with (home() / "automation.log").open("a", encoding="utf-8") as log:
-        log.write(stamp + " " + json.dumps(result, ensure_ascii=False) + "\n")
-    return {"ok": True, "result": result}
+        address, value = credentials(cfg, state)
+    stage = "SMTP"
+    try:
+        with smtp(address, value):
+            pass
+        stage = "IMAP"
+        with imap() as box:
+            box.login(address, value)
+            if box.select("INBOX", readonly=True)[0] != "OK":
+                raise imaplib.IMAP4.error
+    except Exception as exc:
+        same = cfg["mail"].get("address") == address
+        if same and (not form or not form.app_password):
+            cfg["mail"]["error"] = stage
+            save(cfg)
+        if isinstance(exc, (smtplib.SMTPAuthenticationError, imaplib.IMAP4.error)):
+            raise Problem(f"Gmail lehnt {stage} ab. Zwei-Faktor-Anmeldung, App-Passwort und Kontoberechtigungen prüfen.") from None
+        raise Problem(f"{stage} konnte keine sichere Verbindung herstellen. DNS, Uhrzeit und Netzwerk prüfen.") from None
+    cfg["mail"] = {**encrypted(address, value), "verified": clock.now()}
+    save(cfg)
+    return {"ok": True, "smtp": True, "imap": True, "message": "Gmail erfolgreich geprüft. Keine Testmail verschickt."}
 
 
-@router.get("/automation/log")
-def automation_log():
-    path = home() / "automation.log"
-    if not path.exists():
-        return {"lines": []}
-    return {"lines": path.read_text(encoding="utf-8", errors="replace").splitlines()[-100:]}
+def mail_view(cfg, state):
+    mail = cfg["mail"]
+    address = mail.get("address", "")
+    return {"address": address, "configured": bool(mail.get("token")), "verified": mail.get("verified"),
+            "sender_matches": matches(state.get("profile"), address), "error": mail.get("error", ""),
+            "provider": "gmail", "password_saved": bool(mail.get("token")), "tuta_supported": False}
+
+
+if __name__ == "__main__":
+    migrate()

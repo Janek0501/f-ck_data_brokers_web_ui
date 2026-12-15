@@ -1,0 +1,25 @@
+[Unit]
+Description=Privacy Desk
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+User=privacydesk
+Group=privacydesk
+WorkingDirectory=/opt/privacy-desk
+EnvironmentFile=/etc/privacy-desk.env
+EnvironmentFile=/etc/privacy-desk-release.env
+Environment=PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/fuck_data_brokers
+Type=simple
+ExecStart=/opt/privacy-desk/.venv/bin/python -m uvicorn webui.app:app --host 0.0.0.0 --port ${WEB_PORT} --ssl-certfile /etc/privacy-desk-tls/crt --ssl-keyfile /etc/privacy-desk-tls/key --no-access-log
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

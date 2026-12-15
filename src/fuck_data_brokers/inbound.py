@@ -131,7 +131,7 @@ def yours(profile, mine, sender):
     return sender in mine or bool(profile.get('alias_domain')) and sender.endswith('@' + profile['alias_domain'])
 
 
-def read_message(state, profile, sent, mine, seen, ref, how, raw, fallback=None):
+def read_message(state, profile, sent, mine, seen, ref, how, raw, fallback=None, review=False):
     """What one downloaded message means for your requests: an item to list, or None for mail that is not about them."""
     message = email.message_from_bytes(raw, policy=email.policy.default)
     sender, part = addresses.sender(message['From']), message.get_body(('plain', 'html'))
@@ -180,6 +180,15 @@ def read_message(state, profile, sent, mine, seen, ref, how, raw, fallback=None)
                 'meaning': 'Mail from ' + (sender or 'an unknown address') + ' looks like a delivery report, but it does not plainly say your letter could not be delivered, so I changed nothing. '
                            'Read it yourself; if it answers your request, paste it with "reply".'}
     if bounce or addresses.plain_domain(sender) and addresses.plain_domain(sender) == addresses.email_domain(broker.get('email')):
+        if review:
+            # The web worker must decide what may change before a reply can
+            # redirect a draft, queue a notice, or close a case.
+            top = (message.get_all('Authentication-Results') or [''])[0]
+            trusted = (not bounce and not forged and addresses.plain_domain(sender) not in SHARED_MAIL
+                       and re.match(r'^mx\.google\.com\s*;', str(top).strip(), re.I)
+                       and re.search(r'\bdmarc=pass\b', str(top), re.I))
+            return {'ref': ref, 'kind': 'review' if trusted else 'unconfirmed',
+                    'text': text if trusted else ''}
         return replies.read_reply(state, ref, text)
     return {'ref': ref, 'broker': broker['name'], 'kind': 'stranger', 'answer': None, 'meaning': 'A reply came from ' + (sender or 'an unknown address') + ', which is not the broker\'s own address, so I changed nothing. Read it yourself; if it is theirs, paste it with "reply".'}
 
@@ -215,7 +224,7 @@ def imap_folder(name):
     return '"' + wire.replace('\\', '\\\\').replace('"', '\\"') + '"' if re.search(r'[ "\\]', wire) else wire
 
 
-def inbox(state, password=None, connect=imaplib.IMAP4_SSL, missing=None):
+def inbox(state, password=None, connect=imaplib.IMAP4_SSL, missing=None, gmail=None):
     """Read the brokers' replies straight from your own mailbox, the way a mail app does: this computer to your
     provider, nobody in between. It only looks, it changes nothing there, and it asks only for mail about your requests:
     mail whose subject carries one of your references, bounces, whose copy of your letter carries one, and mail from the
@@ -226,7 +235,7 @@ def inbox(state, password=None, connect=imaplib.IMAP4_SSL, missing=None):
     letter failed. Mail from the broker's domain that does not name the request, such as a receipt from a company you
     are also a customer of, is listed for you to read and changes nothing."""
     profile, out, seen = person.need_profile(state), [], set(state.get('read', []))
-    host, mine = imap_host(profile), {address.lower() for address in person.own_emails(profile)}
+    host, mine = (None if gmail else imap_host(profile)), {address.lower() for address in person.own_emails(profile)}
     sent = {ref: r for ref, r in state['requests'].items() if r['sent_at'] and r['state'] != 'draft'}
     domains = {}
     for ref, request in sent.items():
@@ -234,9 +243,12 @@ def inbox(state, password=None, connect=imaplib.IMAP4_SSL, missing=None):
         if domain and request['state'] not in CLOSED and domain not in SHARED_MAIL | {a.split('@')[-1] for a in mine}:
             domains.setdefault(domain, []).append(ref)
     try:
-        with reach(connect, host) as box:
-            box.login(os.environ.get('FDB_SMTP_USER') or profile['email'], password or os.environ.get('FDB_SMTP_PASS') or '')
-            for folder in mail_folders():
+        with (gmail() if gmail else reach(connect, host)) as box:
+            if gmail:
+                box.login(profile['email'], password)
+            else:
+                box.login(os.environ.get('FDB_SMTP_USER') or profile['email'], password or os.environ.get('FDB_SMTP_PASS') or '')
+            for folder in (['INBOX'] if gmail else mail_folders()):
                 # A folder the server does not have answers NO and is passed over.
                 if box.select(imap_folder(folder), readonly=True)[0] != 'OK':
                     if missing is not None:  # a typo in FDB_IMAP_FOLDERS would otherwise read nothing without a word
@@ -247,10 +259,15 @@ def inbox(state, password=None, connect=imaplib.IMAP4_SSL, missing=None):
                 # downloaded again. Nothing that came before a letter is an answer to it.
                 first = min((r['sent_at'] for r in sent.values()), default=0)
                 status, found_ids = box.search(None, 'SINCE', imap_day(first)) if sent else ('OK', [b''])
+                if gmail and (status != 'OK' or not found_ids):
+                    raise errors.Oops('IMAP search failed.')
                 numbers = (found_ids[0] or b'').split() if status == 'OK' and found_ids else []
                 wanted = []
                 for start in range(0, len(numbers), 500):
-                    for item in box.fetch(b','.join(numbers[start:start + 500]), '(INTERNALDATE BODY.PEEK[HEADER.FIELDS (FROM SUBJECT MESSAGE-ID)])')[1]:
+                    status, headers = box.fetch(b','.join(numbers[start:start + 500]), '(INTERNALDATE BODY.PEEK[HEADER.FIELDS (FROM SUBJECT MESSAGE-ID)])')
+                    if gmail and (status != 'OK' or not any(isinstance(item, tuple) for item in headers)):
+                        raise errors.Oops('IMAP headers unavailable.')
+                    for item in headers:
                         if not isinstance(item, tuple):  # a server may slip another message's flag change in
                             continue
                         try:  # header lines no parser takes are passed over, and the rest still looked at
@@ -272,14 +289,20 @@ def inbox(state, password=None, connect=imaplib.IMAP4_SSL, missing=None):
                         elif len(refs) == 1:
                             wanted.append((refs[0], number, 'domain', None))
                 for ref, number, how, fallback in wanted:
-                    raw = next((item[1] for item in box.fetch(number, '(BODY.PEEK[])')[1] if isinstance(item, tuple)), None)
+                    query = '(BODY.PEEK[]<0.262144>)' if gmail else '(BODY.PEEK[])'
+                    status, parts = box.fetch(number, query)
+                    raw = next((item[1] for item in parts if isinstance(item, tuple)), None)
+                    if gmail and (status != 'OK' or not raw):
+                        raise errors.Oops('IMAP body unavailable.')
                     if raw is None:  # a server may send no body: try again next time
                         continue
                     try:
-                        found = read_message(state, profile, sent, mine, seen, ref, how, raw, fallback)
+                        found = read_message(state, profile, sent, mine, seen, ref, how, raw, fallback, review=bool(gmail))
                     except Exception as problem:  # one odd message never stops the rest, nor every run after it
                         found = unreadable(state, sent, seen, ref, raw, problem)
                     if found:
+                        if gmail and len(raw) >= 262144:
+                            found = {'ref': found['ref'], 'kind': 'unreadable'}
                         out.append(found)
     except imaplib.IMAP4.error as problem:
         raise errors.Oops('Your mailbox said no (' + str(problem)[:120] + '). It wants an app password, and mail-app access (IMAP) switched on in your email settings.')

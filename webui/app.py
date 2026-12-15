@@ -2,20 +2,23 @@
 from __future__ import annotations
 
 import hmac
-import logging
 import os
+from typing import Literal
+from urllib.parse import urlsplit
 from pathlib import Path
 from typing import Any
 
-from fastapi import Depends, FastAPI, HTTPException, Query, Request, status
-from fastapi.responses import FileResponse
+from fastapi import APIRouter, Depends, FastAPI, HTTPException, Query, Request, status
+from fastapi.responses import FileResponse, JSONResponse
+from fastapi.exceptions import RequestValidationError
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from pydantic import BaseModel, ConfigDict, Field
 from starlette.staticfiles import StaticFiles
 
-from fuck_data_brokers import errors, laws, mcp_server, replies
+from fuck_data_brokers import clock, errors, laws, mcp_server, records, replies, storage, tracker
+from . import automation, cases, control, local_ai, views
+from .control import AutomationRequest, Input, Problem
 
-log = logging.getLogger("privacy_desk")
 BASE = Path(__file__).resolve().parent
 STATIC = BASE / "static"
 USERNAME = os.environ.get("FDB_WEB_USER", "admin")
@@ -27,7 +30,6 @@ security = HTTPBasic(auto_error=False)
 app = FastAPI(title="Privacy Desk", docs_url=None, redoc_url=None, openapi_url=None)
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
 SEND_TOOL = "fdb_send"
-
 
 class ToolRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -42,33 +44,21 @@ def require_auth(credentials: HTTPBasicCredentials | None = Depends(security)) -
     pass_ok = hmac.compare_digest(credentials.password.encode(), PASSWORD.encode())
     if not (user_ok and pass_ok):
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, headers={"WWW-Authenticate": "Basic"})
-
     return credentials.username
-
-
-def load_mail_environment() -> None:
-    """Load the locally stored app password only into this process; never expose it via an API response."""
-    from .control import read_json
-    mail = read_json("mail-config.json", {})
-    from fuck_data_brokers import storage
-    profile = storage.load().get("profile") or {}
-    if mail.get("app_password") and str(profile.get("email") or "").strip().lower() == str(mail.get("address") or "").strip().lower():
-        os.environ.update({
-            "FDB_SMTP_USER": mail["smtp_user"], "FDB_SMTP_PASS": mail["app_password"],
-            "FDB_SMTP_HOST": mail["smtp_host"], "FDB_SMTP_PORT": str(mail["smtp_port"]),
-            "FDB_IMAP_HOST": mail["imap_host"],
-        })
-    else:
-        for key in ("FDB_SMTP_USER", "FDB_SMTP_PASS", "FDB_SMTP_HOST", "FDB_SMTP_PORT", "FDB_IMAP_HOST"):
-            os.environ.pop(key, None)
-
-
-from .control import router as control_router
-app.include_router(control_router, dependencies=[Depends(require_auth)])
 
 
 @app.middleware("http")
 async def security_headers(request: Request, call_next):
+    if request.method not in {"GET", "HEAD", "OPTIONS"}:
+        origin = request.headers.get("origin")
+        try:
+            valid = (not origin or urlsplit(origin).netloc == request.headers.get("host"))
+        except ValueError:
+            valid = False
+        if not valid or request.headers.get("sec-fetch-site") in {"cross-site", "same-site"}:
+            return JSONResponse({"detail": "Fremder Ursprung abgewiesen."}, status_code=403)
+        if request.headers.get("content-type", "").split(";")[0].lower() != "application/json":
+            return JSONResponse({"detail": "JSON erforderlich."}, status_code=415)
     response = await call_next(request)
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["X-Frame-Options"] = "DENY"
@@ -122,7 +112,7 @@ def tools(_: str = Depends(require_auth)):
 
 @app.get("/api/status")
 def status_view(_: str = Depends(require_auth)):
-    return mcp_server.call_tool("fdb_status", {})
+    return tracker.status(storage.load())
 
 
 @app.post("/api/tools/{name}")
@@ -158,29 +148,54 @@ def run_tool(name: str, request: ToolRequest, _: str = Depends(require_auth)):
         request.arguments[key] = value
     if name == SEND_TOOL and not request.confirm_send:
         raise HTTPException(400, "Versand erfordert eine ausdrückliche Bestätigung.")
-    try:
-        return {"ok": True, "result": mcp_server.call_tool(name, request.arguments)}
-    except errors.Oops as exc:
-        return {"ok": False, "error": str(exc)}
-    except Exception:
-        log.exception("Unexpected error while running tool %s", name)
-        return {"ok": False, "error": "Unerwarteter interner Fehler. Details stehen im Dienstprotokoll."}
+
+    if name == SEND_TOOL:
+        raise HTTPException(409, "Versand bitte einzeln am Vorgang freigeben oder den Standardlauf verwenden.")
+    if name == "fdb_check_inbox":
+        return {"ok": True, "result": automation.run("inbox")}
+    if name == "fdb_routine" and request.arguments.get("read_inbox") == "yes":
+        if not automation.run("inbox")["ok"]:
+            raise Problem("Postfachprüfung fehlgeschlagen.")
+        request.arguments["read_inbox"] = "no"
+    with control.exclusive():
+        state = storage.load()
+        if any(r.get("pending") for r in state["requests"].values()):
+            raise Problem("Zuerst den unklaren Versandstatus im betroffenen Vorgang prüfen.")
+        if name == "fdb_read_reply":
+            ref = request.arguments.get("ref") or replies.find_ref(state, request.arguments["text"])
+            r = lookup(state, ref)
+            if not r.get("sent_at"):
+                raise Problem("Zuerst den Versand der Anfrage bestätigen.")
+            kind = cases.record(state, {"ref": ref, "kind": "manual", "text": request.arguments["text"]})
+            storage.save(state)
+            return {"ok": True, "result": {"ref": ref, "kind": kind}}
+        if name == "fdb_setup":
+            if not automation.paused(control.load()):
+                raise Problem("Für eine Profiländerung zuerst die Automatik pausieren.")
+        try:
+            result = mcp_server.call_tool(name, request.arguments)
+            if name in {"fdb_setup", "fdb_mark_sent", "fdb_form_demands_id", "fdb_chase", "fdb_routine"}:
+                state = storage.load()
+                automation.check_cases(state, control.load()["schedule"])
+                storage.save(state)
+            return {"ok": True, "result": result}
+        except errors.Oops as exc:
+            return {"ok": False, "error": str(exc)}
+        except Exception:
+            return {"ok": False, "error": "Aktion fehlgeschlagen. Eingaben und Systemstatus prüfen."}
 
 
 @app.get("/api/requests")
 def requests_view(query: str = Query(default="", max_length=120), page: int = Query(default=1, ge=1),
                   _: str = Depends(require_auth)):
-    from fuck_data_brokers import storage, tracker
-    with storage.one_at_a_time():
-        state = storage.load()
-        return tracker.listing(state, text=query, page=page, hide=False, size=50)
+    state = storage.load()
+    return tracker.listing(state, text=query, page=page, hide=False, size=50)
 
 
 @app.get("/outbox/{page}", include_in_schema=False)
 def outbox_page(page: str, _: str = Depends(require_auth)):
     if page not in {"send.html", "forms.html"}:
         raise HTTPException(404, "Seite nicht gefunden")
-    from fuck_data_brokers import storage
     file = storage.outbox(page)
     if not file.is_file():
         raise HTTPException(404, "Noch keine Seite vorhanden. Bitte zuerst die passenden Entwürfe erstellen.")
@@ -191,6 +206,279 @@ def outbox_page(page: str, _: str = Depends(require_auth)):
 
 @app.get("/api/profile")
 def profile(_: str = Depends(require_auth)):
-    from fuck_data_brokers import storage
     state = storage.load()
     return state.get("profile") or {}
+
+
+@app.exception_handler(RequestValidationError)
+def validation_error(_, exc):
+    # FastAPI's default detail can echo the original input, including a secret.
+    return JSONResponse({"detail": "Eingaben prüfen. Zeit als HH:MM, Wochenlimit von 1 bis 20 und gültige Zeitzone verwenden."}, 422)
+
+
+@app.exception_handler(Problem)
+def controlled_error(_, exc):
+    return JSONResponse({"detail": str(exc)}, 409)
+
+
+@app.exception_handler(errors.Oops)
+def state_error(_, exc):
+    return JSONResponse({"detail": "Vorgang gesperrt. Bitte Datenbestand und laufende Aufgaben prüfen."}, 409)
+
+
+api = APIRouter(prefix="/api", dependencies=[Depends(require_auth)])
+
+
+@api.get("/desk")
+def desk():
+    return views.desk()
+
+
+@api.get("/brokers")
+def brokers():
+    return views.brokers()
+
+
+class BrokerAction(Input):
+    key: str
+    skip: bool
+
+
+@api.post("/brokers")
+def broker_action(form: BrokerAction):
+    with control.exclusive():
+        state = storage.load()
+        if form.key not in state["brokers"]:
+            raise Problem("Unbekannter Broker.")
+        skips = set(state.get("skip", []))
+        if form.skip:
+            skips.add(form.key)
+            refs = {r["ref"] for r in state["requests"].values() if r["broker"] == form.key}
+            if any(state["requests"][ref].get("pending") for ref in refs):
+                raise Problem("Bitte zuerst unklaren Versand klären.")
+            records.clear_mail(state, lambda m: m["ref"] in refs, sent=False)
+            for ref in refs:
+                r = state["requests"][ref]
+                if r["state"] == "draft" and not r["sent_at"]:
+                    del state["requests"][ref]
+        else:
+            skips.discard(form.key)
+        state["skip"] = sorted(skips)
+        cases.log(state, "Broker", "Ausgeschlossen" if form.skip else "Wieder aufgenommen")
+        storage.save(state)
+    return {"ok": True}
+
+
+@api.get("/mail")
+def mail():
+    return control.mail_view(control.load(), storage.load())
+
+
+@api.post("/mail")
+def save_mail(form: control.MailConfig):
+    with control.exclusive():
+        return control.test_mail(control.load(), storage.load(), form)
+
+
+@api.post("/mail/test")
+@api.post("/automation/test")
+def test_mail():
+    with control.exclusive():
+        return control.test_mail(control.load(), storage.load())
+
+
+@api.post("/mail/remove")
+def remove_mail():
+    with control.exclusive():
+        cfg = control.load()
+        cfg["schedule"]["enabled"] = False
+        cfg["mail"] = {}
+        control.save(cfg)
+    return {"ok": True}
+
+
+@api.get("/automation")
+def automation_status():
+    return views.summary(control.load(), storage.load())
+
+
+@api.post("/automation")
+def update_legacy(form: AutomationRequest):
+    with control.exclusive():
+        cfg, state = control.load(), storage.load()
+        control.test_mail(cfg, state, control.MailConfig(address=form.gmail_address, app_password=form.app_password))
+        return automation.configure(cfg, state, form, complete=True)
+
+
+class Plan(control.Schedule):
+    # Feature-branch clients without an explicit send flag remain draft-only.
+    send_automatically: bool = False
+    limit: int | None = Field(default=None, ge=1, le=20)
+    complete: bool = False
+
+
+@api.put("/automation")
+def update_schedule(form: Plan):
+    if form.limit:
+        form.weekly_limit = form.limit
+    with control.exclusive():
+        return automation.configure(control.load(), storage.load(), form, form.complete)
+
+
+@api.post("/automation/pause")
+def pause():
+    # A running worker checks this durable switch before every new message.
+    (storage.home() / "paused").touch(mode=0o600)
+    control.sync_directory()
+    return {"ok": True}
+
+
+class Run(Input):
+    task: Literal["all", "inbox", "daily", "weekly", "refresh"] = "all"
+    confirm_send: bool = False
+
+
+@api.post("/automation/run")
+def run_now(form: Run):
+    cfg = control.load()
+    if (form.task in ("all", "daily", "weekly") and not automation.paused(cfg)
+            and cfg["schedule"]["send_automatically"] and not form.confirm_send):
+        raise Problem("Den manuellen Lauf mit Standardversand bitte bestätigen.")
+    return automation.run(form.task)
+
+
+@api.get("/automation/log")
+def activity():
+    return {"lines": storage.load().get("activity", [])}
+
+
+@api.post("/ai/models")
+def ai_models(form: local_ai.Settings):
+    return {"models": local_ai.models(form)}
+
+
+@api.post("/ai/settings")
+def ai_settings(form: local_ai.Settings):
+    if form.enabled:
+        local_ai.validate(form)
+    else:
+        form = local_ai.Settings()
+    with control.exclusive():
+        cfg = control.load()
+        cfg.update(ai=form.model_dump(), ai_test=clock.now() if form.enabled else None)
+        control.save(cfg)
+    return {"ok": True}
+
+
+def lookup(state, ref):
+    r = state["requests"].get(ref)
+    if not r:
+        raise HTTPException(404, "Anfrage nicht gefunden.")
+    return r
+
+
+class Review(Input):
+    ref: str = ""
+    draft: str = Field(default="", max_length=5000)
+    digest: str = ""
+
+
+@api.post("/ai/preview")
+@api.post("/ai/review")
+def review(form: Review, request: Request):
+    cfg, state = control.load(), storage.load()
+    settings = local_ai.Settings(**cfg["ai"])
+    case = lookup(state, form.ref) if form.ref else None
+    data = local_ai.preview(settings, state, case, form.draft)
+    if request.url.path.endswith("preview"):
+        if not case:
+            data["refs"] = [r["ref"] for r in local_ai.open_cases(state)]
+        return data
+    if not form.digest or not hmac.compare_digest(form.digest.encode(), data["digest"].encode()):
+        raise Problem("Daten oder Einstellungen geändert. Bitte Vorschau neu öffnen.")
+    return local_ai.analyze(settings, data["payload"])
+
+
+@api.get("/cases/{ref}")
+def detail(ref: str):
+    state = storage.load()
+    return views.case(state, lookup(state, ref))
+
+
+class Decision(Input):
+    action: Literal["save", "send", "done", "no_record", "wait", "extend", "sent", "not_sent", "mark"]
+    revision: str
+    body: str = Field(default="", max_length=5000)
+    confirm: bool = False
+
+
+@api.post("/cases/{ref}")
+def decide(ref: str, form: Decision):
+    with control.exclusive():
+        state, cfg = storage.load(), control.load()
+        r = lookup(state, ref)
+        if cases.revision(state, r) != form.revision:
+            raise Problem("Anfrage inzwischen geändert. Bitte erneut öffnen.")
+        action = form.action
+        if action != "save" and not form.confirm:
+            raise Problem("Bitte die Entscheidung bestätigen.")
+        if r.get("pending"):
+            if action == "sent":
+                cases.finish(state, r, cfg["schedule"])
+                return {"ok": True}
+            if action != "not_sent":
+                raise Problem("Zuerst im Gmail-Ordner „Gesendet“ nachsehen.")
+            r.pop("pending")
+            r["review"] = True
+        elif action in ("sent", "not_sent"):
+            raise Problem("Kein ausstehender Versand.")
+        elif action == "mark" and (r["state"] == "draft" or records.form_waiting(r)):
+            tracker.mark_sent(state, [ref])
+            cases.adjust_due(r, cfg["schedule"])
+            r.update(standard="", review=False)
+        elif action == "save":
+            if not form.body or not r.get("sent_at") or r["state"] in replies.SETTLED:
+                raise Problem("Antworttext und offene Anfrage erforderlich.")
+            r.update(draft_reply=form.body, review=True)
+        elif action == "send":
+            initial = r["state"] == "draft" and not r.get("sent_at")
+            body = r["body"] if initial else r.get("draft_reply", "")
+            if not body or (not initial and (not r.get("sent_at") or form.body != body)):
+                raise Problem("Bitte den aktuellen Antworttext separat speichern und erneut prüfen.")
+            if r.get("last_delivery", 0) > clock.now() - 60:
+                raise Problem("Gerade erst gesendet. Bitte eine Minute warten.")
+            try:
+                credentials = control.credentials(cfg, state)
+                with control.smtp(*credentials) as server:
+                    delivered = cases.deliver(server, cfg, state, r, "request" if initial else "reply", body)
+            except Problem:
+                raise
+            except Exception:
+                raise Problem("Gmail-Versand unterbrochen. Status im Vorgang prüfen.") from None
+            if not delivered:
+                raise Problem("Adresse abgelehnt. Bitte Empfänger prüfen.")
+            return {"ok": True}
+        elif action in ("done", "no_record", "wait", "extend") and r.get("sent_at"):
+            records.clear_mail(state, lambda item: item["ref"] == ref, sent=False)
+            r.update(state=action if action in replies.SETTLED else "acknowledged", review=False, standard="")
+            if action == "extend":
+                r.update(due_at=cases.due_date(r["sent_at"], cfg["schedule"]["timezone"], 3), calendar_due=True)
+            r.pop("draft_reply", None)
+            r.pop("ai_result", None)
+        else:
+            raise Problem("Aktion für diese Anfrage nicht möglich.")
+        note = {"save": "Antwortentwurf gespeichert", "not_sent": "Versand ausgeschlossen",
+                "mark": "Manuell versendet", "done": "Löschung bestätigt", "no_record": "Kein Eintrag",
+                "wait": "Antwort abwarten", "extend": "Verlängerung vermerkt"}[action]
+        records.log(r, note)
+        cases.log(state, "Entscheidung", note, ref=ref)
+        storage.save(state)
+        return {"ok": True}
+
+
+@api.post("/system/updates")
+def updates():
+    return views.update_check()
+
+
+app.include_router(api)

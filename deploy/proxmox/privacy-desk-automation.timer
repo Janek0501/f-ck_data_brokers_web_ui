@@ -1,10 +1,11 @@
 [Unit]
-Description=Check whether the configured Privacy Desk weekly run is due
+Description=Check due Privacy Desk tasks every five minutes
 
 [Timer]
-OnCalendar=hourly
+OnCalendar=*-*-* *:00/5:00
+OnBootSec=45s
+AccuracySec=15s
 Persistent=true
-RandomizedDelaySec=2m
 Unit=privacy-desk-automation.service
 
 [Install]

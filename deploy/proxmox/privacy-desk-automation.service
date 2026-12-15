@@ -1,19 +1,21 @@
 [Unit]
-Description=Privacy Desk weekly automation check
-After=network-online.target privacy-desk.service
+Description=Privacy Desk scheduler
 Wants=network-online.target
+After=network-online.target
 
 [Service]
-Type=oneshot
 User=privacydesk
 Group=privacydesk
 WorkingDirectory=/opt/privacy-desk
-EnvironmentFile=-/etc/privacy-desk.env
-Environment=PYTHONUNBUFFERED=1
-ExecStart=/opt/privacy-desk/.venv/bin/python -m webui.automation
+EnvironmentFile=/etc/privacy-desk.env
+EnvironmentFile=/etc/privacy-desk-release.env
+Environment=PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
 UMask=0077
 NoNewPrivileges=true
 PrivateTmp=true
 ProtectSystem=strict
 ProtectHome=true
 ReadWritePaths=/var/lib/fuck_data_brokers
+Type=oneshot
+ExecStart=/opt/privacy-desk/.venv/bin/python -m webui.automation
+TimeoutStartSec=20min

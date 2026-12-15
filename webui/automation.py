@@ -1,67 +1,192 @@
-"""Hourly systemd worker; runs the configured weekly routine at most once per scheduled week."""
-import json
-import os
-import sys
+"""Small, restart-safe scheduler. Times are local wall-clock slots, checkpoints are UTC epochs."""
+from __future__ import annotations
+
+import logging
 from datetime import datetime, timedelta
-from pathlib import Path
-try:
-    from zoneinfo import ZoneInfo
-except ImportError:  # Python 3.8
-    from backports.zoneinfo import ZoneInfo
+from zoneinfo import ZoneInfo
 
-from fuck_data_brokers import mcp_server
+from fuck_data_brokers import clock, errors, pages, roster, storage, tracker
 
-HOME = Path(os.environ.get("FDB_HOME") or Path.home() / ".fuck_data_brokers")
-def read(name, default):
-    try:
-        return json.loads((HOME / name).read_text(encoding="utf-8"))
-    except (OSError, ValueError):
-        return default
+from . import cases, control, local_ai
+from .control import Problem
+
+TASKS = {"inbox": "Posteingang", "daily": "Fristen", "weekly": "Wochenlauf", "refresh": "Brokerliste"}
+
+
+def paused(cfg):
+    return not cfg["schedule"]["enabled"] or (storage.home() / "paused").exists()
+
+
+def slots(cfg, state, now):
+    if paused(cfg):
+        return {}
+    plan = cfg["schedule"]
+    zone = ZoneInfo(plan["timezone"])
+    due = {}
+    for task in ("inbox", "daily", "weekly"):
+        job = state.get("jobs", {}).get(task, {})
+        start = cfg.get("since", now)
+        after = max(job.get("success", 0), start)
+        if task == "inbox":
+            if not plan["read_inbox"]:
+                continue
+            at = max(start, job.get("success", 0) + plan["inbox_minutes"] * 60)
+        else:
+            local = datetime.fromtimestamp(after, zone)
+            hour, minute = map(int, plan["daily_time" if task == "daily" else "time"].split(":"))
+            target = local.replace(hour=hour, minute=minute, second=0, microsecond=0, fold=0)
+            if task == "weekly":
+                target += timedelta(days=(plan["weekday"] - local.weekday()) % 7)
+            if target.timestamp() <= after:
+                target += timedelta(days=7 if task == "weekly" else 1)
+            at = int(target.timestamp())
+        due[task] = max(at, job.get("retry", 0))
+    return due
+
+
+def configure(cfg, state, schedule, complete=False):
+    plan = schedule.model_dump(include=set(control.Schedule.model_fields))
+    if plan["enabled"]:
+        if not state.get("profile"):
+            raise Problem("Zuerst das Datenschutzprofil speichern.")
+        if plan["read_inbox"] or plan["send_automatically"]:
+            control.credentials(cfg, state)
+            if not cfg["mail"].get("verified") or cfg["mail"].get("error"):
+                raise Problem("Bitte zuerst Gmail erfolgreich testen.")
+        if plan["send_automatically"] and (not plan["read_inbox"] or state["profile"]["place"] != "eu"):
+            raise Problem("Automatischer Versand setzt Postfachprüfung und ein EU-/EWR-Profil voraus.")
+        if paused(cfg) or cfg["schedule"] != plan:
+            cfg["since"] = clock.now()
+    cfg["schedule"] = plan
+    if complete:
+        cfg["setup_complete"] = True
+        cfg["migration"] = False
+    control.save(cfg)
+    if plan["enabled"]:
+        (storage.home() / "paused").unlink(missing_ok=True)
+    cases.log(state, "Zeitplan", "Automatik aktiviert" if plan["enabled"] else "Automatik pausiert")
+    storage.save(state)
+    return {"ok": True, **plan}
+
+
+def refresh(state):
+    result = roster.load_brokers(state)
+    fallback = result.get("from", "").startswith("the list shipped")
+    return f"{result['new']} neue Broker" + (" · lokale Liste als Ersatz" if fallback else "")
+
+
+def check_cases(state, plan):
+    queued = {m["ref"] for m in state.get("mail", [])}
+    for r in state["requests"].values():
+        if r.get("pending"):
+            continue
+        cases.adjust_due(r, plan)
+        if r["ref"] in queued or (cases.overdue(r) and not r.get("standard")):
+            r["review"] = True
+        if r.get("standard") and r["state"] == "draft" and not cases.eligible(state, r, "request"):
+            r["review"] = True
+
+
+def ai_suggestions(cfg, state):
+    settings = local_ai.Settings.model_validate(cfg["ai"])
+    if not (settings.enabled and settings.automatic):
+        return
+    # Background mode never includes free text, even when enabled for manual reviews.
+    settings.excerpts = False
+    waiting = [r for r in local_ai.open_cases(state) if r.get("review") and r.get("category") and
+               not r.get("ai_result") and not r.get("pending")]
+    for r in waiting[:2]:
+        if paused(cfg):
+            break
+        try:
+            payload = local_ai.preview(settings, state, r)["payload"]
+            r["ai_result"] = local_ai.analyze(settings, payload)
+            cases.log(state, "Lokale KI", "Vorschlag aus Status und Kategorie", ref=r["ref"])
+        except Problem:
+            cases.log(state, "Lokale KI", "Vorschlag nicht verfügbar. Server und Modell prüfen.", False)
+            break
+
+
+def run(task="scheduled"):
+    with control.exclusive():
+        cfg, state = control.load(), storage.load()
+        plan, now = cfg["schedule"], clock.now()
+        if task == "scheduled":
+            control.write_json("heartbeat.json", {"at": now})
+            todo = [key for key, when in slots(cfg, state, now).items() if when <= now]
+        else:
+            todo = (["inbox"] if plan["read_inbox"] else []) + ["daily", "weekly"] if task == "all" else [task]
+        if not todo:
+            return {"ok": True, "results": []}
+        if not state.get("profile") and task != "refresh":
+            raise Problem("Bitte zuerst das Profil einrichten.")
+        auto = not paused(cfg) and plan["send_automatically"]
+        may_send = auto and ("weekly" in todo or ("daily" in todo and plan["reminders"]))
+        if may_send and "inbox" not in todo:
+            todo.insert(0, "inbox")
+        results = []
+        polled = False
+        for key in todo:
+            if task == "scheduled" and paused(cfg):
+                break
+            if key not in TASKS:
+                raise Problem("Aufgabe unbekannt.")
+            try:
+                if key == "inbox":
+                    summary = f"{cases.poll(cfg, state)} neue Antworten"
+                    polled = True
+                elif key == "refresh":
+                    summary = refresh(state)
+                else:
+                    check_cases(state, plan)
+                    if key == "weekly":
+                        summary = refresh(state)
+                        made = cases.prepare(cfg, state)
+                        tracker.prepare_forms(state, plan["weekly_limit"])
+                        pages.write_forms_page(state)
+                        pages.write_send_page(state)
+                        summary += f" · {made} neue Entwürfe"
+                    else:
+                        summary = f"{sum(cases.overdue(r) for r in state['requests'].values())} überfällig"
+                    storage.save(state)
+                    if auto and (key == "weekly" or plan["reminders"]):
+                        if not polled or not plan["read_inbox"]:
+                            raise Problem("Versand gesperrt. Postfachprüfung fehlgeschlagen.")
+                        count = cases.dispatch(cfg, state, "request" if key == "weekly" else "reminder")
+                        summary += f" · {count} versendet"
+                ok = True
+            except Exception as exc:
+                # A failed SMTP handoff might already have been accepted.
+                # Reload the durable marker, never save a stale memory snapshot.
+                state = storage.load()
+                ok = False
+                summary = str(exc) if isinstance(exc, Problem) else {
+                    "inbox": "Postfach nicht gelesen. Gmail-Zugang und Netzwerk prüfen.",
+                    "refresh": "Quelle nicht erreichbar. Liste beibehalten.",
+                }.get(key, "Lauf unterbrochen. Versandstatus und Verbindung prüfen.")
+            job = state.setdefault("jobs", {}).setdefault(key, {})
+            job.update(at=clock.now(), ok=ok, summary=summary)
+            if ok:
+                job.update(success=clock.now(), failures=0, retry=0)
+            else:
+                failures = job.get("failures", 0) + 1
+                job.update(failures=failures, retry=clock.now() + [900, 3600, 14400, 43200][min(failures - 1, 3)])
+            cases.log(state, TASKS[key], summary, ok)
+            storage.save(state)
+            results.append({"task": key, **job})
+        if polled and not paused(cfg):
+            ai_suggestions(cfg, state)
+            storage.save(state)
+        return {"ok": all(row["ok"] for row in results), "results": results}
+
 
 def main():
-    HOME.mkdir(mode=0o700, parents=True, exist_ok=True)
-    cfg = read("automation-config.json", {"enabled": False})
-    if not cfg.get("enabled"):
-        return 0
-    now = datetime.now(ZoneInfo(cfg.get("timezone", "Europe/Berlin")))
     try:
-        hour, minute = map(int, cfg.get("time", "08:00").split(":"))
-        weekday = int(cfg.get("weekday", 0))
-    except (ValueError, TypeError):
-        return 2
-    monday = now.date() - timedelta(days=now.weekday())
-    scheduled_date = monday + timedelta(days=weekday)
-    scheduled = now.replace(year=scheduled_date.year, month=scheduled_date.month, day=scheduled_date.day,
-                            hour=hour, minute=minute, second=0, microsecond=0)
-    if now < scheduled:
-        return 0
-    state = read("automation-state.json", {})
-    last = state.get("last_run")
-    if last:
-        try:
-            previous = datetime.fromisoformat(last).astimezone(now.tzinfo)
-            if previous.isocalendar()[:2] == now.isocalendar()[:2]:
-                return 0
-        except ValueError:
-            pass
-    mail = read("mail-config.json", {})
-    from fuck_data_brokers import storage
-    profile = storage.load().get("profile") or {}
-    mail_ready = bool(mail.get("app_password")) and str(profile.get("email") or "").strip().lower() == str(mail.get("address") or "").strip().lower()
-    if mail_ready:
-        os.environ.update({"FDB_SMTP_USER": mail["smtp_user"], "FDB_SMTP_PASS": mail["app_password"],
-                           "FDB_SMTP_HOST": mail["smtp_host"], "FDB_SMTP_PORT": str(mail["smtp_port"]),
-                           "FDB_IMAP_HOST": mail["imap_host"]})
-    result = mcp_server.call_tool("fdb_routine", {"limit": min(50, max(1, int(cfg.get("limit", 20)))),
-                                                  "read_inbox": "yes" if cfg.get("read_inbox") and mail_ready else ""})
-    state.update(last_run=now.isoformat(), result=result)
-    temp = HOME / "automation-state.tmp"
-    temp.write_text(json.dumps(state, ensure_ascii=False, indent=2), encoding="utf-8")
-    temp.chmod(0o600)
-    temp.replace(HOME / "automation-state.json")
-    with (HOME / "automation.log").open("a", encoding="utf-8") as log:
-        log.write(now.isoformat() + " " + json.dumps(result, ensure_ascii=False) + "\n")
-    return 0
+        return 0 if run()["ok"] else 1
+    except (errors.Oops, Problem, ValueError, OSError):
+        logging.error("Privacy Desk blockiert. Sperre, Konfiguration und Zustand prüfen.")
+        return 1
+
 
 if __name__ == "__main__":
-    sys.exit(main())
+    raise SystemExit(main())
