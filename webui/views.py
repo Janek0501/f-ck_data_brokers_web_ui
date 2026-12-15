@@ -6,7 +6,7 @@ import shutil
 
 from fuck_data_brokers import addresses, clock, formcheck, records, replies, storage
 
-from . import automation, cases, control, local_ai
+from . import ai_queue, ai_resources, automation, cases, control, local_ai, ollama_manager
 
 
 def summary(cfg, state):
@@ -27,7 +27,7 @@ def row(state, r):
             "state": r["state"], "theirs": r.get("their_ref", ""), "sent": r.get("sent_at"),
             "due": r.get("due_at"), "overdue": cases.overdue(r), "review": cases.attention(r),
             "pending": bool(r.get("pending")), "kind": r.get("category", ""), "form": records.form_waiting(r),
-            "reminded": r.get("reminded"), "settled": r["state"] in replies.SETTLED}
+            "has_ai": bool(r.get("ai_result")), "reminded": r.get("reminded"), "settled": r["state"] in replies.SETTLED}
 
 
 def case(state, r):
@@ -65,8 +65,11 @@ def desk():
               "free_mb": shutil.disk_usage(home).free // 2**20, "private": not home.stat().st_mode & 0o077,
               "external_key": bool(os.getenv("FDB_SECRET_KEY")), "version": os.getenv("FDB_REVISION", ""),
               "branch": os.getenv("FDB_BRANCH", "main"), "backup": os.getenv("FDB_BACKUP", "")}
+    first_guard = "pve" if ai_resources.HOST_FILE.parent.is_dir() else "local"
     return {"profile": state.get("profile") or {}, "setup": cfg.get("setup_complete", False),
-            "schedule": plan, "mail": control.mail_view(cfg, state), "ai": local_ai.Settings(**cfg["ai"]).model_dump(),
+            "schedule": plan, "mail": control.mail_view(cfg, state),
+            "ai": local_ai.Settings(**(cfg["ai"] or {"guard": first_guard})).model_dump(),
+            "ai_queue": ai_queue.summary(cfg, state), "ai_catalog": ollama_manager.CATALOG,
             "ai_test": cfg.get("ai_test"), "counts": counts, "rows": rows, "system": system,
             "inbox": state.get("inbox", []), "activity": state.get("activity", []),
             "law": local_ai.RULES, "source": local_ai.SOURCE}
@@ -86,12 +89,15 @@ def brokers():
 
 def update_check():
     branch = os.getenv("FDB_BRANCH", "main")
+    repository = os.getenv("FDB_REPOSITORY", "Janek0501/f-ck_data_brokers_web_ui")
+    if not re.fullmatch(r"[a-zA-Z0-9][a-zA-Z0-9-]{0,38}/[a-zA-Z0-9_][a-zA-Z0-9._-]{0,99}", repository):
+        raise control.Problem("Ungültige GitHub-Quelle. CT-Installation prüfen.")
     current = os.getenv("FDB_REVISION")
     if not current or not re.fullmatch(r"[a-zA-Z0-9._/-]{1,100}", branch):
         raise control.Problem("Keine CT-Versionsinformation vorhanden. Installer im CT verwenden.")
     conn = http.client.HTTPSConnection("api.github.com", timeout=10)
     try:
-        conn.request("GET", "/repos/Janek0501/f-ck_data_brokers_web_ui/commits/" + branch,
+        conn.request("GET", f"/repos/{repository}/commits/" + branch,
                      headers={"User-Agent": "Privacy-Desk-CT", "Accept": "application/vnd.github.sha"})
         response = conn.getresponse()
         remote = response.read(128).decode().strip()

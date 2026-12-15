@@ -11,7 +11,6 @@ ENV=/etc/privacy-desk.env
 META=/etc/privacy-desk-release.env
 TLS=/etc/privacy-desk-tls
 UNITS=/etc/systemd/system
-REPO=https://github.com/Janek0501/f-ck_data_brokers_web_ui.git
 STAMP="$(date -u +%Y%m%dT%H%M%SZ)"
 DEPLOY="$RELEASES/$STAMP"
 BACK="$BACKUPS/$STAMP"
@@ -81,6 +80,10 @@ if [[ "${1:-}" == --rollback ]]; then
   exit 0
 fi
 [[ $# == 0 ]] || die "Aufruf ohne Parameter oder mit --rollback."
+REPOSITORY="${FDB_REPOSITORY:-$(value_of "$META" FDB_REPOSITORY)}"
+REPOSITORY="${REPOSITORY:-Janek0501/f-ck_data_brokers_web_ui}"
+[[ "$REPOSITORY" =~ ^[a-zA-Z0-9][a-zA-Z0-9-]{0,38}/[a-zA-Z0-9_][a-zA-Z0-9._-]{0,99}$ ]] || die "GitHub-Quelle als Besitzer/Repository angeben."
+REPO="https://github.com/$REPOSITORY.git"
 BRANCH="${FDB_BRANCH:-$(value_of "$META" FDB_BRANCH)}"
 BRANCH="${BRANCH:-main}"
 PORT="${WEB_PORT:-$(value_of "$META" WEB_PORT)}"
@@ -163,6 +166,7 @@ trap recover_install ERR
 ln -s "$DEPLOY" "$APP.new.$$"
 mv -Tf "$APP.new.$$" "$APP"
 printf 'FDB_REVISION=%s\nFDB_BRANCH=%s\nFDB_BACKUP=%s\nWEB_PORT=%s\n' "$REVISION" "$BRANCH" "$STAMP" "$PORT" >"$META"
+printf 'FDB_REPOSITORY=%s\n' "$REPOSITORY" >>"$META"
 (
   cd "$APP"
   export FDB_HOME="$DATA" PYTHONDONTWRITEBYTECODE=1

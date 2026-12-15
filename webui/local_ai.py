@@ -7,11 +7,15 @@ import ipaddress
 import json
 import re
 import unicodedata
+from contextlib import contextmanager
 from typing import Literal
 from urllib.parse import urlsplit
 
 from pydantic import Field
 
+from fuck_data_brokers import storage
+
+from . import ai_resources
 from .control import Input, Problem
 
 SOURCE = "https://eur-lex.europa.eu/eli/reg/2016/679/oj/deu"
@@ -55,6 +59,13 @@ class Settings(Input):
     model: str = Field(default="", max_length=160)
     excerpts: bool = False
     automatic: bool = False
+    automatic_excerpt: bool = False
+    guard: Literal["off", "local", "pve"] = "off"
+    min_local_mib: int = Field(default=3328, ge=512, le=1048576)
+    min_host_mib: int = Field(default=5120, ge=512, le=1048576)
+    max_cpu: int = Field(default=70, ge=10, le=100)
+    context: int = Field(default=4096, ge=2048, le=32768)
+    unload: bool = True
 
 
 def endpoint(settings):
@@ -73,13 +84,35 @@ def endpoint(settings):
         raise Problem("Lokale IP oder localhost mit Port 11434, 1234, 8000 oder 8080 eingeben. Keine Zugangsdaten oder weiteren Pfade.") from None
 
 
-def transport(settings, payload=None):
+def on_device(settings):
+    return endpoint(settings)[1] in ("127.0.0.1", "::1")
+
+
+class Deferred(Problem):
+    """Transient resource shortage, not an inference failure."""
+
+
+@contextmanager
+def single_model():
+    # Independent from the mail lock. Also serializes concurrent web and timer workers.
+    import fcntl
+    with (storage.home() / "model.lock").open("a") as handle:
+        try:
+            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            raise Deferred("Eine KI-Prüfung oder ein Download läuft bereits.") from None
+        yield
+
+
+def transport(settings, payload=None, *, running=False):
     scheme, host, port = endpoint(settings)
     ollama = settings.provider == "ollama"
     chat = payload is not None
     path = ("/api/chat" if ollama else "/v1/chat/completions") if chat else ("/api/tags" if ollama else "/v1/models")
+    if running:
+        path = "/api/ps"
     cls = http.client.HTTPSConnection if scheme == "https" else http.client.HTTPConnection
-    conn = cls(host, port, timeout=80 if chat else 8)
+    conn = cls(host, port, timeout=180 if chat else 8)
     try:
         raw = json.dumps(payload, ensure_ascii=False).encode() if chat else None
         conn.request("POST" if chat else "GET", path, raw, {"Content-Type": "application/json"})
@@ -116,6 +149,8 @@ def models(settings):
 
 
 def validate(settings):
+    if settings.automatic_excerpt and (not settings.automatic or not on_device(settings)):
+        raise Problem("Automatische Textauszüge setzen die Vorprüfung auf demselben Gerät voraus.")
     if not settings.enabled or not settings.model or settings.model not in models(settings):
         raise Problem("Bitte ein verfügbares lokales Modell auswählen.")
 
@@ -136,7 +171,7 @@ def redact(text, profile):
     return re.sub(r"\d[\d /()+.-]*", "[ZAHL]", text).strip()[:1600]
 
 
-def preview(settings, state, request=None, draft=""):
+def preview(settings, state, request=None, draft="", *, background=False):
     if not settings.enabled:
         raise Problem("Lokale KI zuerst unter Einstellungen aktivieren.")
     endpoint(settings)
@@ -145,7 +180,9 @@ def preview(settings, state, request=None, draft=""):
             raise Problem("Die lokalen Rechtsnotizen decken nur die DSGVO ab.")
         facts = {"Status": request["state"], "Kategorie": request.get("category", "offen"),
                  "Erinnerung": bool(request.get("reminded"))}
-        if settings.excerpts:
+        if background and settings.automatic_excerpt and on_device(settings):
+            facts["Zitat"] = redact(request.get("excerpt", ""), state["profile"])
+        elif settings.excerpts and not background:
             facts["Zitat"] = request.get("excerpt", "")
             facts["Entwurf"] = redact(draft or request.get("draft_reply", "") or request["body"], state["profile"])
     else:
@@ -159,6 +196,9 @@ def preview(settings, state, request=None, draft=""):
                             {"role": "user", "content": json.dumps(facts, ensure_ascii=False)}]}
     if settings.provider == "ollama":
         payload.update(format="json", options={"temperature": 0.1, "num_predict": 900})
+        if on_device(settings):
+            payload["options"]["num_ctx"] = settings.context
+            payload["keep_alive"] = 0 if settings.unload else "5m"
     else:
         payload.update(temperature=0.1, max_tokens=900)
     key = json.dumps([settings.model_dump(), payload], sort_keys=True).encode()
@@ -170,8 +210,15 @@ def open_cases(state):
 
 
 def analyze(settings, payload):
-    validate(settings)
-    result = transport(settings, payload)
+    with single_model():
+        validate(settings)
+        if settings.guard != "off":
+            report = ai_resources.inspect(settings)
+            if not report["ready"]:
+                raise Deferred(report["reason"])
+        result = transport(settings, payload)
+    if result.get("done_reason") == "length":
+        raise Problem("KI-Antwort zu lang. Kürzeren Auszug oder größeren Kontext verwenden.")
     try:
         message = result["message"] if settings.provider == "ollama" else result["choices"][0]["message"]
         if message.get("tool_calls"):

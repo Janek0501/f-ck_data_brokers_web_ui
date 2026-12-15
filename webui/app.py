@@ -17,7 +17,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from starlette.staticfiles import StaticFiles
 
 from fuck_data_brokers import clock, errors, laws, mcp_server, person, records, replies, roster, storage, tracker
-from . import automation, cases, control, local_ai, views
+from . import ai_resources, automation, cases, control, local_ai, ollama_manager, views
 from .control import AutomationRequest, Input, Problem
 
 BASE = Path(__file__).resolve().parent
@@ -392,15 +392,42 @@ def ai_models(form: local_ai.Settings):
     return {"models": local_ai.models(form)}
 
 
+@api.post("/ai/resources")
+def ai_resources_view(form: local_ai.Settings):
+    return ai_resources.inspect(form)
+
+
+@api.get("/ai/ollama")
+def ollama_status():
+    return {**ollama_manager.detect(), "download": ollama_manager.status()}
+
+
+@api.post("/ai/pull")
+def pull_ollama(form: ollama_manager.Pull):
+    return ollama_manager.start(form)
+
+
+@api.get("/ai/pull")
+def pull_status():
+    return ollama_manager.status()
+
+
+@api.post("/ai/test")
+def test_ai(form: local_ai.Settings):
+    # Never use actual profile, messages or even the list of open cases for a probe.
+    sample = {"law": "gdpr", "state": "sent", "category": "review", "body": ""}
+    payload = local_ai.preview(form, {"profile": {}}, sample)["payload"]
+    local_ai.analyze(form, payload)
+    return {"ok": True}
+
+
 @api.post("/ai/settings")
 def ai_settings(form: local_ai.Settings):
     if form.enabled:
         local_ai.validate(form)
-    else:
-        form = local_ai.Settings()
     with control.exclusive():
         cfg = control.load()
-        cfg.update(ai=form.model_dump(), ai_test=clock.now() if form.enabled else None)
+        cfg.update(ai=form.model_dump() if form.enabled else {}, ai_test=clock.now() if form.enabled else None)
         control.save(cfg)
     return {"ok": True}
 

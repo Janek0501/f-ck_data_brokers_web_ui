@@ -208,3 +208,11 @@ pre{font:inherit;font-size:.93rem}
   .steps b{width:23px;height:23px}
   .line{gap:18px}
 }
+#ai-fields{margin:0;padding:0;border:0;min-width:0}
+#ai-fields h3{margin:22px 0 12px}
+#ai-fields .toggle{margin-bottom:6px}
+.model-choice{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:15px 0;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.model-choice strong,#ai-download{font-variant-numeric:tabular-nums}
+#ai-download:not(:empty){padding:12px 0;color:var(--mint)}
+#ai-side:has(#ai-catalog:empty){gap:0}
+.ai-overview{margin-bottom:20px}

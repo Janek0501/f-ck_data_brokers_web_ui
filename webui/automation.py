@@ -7,7 +7,7 @@ from zoneinfo import ZoneInfo
 
 from fuck_data_brokers import clock, errors, pages, roster, storage, tracker
 
-from . import cases, control, local_ai
+from . import ai_queue, cases, control
 from .control import Problem
 
 TASKS = {"inbox": "Posteingang", "daily": "Fristen", "weekly": "Wochenlauf", "refresh": "Brokerliste"}
@@ -89,27 +89,17 @@ def check_cases(state, plan):
             r["review"] = True
 
 
-def ai_suggestions(cfg, state):
-    settings = local_ai.Settings.model_validate(cfg["ai"])
-    if not (settings.enabled and settings.automatic):
-        return
-    # Background mode never includes free text, even when enabled for manual reviews.
-    settings.excerpts = False
-    waiting = [r for r in local_ai.open_cases(state) if r.get("review") and r.get("category") and
-               not r.get("ai_result") and not r.get("pending")]
-    for r in waiting[:2]:
-        if paused(cfg):
-            break
-        try:
-            payload = local_ai.preview(settings, state, r)["payload"]
-            r["ai_result"] = local_ai.analyze(settings, payload)
-            cases.log(state, "Lokale KI", "Vorschlag aus Status und Kategorie", ref=r["ref"])
-        except Problem:
-            cases.log(state, "Lokale KI", "Vorschlag nicht verfügbar. Server und Modell prüfen.", False)
-            break
-
-
 def run(task="scheduled", *, confirm_send=None):
+    result = run_mail(task, confirm_send=confirm_send)
+    if task in ("scheduled", "inbox", "all"):
+        try:
+            ai_queue.process()
+        except (Problem, errors.Oops, OSError, ValueError):
+            logging.warning("KI-Prüfung verschoben. Konfiguration und Zustand prüfen.")
+    return result
+
+
+def run_mail(task="scheduled", *, confirm_send=None):
     with control.exclusive():
         cfg, state = control.load(), storage.load()
         plan, now = cfg["schedule"], clock.now()
@@ -180,9 +170,6 @@ def run(task="scheduled", *, confirm_send=None):
             cases.log(state, TASKS[key], summary, ok)
             storage.save(state)
             results.append({"task": key, **job})
-        if polled and not paused(cfg):
-            ai_suggestions(cfg, state)
-            storage.save(state)
         return {"ok": all(row["ok"] for row in results), "results": results}
 
 

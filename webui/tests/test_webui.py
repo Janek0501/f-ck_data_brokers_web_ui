@@ -20,7 +20,8 @@ os.environ["FDB_WEB_PASSWORD"] = "test-password-long-enough-for-ci"
 
 from fastapi.testclient import TestClient
 from webui.app import app
-from webui import automation, cases, control, local_ai, views
+from deploy.proxmox import host_metrics
+from webui import ai_queue, ai_resources, automation, cases, control, local_ai, ollama_manager, views
 from fuck_data_brokers import clock, inbound, person, roster, storage, tracker
 
 client = TestClient(app)
@@ -422,6 +423,91 @@ class DeskTests(Isolated):
             self.assertNotIn(self.address, str(payload))
             self.assertEqual(storage.load()["requests"][ref]["ai_result"]["entwurf"], "Y")
 
+    def test_wait_for_pve_then_retry_on_idle_tick_without_mail_lock(self):
+        ref = self.send_one()
+        cfg = control.load()
+        cfg["ai"] = local_ai.Settings(enabled=True, automatic=True, model="qwen2.5:3b",
+                                      guard="pve", automatic_excerpt=True).model_dump()
+        control.save(cfg)
+        self.poll.return_value = [{"ref": ref, "kind": "review", "text": "Frage an " + self.address}]
+        model = {"models": [{"name": "qwen2.5:3b"}]}
+        reply = {"message": {"content": json.dumps({"analyse": "Test", "entwurf": "Antwort"})}}
+        host = storage.home() / "host.json"
+
+        def transport(settings, payload=None):
+            if payload is None:
+                return model
+            with control.exclusive():
+                self.assertIn(ref, storage.load()["requests"])
+            self.assertEqual(payload["keep_alive"], 0)
+            self.assertEqual(payload["options"]["num_ctx"], 4096)
+            data = json.loads(payload["messages"][1]["content"])
+            self.assertIn("frage", data["Zitat"].lower())
+            self.assertNotIn(self.address, str(data))
+            self.assertNotIn("Entwurf", data)
+            return reply
+
+        with patch.object(ai_resources, "HOST_FILE", host), patch.object(ai_resources, "local_sample",
+                return_value={"available_mib": 3600, "cpu_percent": 20}), \
+                patch.object(local_ai, "transport", side_effect=transport) as http:
+            self.assertTrue(automation.run("inbox")["ok"])
+            self.assertEqual(http.call_count, 1)
+            q = views.desk()["ai_queue"]
+            self.assertEqual(q["count"], 1)
+            self.assertEqual(q["last"]["kind"], "waiting")
+            self.now += 300
+            host.write_text(json.dumps({"version": 1, "at": self.now, "available_mib": 6000, "cpu_percent": 35}))
+            self.assertEqual(automation.run()["results"], [])
+            self.assertEqual(views.desk()["ai_queue"]["count"], 0)
+            self.assertEqual(self.poll.call_count, 2)
+            result = storage.load()["requests"][ref]
+            self.assertTrue(result["ai_result"]["with_excerpt"])
+            self.assertNotIn("draft_reply", result)
+            self.assertTrue(result["review"])
+            self.assertEqual(self.server.send_message.call_count, 1)
+            automation.run()
+            self.assertEqual(http.call_count, 3)
+
+    def test_no_stale_result_after_new_reply_during_inference(self):
+        ref = self.send_one()
+        cfg = control.load()
+        cfg["ai"] = local_ai.Settings(enabled=True, automatic=True, model="test").model_dump()
+        control.save(cfg)
+        self.poll.return_value = [{"ref": ref, "kind": "review", "text": "Alt"}]
+
+        def meanwhile(*_):
+            with control.exclusive():
+                state = storage.load()
+                state["requests"][ref]["excerpt"] = "Neu"
+                storage.save(state)
+            return {"analyse": "Veraltet", "entwurf": "Nein"}
+
+        with patch.object(local_ai, "analyze", side_effect=meanwhile):
+            automation.run("inbox")
+        self.assertNotIn("ai_result", storage.load()["requests"][ref])
+        self.assertEqual(views.desk()["ai_queue"]["count"], 1)
+        with patch.object(local_ai, "analyze", side_effect=control.Problem("Ungültiges JSON")) as run:
+            automation.run()
+            self.now += 300
+            automation.run()
+            self.assertEqual(run.call_count, 1)
+            self.now += 900
+            (storage.home() / "paused").touch()
+            automation.run()
+            self.assertEqual(run.call_count, 1)
+
+    def test_metadata_only_and_local_consent_are_separate(self):
+        form = {"enabled": True, "model": "demo", "automatic": True, "automatic_excerpt": True,
+                "endpoint": "http://192.168.10.2:11434"}
+        with patch.object(local_ai, "transport") as http:
+            self.assertEqual(client.post("/api/ai/settings", auth=AUTH, json=form).status_code, 409)
+            http.assert_not_called()
+        cases_to_sort = [{"law": "gdpr", "category": "review", "review": True, "state": "sent",
+                          "ref": str(n), "due_at": d} for n, d in enumerate((20, 10, 30, None))]
+        cases_to_sort[2]["pending"] = {"id": "unclear"}
+        state = {"requests": {r["ref"]: r for r in cases_to_sort}}
+        self.assertEqual([r["ref"] for r in ai_queue.waiting(state)], ["1", "0", "3"])
+
     def test_imap_review_does_not_allow_address_changes_or_unauthenticated_closures(self):
         ref = self.send_one()
         state = storage.load()
@@ -497,6 +583,107 @@ class SafetyTests(Isolated):
                 local_ai.analyze(settings, {})
 
 
+
+class ResourceTests(Isolated):
+    def setUp(self):
+        super().setUp()
+        self.file = storage.home() / "status.json"
+        path = patch.object(ai_resources, "HOST_FILE", self.file)
+        path.start()
+        self.addCleanup(path.stop)
+        self.host = {"at": clock.now(), "version": 1, "cpu_percent": 70, "available_mib": 5120}
+        self.local = {"available_mib": 3328, "cpu_percent": 30}
+        self.settings = local_ai.Settings(guard="pve", enabled=True, model="local")
+
+    def test_host_missing_stale_future_or_corrupt_never_admits(self):
+        self.assertIsNone(ai_resources.host_sample()[0])
+        for bad in [b"{}", b"[]", b"x" * 1025, b"\xff", b"not-json"]:
+            self.file.write_bytes(bad)
+            self.assertIsNone(ai_resources.host_sample()[0])
+        for change in ({"version": 2}, {"at": clock.now() - 91}, {"at": clock.now() + 60},
+                       {"available_mib": True}, {"cpu_percent": float("nan")}, {"cpu_percent": -1}):
+            self.file.write_text(json.dumps(dict(self.host, **change)))
+            self.assertIsNone(ai_resources.host_sample()[0])
+
+    def test_thresholds_and_manual_check(self):
+        with patch.object(ai_resources, "local_sample", return_value=self.local):
+            for change in ({}, {"cpu_percent": 71}, {"available_mib": 5119}):
+                self.file.write_text(json.dumps(dict(self.host, **change)))
+                self.assertEqual(ai_resources.inspect(self.settings)["ready"], not change)
+            with patch.object(local_ai, "transport", return_value={"models": [{"name": "local"}]}) as http:
+                r = client.post("/api/ai/test", auth=AUTH, json=self.settings.model_dump())
+                self.assertEqual(r.status_code, 409)
+                self.assertEqual(http.call_count, 1)  # Only tags. Never a chat.
+            self.settings.guard = "local"
+            self.assertTrue(ai_resources.inspect(self.settings)["ready"])
+            self.local.update(available_mib=1000)
+            self.assertFalse(ai_resources.inspect(self.settings)["ready"])
+            self.local.update(available_mib=3600, cpu_percent=80)
+            self.assertFalse(ai_resources.inspect(self.settings)["ready"])
+            self.settings.guard = "off"
+            self.assertTrue(ai_resources.inspect(self.settings)["ready"])
+
+    def test_cgroup_tighter_than_proc_and_cached_pages(self):
+        group = storage.home()
+        (group / "memory.max").write_text(str(256 * 2**20))
+        (group / "memory.current").write_text(str(250 * 2**20))
+        (group / "memory.stat").write_text("inactive_file " + str(16 * 2**20))
+        with patch.object(ai_resources, "CGROUP", group):
+            self.assertEqual(ai_resources.memory(), {"total_mib": 256, "available_mib": 22})
+
+    def test_local_policy_does_not_change_remote_ollama(self):
+        self.settings.endpoint = "http://192.168.1.12:11434"
+        state = {"requests": {"1": {"state": "sent", "law": "gdpr"}}}
+        data = local_ai.preview(self.settings, state)["payload"]
+        self.assertNotIn("keep_alive", data)
+        self.assertNotIn("num_ctx", data["options"])
+        with local_ai.single_model(), self.assertRaises(local_ai.Deferred):
+            with local_ai.single_model():
+                self.fail("Concurrent inference")
+
+    def test_protected_download_catalog_and_status(self):
+        for url in ("ollama", "pull"):
+            self.assertEqual(client.get("/api/ai/" + url).status_code, 401)
+        good = {"model": "qwen2.5:3b", "confirm": True}
+        for payload in ({"model": "qwen2.5:3b"}, dict(good, confirm=False), dict(good, endpoint="elsewhere"),
+                        dict(good, model="malicious.example/model"), dict(good, model="demo:cloud")):
+            r = client.post("/api/ai/pull", auth=AUTH, json=payload)
+            self.assertIn(r.status_code, (409, 422))
+        with patch.object(ollama_manager.http.client, "HTTPConnection") as ctor, \
+             patch.object(local_ai, "models", return_value=[good["model"]]), \
+             patch.object(ollama_manager, "_progress", {"state": "idle"}):
+            response = ctor.return_value.getresponse.return_value
+            response.status = 200
+            response.readline.side_effect = [b'{"total":100,"completed":50}', b'{"status":"success"}']
+            ollama_manager._pull(good["model"])
+            self.assertEqual(ollama_manager.status()["state"], "done")
+            ctor.assert_called_with("127.0.0.1", 11434, timeout=90)
+            self.assertEqual(ctor.return_value.request.call_args.args[:2], ("POST", "/api/pull"))
+            response.status = 302
+            ollama_manager._pull(good["model"])
+            self.assertEqual(ollama_manager.status()["state"], "error")
+
+    def test_host_export_is_minimal_and_mount_is_additive(self):
+        self.assertEqual(host_metrics.mount_plan("mp0: /existing,mp=/data\nmp2: /a,mp=/b"), "mp1")
+        self.assertIsNone(host_metrics.mount_plan("mp2: /run/privacy-desk-host,mp=/mnt/privacy-desk-host,ro=1"))
+        with self.assertRaises(SystemExit):
+            host_metrics.mount_plan("mp2: /data,mp=/mnt/privacy-desk-host")
+        with self.assertRaises(SystemExit):
+            host_metrics.mount_plan("mp1: /run/privacy-desk-host,mp=/mnt/privacy-desk-host")
+        sample = host_metrics.sample((0, 0, 0, 0), (15, 5, 5, 75))
+        host_metrics.replace(self.file, json.dumps(sample).encode())
+        self.assertEqual(set(sample), {"version", "at", "cpu_percent", "available_mib"})
+        self.assertEqual(ai_resources.host_sample()[0]["cpu_percent"], 25)
+        self.assertEqual(self.file.stat().st_mode & 0o777, 0o644)
+
+    def test_installers_and_javascript_parse(self):
+        root = Path(__file__).resolve().parents[2]
+        for script in ("create-ct.sh", "install-in-ct.sh", "install-ollama.sh"):
+            subprocess.run(["bash", "-n", root / "deploy/proxmox" / script], check=True)
+        if shutil.which("node"):
+            subprocess.run(["node", "--check", root / "webui/static/ai.js"], check=True)
+
+
 @unittest.skipUnless(shutil.which("systemd-analyze") and Path("/tmp").is_dir(), "systemd validation environment required")
 class DeploymentTest(Isolated):
     def test_ct_units_parse_and_reference_one_timer(self):
@@ -511,6 +698,12 @@ class DeploymentTest(Isolated):
             path = directory / name
             path.write_text(text, encoding="utf-8")
             paths.append(str(path))
+        extra = {"privacy-desk-host.service": host_metrics.UNIT,
+                 "privacy-desk-ollama.service": (units / "privacy-desk-ollama.service").read_text()}
+        for name, body in extra.items():
+            path = directory / name
+            path.write_text(body.replace("/opt/privacy-desk-ollama/bin/ollama", sys.executable))
+            paths.append(str(path))
         subprocess.run(["systemd-analyze", "verify", "--man=no", *paths], check=True, timeout=20)
         self.assertIn("Unit=privacy-desk-automation.service", text)
 
@@ -519,7 +712,11 @@ class DeploymentTest(Isolated):
 class BrowserTest(Isolated):
     def test_setup_and_navigation_in_chrome(self):
         from webui.tests.browser_smoke import exercise
-        exercise(self, app, AUTH)
+        ollama = {"online": True, "models": ["qwen2.5:3b"], "loaded_mib": 0}
+        with patch.object(ollama_manager, "detect", return_value=ollama), \
+                patch.object(ai_resources, "HOST_FILE", storage.home() / "missing.json"), \
+                patch.object(ai_resources, "local_sample", return_value={"available_mib": 4096, "cpu_percent": 20}):
+            exercise(self, app, AUTH)
 
 
 if __name__ == "__main__":

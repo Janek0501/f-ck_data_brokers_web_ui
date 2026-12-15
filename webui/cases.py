@@ -123,6 +123,7 @@ def record(state, item):
     excerpt = local_ai.redact(text, state["profile"]) if text else ""
     r.update(category=kind, excerpt=excerpt)
     r.pop("ai_result", None)
+    r.pop("ai_retry", None)
     if r.get("pending") or r.get("review") or (r["state"] in replies.SETTLED and kind != r["state"]):
         r["review"] = True
     elif kind in replies.SETTLED:

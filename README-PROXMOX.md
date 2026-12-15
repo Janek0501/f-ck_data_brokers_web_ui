@@ -25,6 +25,8 @@ Der Befehl verwendet den Entwicklungszweig von PR #1. Nach Übernahme der Änder
 
 ## Updates
 
+Für einen eigenen öffentlichen GitHub-Fork beim Installieren und Klonen dieselbe Quelle verwenden. Der Installer übernimmt `FDB_REPOSITORY` im Format `Besitzer/Repository` sowie `FDB_BRANCH` und merkt sich beide für Updates und Versionsprüfung. Ohne eigene Quelle bleibt dieses Repository voreingestellt. Beim Wechsel von einer älteren Installation auf einen eigenen Fork einmal dessen neuen Installer direkt aus dem geprüften Klon ausführen.
+
 Die Schaltfläche **Auf Updates prüfen** fragt bei GitHub den aktuellen Commit des installierten Zweigs ab. Dabei erhält GitHub die übliche Verbindungsinformation. Die Anwendung gibt keine Profil- oder Fallinhalte weiter. Die Installation benötigt root im CT. Der Webdienst hat keine Berechtigung, Software zu installieren.
 
 ```bash
@@ -34,6 +36,19 @@ privacy-desk-update
 Der letzte Zweig wird beibehalten. Nach dem Merge kann einmalig `FDB_BRANCH=main privacy-desk-update` verwendet werden. Optional mit `FDB_COMMIT` eine erwartete Commit-ID festlegen. Jede Installation landet separat unter `/opt/privacy-desk-releases`. Der Installer prüft Python-Import und Syntax vor dem Wechsel, stoppt die alten Timer, wartet auf laufende Hintergrundaufgaben und sichert Programmverweis, Units, Konfiguration, TLS-Dateien und Daten unter `/var/backups/privacy-desk`. Nach dem Wechsel muss der HTTPS-Endpunkt ohne Anmeldung HTTP 401 liefern. Alte Versionen und Sicherungen bleiben erhalten. Speicherverbrauch regelmäßig prüfen.
 
 Bestehende Daten liegen weiterhin unter `/var/lib/fuck_data_brokers`. Die Migration übernimmt die bisherige `automation.json` oder die beiden Dateien des Feature-Zweigs. Das erste Schema hat Vorrang. Alte Klartextdateien im Datenverzeichnis werden nach erfolgreicher Migration entfernt. Der vorherige Wochen-Timer bleibt aus. Bei einem normalen Update des neuen Schemas bleiben die Einstellungen und eine bereits erteilte Aktivierung erhalten.
+
+## Optionale lokale KI
+
+Eine [Schritt-für-Schritt-Anleitung](docs/lokale-ki.md) beschreibt die Einrichtung direkt im vorhandenen CT. Für die zusätzliche Hostprüfung wird einmalig auf dem Host ein Dienst und ein schreibgeschützter Mount eingerichtet. Ohne diesen Zusatz bleibt Privacy Desk unabhängig von Proxmox nutzbar.
+
+Nur für die **Erstellung eines weiteren CT** kann man die Optionen schon beim Aufruf des Hilfsskripts setzen. Im überprüften Klon auf dem PVE-Host vorab die lokalen Speicher- und Netzwerknamen kontrollieren. Ohne `CTID` wird die nächste verfügbare Nummer abgefragt.
+
+```bash
+LOCAL_AI=1 PVE_METRICS=1 FDB_BRANCH=feature/privacy-desk-mail-automation \
+  bash deploy/proxmox/create-ct.sh
+```
+
+Beide Zusätze sind standardmäßig aus. `LOCAL_AI=1` installiert den CPU-Dienst und schlägt für neue CTs vier Kerne, 4.096 MiB RAM und 16 GiB Festplatte vor. `PVE_METRICS=1` aktiviert die Messquelle für den neuen CT. Mit `STORAGE`, `TEMPLATE_STORAGE`, `BRIDGE`, `CORES`, `MEMORY`, `DISK`, `CTID`, `CT_HOSTNAME`, `FDB_REPOSITORY` und `FDB_BRANCH` lassen sich die Vorgaben anpassen. Modell, Lastprüfung und Automatik anschließend in der Weboberfläche bestätigen.
 
 ## Rückkehr und Datenrettung
 

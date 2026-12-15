@@ -144,7 +144,7 @@ function listPage(){
   const broker=view==="brokers", inbox=view==="inbox", review=view==="review", activity=view==="activity";
   const actions=broker?btn("Broker hinzufügen","tool","fdb_add_broker")+btn("Liste aktualisieren","run","refresh","reload","primary"):
     inbox?btn("Antwort einfügen","tool","fdb_read_reply")+btn("Jetzt abrufen","run","inbox","reload","primary"):
-    review?btn("Alle offenen Fälle prüfen","ai","all","review","primary"):
+    review?D.ai.enabled?btn("Alle offenen Fälle prüfen","ai","all","review","primary"):"":
     activity?"":btn("Formulare","tool","fdb_forms")+btn("Briefe entwerfen","tool","fdb_write_letters","requests","primary");
   const descriptions={requests:"Entwürfe, Fristen und der Verlauf jeder Anfrage.",brokers:"Suche nach Anbietern und entscheide, wen du kontaktieren möchtest.",
     inbox:"Zugeordnete Antworten mit gekürzten Auszügen. Die Originale bleiben im Postfach.",review:"Sensible Fälle und manuelle Entscheidungen. Jeder Antwortentwurf bleibt unter deiner Kontrolle.",
@@ -152,7 +152,9 @@ function listPage(){
   const filters=broker?[["mail","Mit E-Mail"],["form","Ohne E-Mail"],["skip","Ausgeschlossen"],["new","Unkontaktiert"]]:
     activity?[["fail","Fehler"],["ok","Erfolgreich"]]:inbox?[["review","Zu prüfen"],["done","Löschung bestätigt"]]:
     [["open","Offen"],["contacted","Kontaktiert"],["waiting","Warten auf Antwort"],["late","Überfällig"],["draft","Entwürfe"],["form","Formulare"],["done","Löschung bestätigt"],["review","Zu prüfen"]];
+  if(review&&D.ai.enabled) filters.push(["aiReady","KI-Vorschlag vorhanden"],["aiWait","In der KI-Warteschlange"]);
   return heading(routes[view],descriptions[view],btnRow(actions))+
+    (review&&D.ai.enabled&&D.ai.automatic?`<div class="columns ai-overview">${aiQueueCard()}${resourceCard()}</div>`:"")+
     (review&&!D.ai.enabled?note("KI ist optional. Du kannst jeden Fall selbst bearbeiten. "+btn("KI einrichten","setup","3","","flat"),"review"):"")+
     `<article class="list"><div class="controls"><div class="search">${icon("search")}<input type="search" aria-label="Suchen" id="search" placeholder="Suchen …" value="${esc(query)}"></div>
       <select aria-label="Filtern" id="filter">${[["","Alle anzeigen"],...filters].map(([key,title])=>option(key,title,filter)).join("")}</select></div>
@@ -162,10 +164,12 @@ function listPage(){
 }
 function listRows(){
   const broker=view==="brokers", inbox=view==="inbox", activity=view==="activity";
+  const pendingAI=new Set(D.ai_queue.refs);
   const rows=broker?brokerList:activity?D.activity:inbox?D.inbox.map(m=>({...m,r:D.rows.find(r=>r.ref===m.ref)})):
     D.rows.filter(r=>view!=="review"||r.review);
   const selected=rows.filter(r=>{
     const f={mail:!!r.email,form:broker?!r.email:r.form,skip:r.skip,new:!r.refs?.length&&!r.skip,
+      aiReady:r.has_ai,aiWait:pendingAI.has(r.ref),
       fail:!r.ok,ok:r.ok,review:r.review||r.r?.review,done:r.state==="done"||r.kind==="done",draft:r.state==="draft",
       contacted:r.sent,open:!r.settled,waiting:["sent","acknowledged","answered"].includes(r.state),late:r.overdue};
     const text=[r.ref,r.name,r.email,r.company,r.r?.company,r.summary,r.action,r.theirs,r.excerpt,words[r.kind]].join(" ");
@@ -182,7 +186,8 @@ function listRows(){
     if (activity) return [date(r.at),esc(r.action),esc(r.summary)+" "+(r.ref?refLink(r.ref):""),pill(r.ok?"OK":"Fehler",r.ok?"green":"amber")];
     if (inbox) return [date(r.at),esc(r.r?.company||"–"),pill(words[r.kind]||r.kind,r.r?.review?"amber":"")+
       `<small>${esc(r.excerpt?.slice(0,150))}</small>`,refLink(r.ref)];
-    return [btn(r.company,"case",r.ref,"","flat company")+`<small>${esc(r.ref)} ${esc(r.theirs)}</small>`,statePill(r),date(r.sent,true),r.settled?"–":date(r.due,true)];
+    const ai=r.has_ai?"<small>KI-Vorschlag vorhanden</small>":pendingAI.has(r.ref)?"<small>KI-Prüfung vorgemerkt</small>":"";
+    return [btn(r.company,"case",r.ref,"","flat company")+`<small>${esc(r.ref)} ${esc(r.theirs)}</small>`,statePill(r)+ai,date(r.sent,true),r.settled?"–":date(r.due,true)];
   }
   $("#rows").innerHTML=(selected.length?`<table><thead><tr>${titles.map(t=>`<th>${t}</th>`).join("")}</tr></thead>
     <tbody>${selected.slice((page-1)*18,page*18).map(r=>`<tr>${cells(r).map((c,i)=>`<td data-label="${titles[i]}"><div>${c}</div></td>`).join("")}</tr>`).join("")}</tbody></table>`:
@@ -208,6 +213,7 @@ function system(){
       `<p>Die Prüfung fragt nur den Versionsstand des Zweigs bei GitHub ab. Für das Update im CT als root ausführen.</p>
       <code class="block">privacy-desk-update</code><p id="update-info"></p>`+
       btn("Auf Updates prüfen","update","","reload","primary"))}</div><div class="stack">
+    ${D.ai.enabled?resourceCard():""}
     ${card("Manuell ausführen",["inbox","daily","weekly","refresh"].map(k=>btn(words[k],"run",k,"play","wide")).join("")+
       "<p>Ein manueller Lauf kann bei aktiver Automatik Standardpost versenden. Das Wochenlimit gilt weiterhin.</p>")}
     ${card("Sicherung & Rückkehr","<p>Vor jedem Update wird im CT eine private Sicherung vorbereitet. Programm und Dienste lassen sich zurücksetzen.</p><code class='block'>privacy-desk-update --rollback</code><p>Versandhistorie vor jeder Datenwiederherstellung abgleichen.</p>")}
@@ -221,7 +227,7 @@ function settings(){
     ${card("Gmail",line("Verbindung",pill(mailText(),mailReady()?"green":""))+line("Zuletzt geprüft",date(D.mail.verified))+
       btnRow(btn("Verbindung testen","test-mail")+(D.mail.configured?btn("Zugang entfernen","remove-mail","","","warn"):"")),btn("Einrichten","setup","1","","flat"))}
     ${card("Lokale KI",line("Modell",esc(D.ai.model||"Aus"))+line("Server",esc(D.ai.enabled?D.ai.endpoint:"–"))+line("Geprüft",date(D.ai_test))+
-      line("Automatische Prüfung",D.ai.automatic?"Nur Kategorie und Status":"Aus"),btn("Bearbeiten","setup","3","","flat"))}
+      line("Automatische Prüfung",D.ai.automatic?(D.ai.automatic_excerpt?"Mit maskiertem Auszug":"Nur Status und Kategorie"):"Aus"),btn("Bearbeiten","setup","3","","flat"))}
     </div><div class="stack">${card("Zeitplan",line("Postfach",s.read_inbox?`Alle ${s.inbox_minutes} Min.`:"Aus")+
       line("Tägliche Prüfung",esc(s.daily_time))+line("Wochenlauf",days[s.weekday]+" · "+esc(s.time))+
       line("Neue Schreiben",s.weekly_limit+" pro Woche")+line("Versand",s.send_automatically?"Automatisch":"Entwürfe")+
@@ -274,16 +280,8 @@ function wizard(){
       "<p>Das Wochenlimit umfasst manuelle und automatische Erstsendungen im Web. Versäumte Termine werden beim nächsten Lauf nachgeholt.</p>"+
       "<p>Formulare, CAPTCHA, Identitätsnachweise und frei formulierte Antworten werden nie automatisch versendet.</p>",icon("time"));
   } else if(step===3){
-    main=toggle("enabled","Lokale KI verwenden",a.enabled)+`<div id="ai-fields" ${a.enabled?"":"hidden"}>
-      ${select("provider","Schnittstelle",[["ollama","Ollama"],["openai","OpenAI-kompatibel · lokal"]],a.provider)}
-      ${field("endpoint","Serveradresse im Heimnetz",a.endpoint,"url")}
-      ${btn("Modelle abrufen","models","","reload")}
-      <label>Modell<select name="model">${option("","Modell wählen",a.model)}${a.model?option(a.model,a.model,a.model):""}</select></label>
-      ${toggle("excerpts","Textauszug bei manueller Prüfung",a.excerpts,"Pseudonymisierte Vorschau vor jeder Übertragung kontrollieren.")}
-      ${toggle("automatic","Sonderfälle automatisch vorprüfen",a.automatic,"Nur Status, Kategorie und Erinnerungskennzeichen. Keine Freitexte, Adressen oder Anhänge.")}</div>`;
-    side=card("Nur im eigenen Netz",note("Wähle einen vertrauenswürdigen Server ohne Cloud-Weiterleitung.")+
-      "<p>Erlaubt sind lokale IP-Adressen und localhost mit Port 11434, 1234, 8000 oder 8080. Localhost bezeichnet den CT selbst.</p>"+
-      "<p>Modelle werden auf deinem KI-Server verwaltet. Vorschläge haben keine Versandberechtigung.</p>",icon("review"));
+    main=aiFields(a);
+    side=aiSide();
   } else {
     main=line("Profil",esc(p.name||"Fehlt"))+line("Gmail",pill(mailText(),mailReady()?"green":""))+
       line("Postfach",s.read_inbox?`Alle ${s.inbox_minutes} Min.`:"Manuell")+line("Fristen",esc(s.daily_time)+" Uhr")+
@@ -302,10 +300,6 @@ function wizard(){
     <div class="columns setup"><article><h2>${title}</h2><p>${intro}</p><form id="wizard">${main}
     <div class="row footer">${step?btn("Zurück","back"):"<span></span>"}<button type="submit" class="primary">${action}${icon("right")}</button></div></form></article>
     <div class="stack">${side}</div></div>`;
-}
-function aiForm(f){
-  return {enabled:f.enabled.checked,provider:f.provider.value,endpoint:f.endpoint.value,
-    model:f.model.value,excerpts:f.excerpts.checked,automatic:f.automatic.checked};
 }
 const fields=["weekly_limit","time","weekday","timezone","read_inbox","daily_time","inbox_minutes","send_automatically","reminders"];
 const scheduleData=s=>Object.fromEntries(fields.map(k=>[k,s[k]]));
@@ -363,7 +357,8 @@ function caseDialog(r){
       (r.law==="gdpr"?decision("Um 2 Monate verlängert","extend"):""))+
       '<details><summary>Frist korrigieren</summary><p>Versandtag und Eingang können abweichen. Bei Feiertagen oder einer anderen bestätigten Frist das Datum selbst wählen.</p>'+
       field("until","Antwort bis","","date",'id="until"')+decision("Datum speichern","deadline")+'</details>'+
-      (r.ai_result?`<h3>KI-Vorschlag · nur Statusdaten</h3><pre>${esc(r.ai_result.analyse)}</pre><pre>${esc(r.ai_result.entwurf)}</pre>${btn("Vorschlag übernehmen","auto-draft")}`:"")+
+      (r.ai_result?`<h3>KI-Vorschlag · ${r.ai_result.with_excerpt?"mit maskiertem Auszug":"nur Statusdaten"}</h3>
+      ${r.ai_result.at?`<small>${esc(r.ai_result.model)} · ${date(r.ai_result.at)} · Angaben und Rechtsgrundlagen prüfen</small>`:""}<pre>${esc(r.ai_result.analyse)}</pre><pre>${esc(r.ai_result.entwurf)}</pre>${btn("Vorschlag übernehmen","auto-draft")}`:"")+
       `<label>Antwortentwurf<textarea maxlength="5000" rows="7" id="draft" placeholder="Antwort prüfen, dann separat speichern …">${esc(r.draft)}</textarea></label>`+
       btnRow((r.suggestion?btn("Textvorlage einsetzen","suggest"):"")+reviewBtn+decision("Entwurf speichern","save")+(r.draft&&mailReady()&&!r.skipped?decision("Freigeben & senden","send","primary"):""))+
       "<small>Nur der gespeicherte Text wird nach deiner Freigabe übermittelt. Keine Anhänge. Platzhalter und Rechtsgrundlagen vor dem Senden prüfen.</small>";
@@ -456,6 +451,7 @@ function draw(){
   navigation();
   $("#page").innerHTML= view==="setup"?wizard():view==="overview"?overview():view==="settings"?settings():view==="system"?system():listPage();
   if($("#rows")) listRows();
+  initAI();
 }
 async function reload(){
   D=await api("desk");
@@ -510,11 +506,23 @@ async function action(key,v){
     case "adopt": restoreCase(preview.answer.entwurf.replaceAll("[NAME]",()=>D.profile.name));break;
     case "suggest": if(!$("#draft").value || confirm("Aktuellen Entwurf durch Textvorlage ersetzen?")) $("#draft").value=current.suggestion; break;
     case "auto-draft": $("#draft").value=current.ai_result.entwurf.replaceAll("[NAME]",()=>D.profile.name);break;
+    case "ai-resources": return showResources();
+    case "ai-test":
+      toast("Test läuft. Der erste Modellstart kann etwas dauern.");
+      await api("ai/test",aiForm($("#wizard").elements));
+      toast("Test mit erfundenem Fall erfolgreich. Antwortformat stimmt.");return showResources();
+    case "ai-select": return applyModel(v);
+    case "ai-load":
+      if(managed($("#wizard").elements)&&confirm(v+" auf dieses Gerät herunterladen? Ollama verbindet sich dafür mit der Modell-Registry.")){
+        monitorDownload(await api("ai/pull",{model:v,confirm:true}));
+      }
+      break;
     case "models": {
       const f=$("#wizard").elements;
+      if(managed(f)) return detectAI();
       const data=await api("ai/models",aiForm(f));
       if(!data.models.length)throw Error("Keine lokalen Modelle gefunden.");
-      f.model.innerHTML=data.models.map(m=>option(m,m,D.ai.model)).join("");toast("Modellliste geladen.");break;
+      chooseModels(f,data.models);toast("Modellliste geladen.");break;
     }
     case "update": {
       const u=await api("system/updates",{});
@@ -545,12 +553,21 @@ document.addEventListener("input",e=>{
 });
 document.addEventListener("change",e=>{
   if(e.target.id==="filter"){filter=e.target.value;page=1;listRows();}
-  if(e.target.name==="enabled") $("#ai-fields").hidden=!e.target.checked;
+  if(!$("#ai-fields")||!e.target.closest("#wizard")) return;
   if(e.target.name==="provider"){
     const f=$("#wizard").elements;
     f.endpoint.value=f.provider.value==="openai"?"http://127.0.0.1:1234":"http://127.0.0.1:11434";
-    f.model.innerHTML=option("","Modell wählen","");
   }
+  const f=$("#wizard").elements;
+  if(["provider","endpoint"].includes(e.target.name)){
+    f.model.innerHTML=option("","Modell wählen","");
+    if(!isLocal(f)) f.guard.value="off";
+    else if(f.guard.value==="off") f.guard.value="local";
+  }
+  syncAI();
+  if(["enabled","provider","endpoint"].includes(e.target.name)) initAI();
+  else if(["guard","min_local_mib","min_host_mib","max_cpu"].includes(e.target.name))
+    showResources().catch(e=>toast(e.message,true));
 });
 for(const k of ["menu","close","reload"]) $("#"+k).innerHTML=icon(k);
 $("#menu").onclick=()=>{document.body.classList.add("expanded");$("#shade").hidden=false;$("#menu").setAttribute("aria-expanded","true");};
