@@ -70,6 +70,8 @@ def configure(cfg, state, schedule, complete=False):
 
 
 def refresh(state):
+    if any(r.get("pending") for r in state["requests"].values()):
+        raise Problem("Liste unverändert. Zuerst unklaren Versand klären.")
     result = roster.load_brokers(state)
     fallback = result.get("from", "").startswith("the list shipped")
     return f"{result['new']} neue Broker" + (" · lokale Liste als Ersatz" if fallback else "")
@@ -107,7 +109,7 @@ def ai_suggestions(cfg, state):
             break
 
 
-def run(task="scheduled"):
+def run(task="scheduled", *, confirm_send=None):
     with control.exclusive():
         cfg, state = control.load(), storage.load()
         plan, now = cfg["schedule"], clock.now()
@@ -122,6 +124,8 @@ def run(task="scheduled"):
             raise Problem("Bitte zuerst das Profil einrichten.")
         auto = not paused(cfg) and plan["send_automatically"]
         may_send = auto and ("weekly" in todo or ("daily" in todo and plan["reminders"]))
+        if may_send and confirm_send is False:
+            raise Problem("Den manuellen Lauf mit Standardversand bitte bestätigen.")
         if may_send and "inbox" not in todo:
             todo.insert(0, "inbox")
         results = []
@@ -142,7 +146,9 @@ def run(task="scheduled"):
                     if key == "weekly":
                         summary = refresh(state)
                         made = cases.prepare(cfg, state)
-                        tracker.prepare_forms(state, plan["weekly_limit"])
+                        waiting_forms = sum(r.get("via") == "form" and r["state"] == "draft"
+                                            for r in state["requests"].values())
+                        tracker.prepare_forms(state, max(0, plan["weekly_limit"] - waiting_forms))
                         pages.write_forms_page(state)
                         pages.write_send_page(state)
                         summary += f" · {made} neue Entwürfe"

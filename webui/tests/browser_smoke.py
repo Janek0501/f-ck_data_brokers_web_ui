@@ -85,6 +85,19 @@ def exercise(test, app, auth):
                         link = f'nav a[href="#{view}"]'
                         click(link)
                         visible(link + "[aria-current]")
+                        if view == "brokers":
+                            visible("#rows tbody tr")
+                            js("document.querySelector('#search').value='example';"
+                               "document.querySelector('#search').dispatchEvent(new Event('input',{bubbles:true}))")
+                        if view == "requests" and width == 1360:
+                            click("[data-value=fdb_write_letters]")
+                            visible("#tool")
+                            js("document.querySelector('#tool [name=limit]').value='1'")
+                            click("#tool button[type=submit]")
+                            visible("#content [data-action=case]")
+                            click("#content [data-action=case]")
+                            visible("#content [data-value=mark]")
+                            click("#close")
                         test.assertTrue(js("return document.body.scrollWidth <= window.innerWidth"), (view, width))
                 client.delete(session)
         finally:

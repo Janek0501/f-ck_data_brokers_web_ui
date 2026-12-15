@@ -2,7 +2,7 @@
 
 ## Erste Einrichtung
 
-1. **Profil** verlangt Name, Absenderadresse und Rechtsraum. Deutschland gehört zur EU-Auswahl. Optionale Orte und weitere E-Mail-Adressen erscheinen in Standardbriefen. Felder leer lassen, die für die Zuordnung nicht benötigt werden. Bei einer reinen Antwortadresse zusätzlich eine bekannte Suchadresse angeben.
+1. **Profil** verlangt Name, Absenderadresse und Rechtsraum. Deutschland gehört zur EU-Auswahl. Optionale Orte und weitere E-Mail-Adressen erscheinen in Standardbriefen. Felder leer lassen, die für die Zuordnung nicht benötigt werden. Die lokale Brokerliste steht nach dem ersten Speichern auch offline bereit. Eine eigene Catch-all-Domain ist nur für manuelle Entwürfe geeignet. Bei einer reinen Antwortadresse zusätzlich eine bekannte Suchadresse angeben.
 2. **Gmail** erfordert dieselbe Adresse wie im Profil, ohne Catch-all. [Bestätigung in zwei Schritten](https://support.google.com/accounts/answer/185839?hl=de) aktivieren und [Google-App-Passwort](https://support.google.com/accounts/answer/185833?hl=de) erstellen. Den 16-stelligen Code im Assistenten hinterlegen. Ein Test meldet sich an SMTP und IMAP an und öffnet INBOX lesend. Es wird keine Testmail zugestellt. Manche Konten unterstützen keine App-Passwörter. Tuta bleibt manuell.
 3. **Automatik** bietet standardmäßig stündlichen Abruf, tägliche Prüfung um 08:00 und sonntags um 03:15 Uhr bis zu 20 neue Erstanschreiben in Europe/Berlin. Zeiten, Wochentag und Intervall sind änderbar.
 4. **Lokale KI** ist optional. Die App lädt keine Modelle. Wenn der PC mit dem Modell ausgeschaltet ist, funktionieren Mail und Fristen weiter.
@@ -40,7 +40,7 @@ Ein lokaler Server kann selbst an Cloud-Dienste weiterleiten. Nur eigene Offline
 
 Die lokale Wissensbasis in `webui/local_ai.py` fasst Art. 5, 12, 15–19, 21 und 77 [DSGVO im Amtsblatt der EU](https://eur-lex.europa.eu/eli/reg/2016/679/oj/deu) zusammen. Bei einer Änderung zuerst Normtext und [EDSA-Leitlinien](https://www.edpb.europa.eu/system/files/documents/2025-09/right-of-access-guidelines-summary_en.pdf) abgleichen, dann Vorlagen, Notizen und Tests gemeinsam anpassen.
 
-Die Oberfläche schätzt die Antwortfrist ab Versand anhand eines Kalendermonats, korrigiert Monatsende und Wochenende. Maßgeblich ist der tatsächliche Eingang. Lokale Feiertage, Identitätszweifel und Einzelumstände werden nicht automatisch abschließend bewertet. Eine begründete Verlängerung um zwei Monate lässt sich nach Prüfung vermerken. Die Erinnerung behauptet keinen Rechtsverstoß. Ob die DSGVO für einen einzelnen ausländischen Broker gilt und die Voraussetzungen der Löschung vorliegen, muss im Einzelfall geklärt werden. Modelltexte sind keine Rechtsberatung.
+Die Oberfläche schätzt die Antwortfrist ab Versand anhand eines Kalendermonats, korrigiert Monatsende und Wochenende. Maßgeblich ist der tatsächliche Eingang. Lokale Feiertage, Identitätszweifel und Einzelumstände werden nicht automatisch abschließend bewertet. Eine begründete Verlängerung um zwei Monate lässt sich nach Prüfung vermerken. Im geöffneten Fall kann man das geschätzte Datum unter **Frist korrigieren** anpassen. Für Ausweisforderungen, Ablehnungen und weitere Sonderfälle steht unter **Textvorlage einsetzen** auch ohne KI eine kurze englische Antwort zur manuellen Prüfung bereit. Die Erinnerung behauptet keinen Rechtsverstoß. Ob die DSGVO für einen einzelnen ausländischen Broker gilt und die Voraussetzungen der Löschung vorliegen, muss im Einzelfall geklärt werden. Modelltexte sind keine Rechtsberatung.
 
 ## Entwicklung und Prüflauf
 

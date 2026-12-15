@@ -2,6 +2,9 @@ import json
 import os
 import shutil
 import smtplib
+import subprocess
+import sys
+from pathlib import Path
 import tempfile
 import threading
 from contextlib import contextmanager
@@ -191,6 +194,36 @@ class DeskTests(Isolated):
                                      headers={"origin": "https://foreign.example.org"}).status_code, 403)
         self.assertEqual(client.post("/api/automation/pause", auth=AUTH, content="").status_code, 415)
         self.assertEqual(client.post("/api/automation/run", auth=AUTH, json={}).status_code, 409)
+
+    def test_user_deadline_and_templates_need_no_ai(self):
+        ref = self.send_one()
+        self.poll.return_value = [{"ref": ref, "kind": "review", "text": "Please upload an identity document."}]
+        automation.run("inbox")
+        path = "/api/cases/" + ref
+        item = client.get(path, auth=AUTH).json()
+        self.assertIn("Article 12(6)", item["suggestion"])
+        self.assertEqual(item["draft"], "")
+        args = {"action": "deadline", "confirm": True, "revision": item["revision"]}
+        self.assertEqual(client.post(path, auth=AUTH, json=dict(args, until="2025-03-19")).status_code, 409)
+        self.assertEqual(client.post(path, auth=AUTH, json=dict(args, until="2026-05-04")).status_code, 200)
+        self.assertEqual(client.get(path, auth=AUTH).json()["due"], stamp("2026-05-04T23:59:59"))
+        self.assertEqual(self.server.send_message.call_count, 1)
+
+    def test_unresolved_smtp_attempt_survives_broker_refresh(self):
+        self.schedule(weekly_limit=1)
+        self.server.send_message.side_effect = TimeoutError()
+        automation.run("weekly")
+        self.assertFalse(automation.run("refresh")["ok"])
+        self.assertTrue(next(iter(storage.load()["requests"].values()))["pending"])
+
+    def test_profile_changes_invalidate_automatic_drafts(self):
+        ref = self.send_one()
+        data = {"name": "New Person", "email": self.address, "place": "eu"}
+        self.assertEqual(client.post("/api/profile", auth=AUTH, json=data).status_code, 409)
+        client.post("/api/automation/pause", auth=AUTH, json={})
+        self.assertEqual(client.post("/api/profile", auth=AUTH, json=data).status_code, 200)
+        self.assertFalse(storage.load()["requests"][ref].get("standard"))
+        self.assertTrue(storage.load()["requests"][ref].get("review"))
 
     def test_limit_applies_to_repeated_runs_and_manual_mail(self):
         self.assertTrue(automation.run("weekly")["ok"])
@@ -402,6 +435,37 @@ class DeskTests(Isolated):
 
 
 class SafetyTests(Isolated):
+    def test_first_profile_bootstraps_real_bundled_list_offline(self):
+        data = {"name": "Example Person", "email": "avery@example.org", "place": "eu"}
+        with patch.object(roster, "load_brokers", side_effect=AssertionError):
+            self.assertEqual(client.post("/api/profile", auth=AUTH, json=data).status_code, 200)
+        state = storage.load()
+        self.assertGreater(len(state["brokers"]), 100)
+        self.assertEqual(cases.prepare(control.load(), state), 20)
+        self.assertTrue(all(cases.eligible(state, r, "request") for r in state["requests"].values()))
+        self.assertEqual(len({r["standard"] for r in state["requests"].values()}), 20)
+
+    def test_gmail_readonly_fetch_with_duplicate_and_valid_confirmation(self):
+        state = storage.load()
+        person.set_profile(state, "Example Person", "avery@gmail.com", "", "", "", "eu")
+        state["brokers"] = {"b": {"name": "Sample", "email": "privacy@example.org"}}
+        r = tracker.prepare(state, 1)[0]
+        tracker.mark_sent(state, [r["ref"]])
+        raw = ("From: sender@example.org\r\nSubject: " + r["ref"] + "\r\nMessage-ID: <msg@example.org>\r\n"
+               "Authentication-Results: mx.google.com; dmarc=pass\r\n\r\nYour information has been deleted.").encode()
+        mailbox = MagicMock()
+        box = mailbox.return_value.__enter__.return_value
+        box.select.return_value = ("OK", [])
+        box.search.return_value = ("OK", [b"1"])
+        box.fetch.return_value = ("OK", [(b"1 (BODY[])", raw)])
+        one = inbound.inbox(state, password="x", gmail=mailbox)
+        self.assertEqual(len(one), 1)
+        self.assertEqual(cases.record(state, one[0]), "done")
+        self.assertEqual(inbound.inbox(state, password="x", gmail=mailbox), [])
+        box.select.assert_called_with("INBOX", readonly=True)
+        self.assertTrue(all("BODY.PEEK" in c.args[1] for c in box.fetch.call_args_list))
+
+
     def test_calendar_deadline_uses_month_end_and_weekend(self):
         for date, expected in [("2026-01-31", "2026-03-02"), ("2028-01-31", "2028-02-29"), ("2026-03-01", "2026-04-01")]:
             self.assertEqual(cases.due_date(stamp(date), "Europe/Berlin"), stamp(expected+"T23:59:59"))
@@ -431,6 +495,24 @@ class SafetyTests(Isolated):
                           {"choices": [{"message": {"content": "not JSON"}}]}]):
             with self.assertRaises(control.Problem):
                 local_ai.analyze(settings, {})
+
+
+@unittest.skipUnless(shutil.which("systemd-analyze") and Path("/tmp").is_dir(), "systemd validation environment required")
+class DeploymentTest(Isolated):
+    def test_ct_units_parse_and_reference_one_timer(self):
+        directory = Path(os.environ["FDB_HOME"])
+        units = Path(__file__).resolve().parents[2] / "deploy" / "proxmox"
+        paths = []
+        for name in ("privacy-desk.service", "privacy-desk-automation.service", "privacy-desk-automation.timer"):
+            text = (units / name).read_text(encoding="utf-8")
+            # Substitute only paths that exist solely on the target CT.
+            text = text.replace("/opt/privacy-desk/.venv/bin/python", sys.executable)
+            text = text.replace("/opt/privacy-desk", str(directory)).replace("/var/lib/fuck_data_brokers", str(directory))
+            path = directory / name
+            path.write_text(text, encoding="utf-8")
+            paths.append(str(path))
+        subprocess.run(["systemd-analyze", "verify", "--man=no", *paths], check=True, timeout=20)
+        self.assertIn("Unit=privacy-desk-automation.service", text)
 
 
 @unittest.skipUnless(shutil.which("chromedriver") and shutil.which("google-chrome"), "Chrome and ChromeDriver required")

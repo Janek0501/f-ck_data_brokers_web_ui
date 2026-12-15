@@ -32,7 +32,10 @@ def row(state, r):
 
 def case(state, r):
     waiting = [m["body"] for m in state.get("mail", []) if m["ref"] == r["ref"]]
-    return {**row(state, r), "revision": cases.revision(state, r), "body": r["body"], "subject": r["subject"],
+    version = cases.revision(state, r)
+    cases.adjust_due(r, control.load()["schedule"])
+    return {**row(state, r), "revision": version, "body": r["body"], "subject": r["subject"],
+            "suggestion": cases.suggestion(r),
             "to": state["brokers"][r["broker"]].get("email"), "form_url": formcheck.request_form(state, r),
             "pending": r.get("pending"), "log": r.get("log", [])[-30:], "ai_result": r.get("ai_result"),
             "excerpt": r.get("excerpt", ""), "draft": r.get("draft_reply", waiting[0] if waiting else ""),

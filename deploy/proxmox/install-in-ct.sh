@@ -132,7 +132,7 @@ IP="$(hostname -I | tr ' ' '\n' | grep -Em1 '^[0-9]+(\.[0-9]+){3}$' || true)"
 install -d -o root -g privacydesk -m 750 "$TLS"
 if [[ ! -s "$TLS/key" || ! -s "$TLS/crt" ]] || ! openssl x509 -checkend 2592000 -noout -in "$TLS/crt" >/dev/null; then
   openssl req -x509 -newkey rsa:3072 -nodes -days 825 -subj '/CN=privacy-desk' \
-    -addext "subjectAltName=DNS:privacy-desk,DNS:localhost,IP:127.0.0.1${IP:+,IP:$IP}" \
+    -addext "basicConstraints=critical,CA:FALSE" -addext "subjectAltName=DNS:privacy-desk,DNS:localhost,IP:127.0.0.1${IP:+,IP:$IP}" \
     -out "$TLS/crt" -keyout "$TLS/key" 2>"$BACK/tls.log"
 fi
 chown root:privacydesk "$TLS/key" "$TLS/crt"

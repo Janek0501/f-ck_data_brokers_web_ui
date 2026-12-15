@@ -3,10 +3,11 @@ from __future__ import annotations
 
 import hmac
 import os
-from typing import Literal
+from datetime import date, datetime, time
+from typing import Any, Literal
+from zoneinfo import ZoneInfo
 from urllib.parse import urlsplit
 from pathlib import Path
-from typing import Any
 
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Query, Request, status
 from fastapi.responses import FileResponse, JSONResponse
@@ -15,7 +16,7 @@ from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from pydantic import BaseModel, ConfigDict, Field
 from starlette.staticfiles import StaticFiles
 
-from fuck_data_brokers import clock, errors, laws, mcp_server, records, replies, storage, tracker
+from fuck_data_brokers import clock, errors, laws, mcp_server, person, records, replies, roster, storage, tracker
 from . import automation, cases, control, local_ai, views
 from .control import AutomationRequest, Input, Problem
 
@@ -172,6 +173,8 @@ def run_tool(name: str, request: ToolRequest, _: str = Depends(require_auth)):
         if name == "fdb_setup":
             if not automation.paused(control.load()):
                 raise Problem("Für eine Profiländerung zuerst die Automatik pausieren.")
+            if any(r.get("standard") for r in state["requests"].values()):
+                raise Problem("Bitte Profil im Einrichtungsassistenten bearbeiten.")
         try:
             result = mcp_server.call_tool(name, request.arguments)
             if name in {"fdb_setup", "fdb_mark_sent", "fdb_form_demands_id", "fdb_chase", "fdb_routine"}:
@@ -237,6 +240,42 @@ def desk():
 @api.get("/brokers")
 def brokers():
     return views.brokers()
+
+
+class Profile(Input):
+    name: str = Field(min_length=1, max_length=160)
+    email: str = Field(min_length=3, max_length=254)
+    place: str
+    email2: str = Field(default="", max_length=900)
+    alias_domain: str = Field(default="", max_length=180)
+    city: str = Field(default="", max_length=120)
+    region: str = Field(default="", max_length=120)
+    country: str = Field(default="", max_length=120)
+    reply_only: bool = False
+
+
+@api.post("/profile")
+def save_profile(form: Profile):
+    with control.exclusive():
+        cfg, state = control.load(), storage.load()
+        if not automation.paused(cfg) or any(r.get("pending") for r in state["requests"].values()):
+            raise Problem("Erst die Automatik pausieren und unklaren Versand klären.")
+        previous = state["profile"]
+        try:
+            person.set_profile(state, **form.model_dump())
+        except errors.Oops:
+            raise Problem("Name, E-Mail-Adressen und Domain prüfen. Bei reiner Antwortadresse ist eine andere Suchadresse erforderlich.") from None
+        if not state["brokers"]:
+            roster.take(state, cases.bundled())
+        if state["profile"] != previous:
+            tracker.redraft(state)
+            # Never silently change what a previous activation authorized.
+            for r in state["requests"].values():
+                if r.get("standard") and r["state"] not in replies.SETTLED:
+                    r.update(standard="", review=True)
+            cases.log(state, "Profil", "Datenschutzprofil gespeichert")
+        storage.save(state)
+    return {"ok": True}
 
 
 class BrokerAction(Input):
@@ -340,11 +379,7 @@ class Run(Input):
 
 @api.post("/automation/run")
 def run_now(form: Run):
-    cfg = control.load()
-    if (form.task in ("all", "daily", "weekly") and not automation.paused(cfg)
-            and cfg["schedule"]["send_automatically"] and not form.confirm_send):
-        raise Problem("Den manuellen Lauf mit Standardversand bitte bestätigen.")
-    return automation.run(form.task)
+    return automation.run(form.task, confirm_send=form.confirm_send)
 
 
 @api.get("/automation/log")
@@ -406,10 +441,11 @@ def detail(ref: str):
 
 
 class Decision(Input):
-    action: Literal["save", "send", "done", "no_record", "wait", "extend", "sent", "not_sent", "mark"]
+    action: Literal["save", "send", "done", "no_record", "wait", "extend", "deadline", "sent", "not_sent", "mark"]
     revision: str
     body: str = Field(default="", max_length=5000)
     confirm: bool = False
+    until: date | None = None
 
 
 @api.post("/cases/{ref}")
@@ -458,6 +494,12 @@ def decide(ref: str, form: Decision):
             if not delivered:
                 raise Problem("Adresse abgelehnt. Bitte Empfänger prüfen.")
             return {"ok": True}
+        elif action == "deadline" and r.get("sent_at") and r["state"] not in replies.SETTLED:
+            zone = ZoneInfo(cfg["schedule"]["timezone"])
+            if not form.until or form.until < datetime.fromtimestamp(r["sent_at"], zone).date():
+                raise Problem("Datum ab Versandtag wählen.")
+            target = datetime.combine(form.until, time(23, 59, 59), tzinfo=zone)
+            r.update(due_at=int(target.timestamp()), calendar_due=True)
         elif action in ("done", "no_record", "wait", "extend") and r.get("sent_at"):
             records.clear_mail(state, lambda item: item["ref"] == ref, sent=False)
             r.update(state=action if action in replies.SETTLED else "acknowledged", review=False, standard="")
@@ -467,7 +509,7 @@ def decide(ref: str, form: Decision):
             r.pop("ai_result", None)
         else:
             raise Problem("Aktion für diese Anfrage nicht möglich.")
-        note = {"save": "Antwortentwurf gespeichert", "not_sent": "Versand ausgeschlossen",
+        note = {"deadline": "Antwortfrist angepasst", "save": "Antwortentwurf gespeichert", "not_sent": "Versand ausgeschlossen",
                 "mark": "Manuell versendet", "done": "Löschung bestätigt", "no_record": "Kein Eintrag",
                 "wait": "Antwort abwarten", "extend": "Verlängerung vermerkt"}[action]
         records.log(r, note)

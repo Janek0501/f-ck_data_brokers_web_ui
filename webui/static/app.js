@@ -52,7 +52,7 @@ const date = (n,short=false) => n ? new Date(n*1000).toLocaleString("de-DE", {
   hour:short?undefined:"2-digit", minute:short?undefined:"2-digit"}) : "–";
 const pill = (text, tone="") => `<span class="pill ${tone}">${esc(text)}</span>`;
 const btn = (label, action, value="", name="", cls="") => `<button type="button" class="${cls}" data-action="${action}" data-value="${esc(value)}">${name?icon(name):""}${esc(label)}</button>`;
-const link = (label,href) => `<a class="button" href="${esc(href)}" target="_blank" rel="noopener noreferrer">${esc(label)} ↗</a>`;
+const link = (label,href) => /^(?:https?:\/\/|\/outbox\/)/i.test(href) ? `<a class="button" href="${esc(href)}" target="_blank" rel="noopener noreferrer">${esc(label)} ↗</a>` : "";
 const btnRow = html => `<div class="buttons">${html}</div>`;
 const card = (title, html, right="") => `<article><div class="row heading"><h2>${esc(title)}</h2>${right}</div>${html}</article>`;
 const empty = text => `<p class="empty">${esc(text)}</p>`;
@@ -244,10 +244,10 @@ function wizard(){
       field("name","Vollständiger Name",p.name,"text",'required autocomplete="name" maxlength="160"')+
       field("email","Absenderadresse",p.email,"email",'required autocomplete="email" placeholder="Gmail-Adresse für die Automatik"')+
       select("place","Rechtsraum",places,p.place||"eu")+
-      `<details ${p.email2||p.city||p.region||p.country?"open":""}><summary>Zusätzliche Angaben · optional</summary>
+      `<details ${p.email2||p.city||p.region||p.country||p.alias_domain?"open":""}><summary>Zusätzliche Angaben · optional</summary>
       ${field("email2","Weitere bekannte E-Mail-Adressen, mit Komma getrennt",p.email2)}
       ${toggle("reply_only","Absender nur für Antworten nutzen",p.reply_only,"Für die Suche werden nur die weiteren E-Mail-Adressen genannt.")}
-      ${field("city","Ort",p.city)}${field("region","Region",p.region)}${field("country","Land",p.country)}</details>`;
+      ${field("alias_domain","Eigene Catch-all-Domain · nur manuelle Entwürfe",p.alias_domain)}<small>Für Gmail leer lassen. Bei einer Catch-all-Domain erhält jeder Broker einen eigenen Alias für den manuellen Versand.</small>${field("city","Ort",p.city)}${field("region","Region",p.region)}${field("country","Land",p.country)}</details>`;
     side=card("Welche Daten gehen raus?",note("Name und E-Mail stehen in der Anfrage. Jede zusätzliche Angabe kann ebenfalls im Schreiben erscheinen.")+
       "<p>Der Rechtsraum bestimmt den Brieftext. Eine Adresse, Telefonnummer oder Ausweiskopie ist hier nicht erforderlich.</p>"+
       "<p>Für die Gmail-Automatik muss die Absenderadresse mit dem Gmail-Konto übereinstimmen.</p>",icon("person"));
@@ -314,8 +314,8 @@ async function advance(form){
   if(step===0){
     const args=Object.fromEntries(Object.entries(data).filter(([k,v])=>k!=="reply_only" && v.trim()));
     if (f.reply_only.checked) args.reply_only="yes";
-    if(!D.schedule.enabled) await tool("fdb_setup",args);
-    else if (["name","email","email2","city","region","country","place","reply_only"].some(k=>
+    if(!D.schedule.enabled) await api("profile",args);
+    else if (["name","email","email2","alias_domain","city","region","country","place","reply_only"].some(k=>
       (args[k]||"")!==(k==="reply_only"?D.profile[k]?"yes":"":D.profile[k]||""))) throw Error("Vor Profiländerungen zuerst die Automatik pausieren.");
   }
   if(step===1) {
@@ -329,15 +329,16 @@ async function advance(form){
     for(const k of ["send_automatically","read_inbox","reminders"]) plan[k]=f[k].checked;
     if(plan.send_automatically && (!plan.read_inbox || D.profile.place!=="eu" || !mailReady())) throw Error("Für den Automatikversand EU-Profil, Gmail-Test und Postfachabruf aktivieren.");
     if(plan.read_inbox&&!mailReady()) throw Error("Gmail zuerst testen oder Postfachabruf deaktivieren.");
-    selectedPlan=plan;
+    selectedPlan={...plan,enabled:D.schedule.enabled};
   }
   if(step===3) await api("ai/settings",aiForm(f));
   if(step===4){
+    if(!D.profile.name) throw Error("Bitte zuerst ein Profil einrichten.");
     await api("automation",{...scheduleData(selectedPlan||D.schedule),enabled:f.activate.checked,complete:true},"PUT");
     selectedPlan=null;
     return go("overview",true);
   }
-  step++; await reload();
+  step++; await reload(); window.scrollTo(0,0);
 }
 function caseDialog(r){
   current=r;
@@ -355,12 +356,16 @@ function caseDialog(r){
   }else if(!r.sent||r.form){
     html+=btnRow((r.form && r.form_url?link("Formular öffnen",r.form_url):"")+decision("Extern versendet","mark")+
       (r.form?btn("Nachweis gefordert","id",r.ref):reviewBtn+(mailReady()&&!r.skipped?decision("Einzeln freigeben & senden","send","primary"):"")));
+   }else if(r.settled && r.review){
+    html+=btnRow(decision("Gelöscht","done")+decision("Kein Eintrag","no_record")+decision("Wieder öffnen","wait"));
   }else if(!r.settled){
     html+=btnRow(decision("Gelöscht","done")+decision("Kein Eintrag","no_record")+decision("Abwarten","wait")+
       (r.law==="gdpr"?decision("Um 2 Monate verlängert","extend"):""))+
+      '<details><summary>Frist korrigieren</summary><p>Versandtag und Eingang können abweichen. Bei Feiertagen oder einer anderen bestätigten Frist das Datum selbst wählen.</p>'+
+      field("until","Antwort bis","","date",'id="until"')+decision("Datum speichern","deadline")+'</details>'+
       (r.ai_result?`<h3>KI-Vorschlag · nur Statusdaten</h3><pre>${esc(r.ai_result.analyse)}</pre><pre>${esc(r.ai_result.entwurf)}</pre>${btn("Vorschlag übernehmen","auto-draft")}`:"")+
       `<label>Antwortentwurf<textarea maxlength="5000" rows="7" id="draft" placeholder="Antwort prüfen, dann separat speichern …">${esc(r.draft)}</textarea></label>`+
-      btnRow(reviewBtn+decision("Entwurf speichern","save")+(r.draft&&mailReady()&&!r.skipped?decision("Freigeben & senden","send","primary"):""))+
+      btnRow((r.suggestion?btn("Textvorlage einsetzen","suggest"):"")+reviewBtn+decision("Entwurf speichern","save")+(r.draft&&mailReady()&&!r.skipped?decision("Freigeben & senden","send","primary"):""))+
       "<small>Nur der gespeicherte Text wird nach deiner Freigabe übermittelt. Keine Anhänge. Platzhalter und Rechtsgrundlagen vor dem Senden prüfen.</small>";
   }
   html+=`<details><summary>Verlauf</summary>${r.log.map(entry=>`<p>${esc(entry)}</p>`).join("")}</details>`;
@@ -371,13 +376,15 @@ async function openCase(ref){
 }
 async function decide(action){
   const r=current, body=$("#draft")?.value||"";
-  const prompt={send:`Genau diese Nachricht von ${D.profile.email} an ${r.to} senden? Auch bei pausierter Automatik wird sie jetzt verschickt.`,
+  const until=action==="deadline"?$("#until").value:null;
+  if(action==="deadline"&&!until) throw Error("Bitte ein Datum wählen.");
+  const prompt={deadline:"Antwortfrist für diesen Vorgang ändern?",send:`Genau diese Nachricht von ${D.profile.email} an ${r.to} senden? Auch bei pausierter Automatik wird sie jetzt verschickt.`,
     sent:"Verbindlich als bereits gesendet vermerken?",not_sent:"Sicher, dass Gmail diese Nachricht nicht angenommen hat?",
     mark:"Externen Versand als erledigt vermerken?",extend:"Begründete Verlängerung auf insgesamt drei Monate vermerken?",
     wait:"Als wartend markieren und den bisherigen Antwortentwurf verwerfen?",done:"Löschung als bestätigt vermerken?",
     no_record:"Als „kein Eintrag“ abschließen?"};
   if(action!=="save"&&!confirm(prompt[action])) return;
-  await api("cases/"+encodeURIComponent(r.ref),{action,revision:r.revision,body,confirm:action!=="save"});
+  await api("cases/"+encodeURIComponent(r.ref),{action,revision:r.revision,body,until,confirm:action!=="save"});
   await reload();
   if(action==="save") await openCase(r.ref);
   else $("#modal").close();
@@ -473,7 +480,7 @@ async function go(target,refresh=false){
 async function action(key,v){
   switch(key){
     case "go": return go(v,true);
-    case "setup": step=Number(v||0); view="setup"; selectedPlan=null; draw(); break;
+    case "setup": step=Number(v||0); view="setup"; selectedPlan=null; draw(); window.scrollTo(0,0); break;
     case "back": step--; draw(); break;
     case "no-mail":
       selectedPlan={...D.schedule,send_automatically:false,read_inbox:false,reminders:false};
@@ -501,6 +508,7 @@ async function action(key,v){
     case "analyze": return analyze();
     case "return": return restoreCase(formBeforeAI);
     case "adopt": restoreCase(preview.answer.entwurf.replaceAll("[NAME]",()=>D.profile.name));break;
+    case "suggest": if(!$("#draft").value || confirm("Aktuellen Entwurf durch Textvorlage ersetzen?")) $("#draft").value=current.suggestion; break;
     case "auto-draft": $("#draft").value=current.ai_result.entwurf.replaceAll("[NAME]",()=>D.profile.name);break;
     case "models": {
       const f=$("#wizard").elements;

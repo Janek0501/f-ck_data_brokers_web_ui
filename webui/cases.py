@@ -4,6 +4,7 @@ from __future__ import annotations
 import calendar
 import hashlib
 import json
+import os
 import re
 import smtplib
 from copy import deepcopy
@@ -28,7 +29,6 @@ def log(state, action, summary, ok=True, ref=""):
 def persist(state):
     storage.save(state)
     with (storage.home() / "state.json").open("rb") as file:
-        import os
         os.fsync(file.fileno())
     control.sync_directory()
 
@@ -62,6 +62,32 @@ def attention(r):
                 or (overdue(r) and r.get("reminded") and clock.now() > r["reminded"] + 14 * clock.DAY))
 
 
+def suggestion(r):
+    """Short, deliberately neutral options for human review, never a queue item."""
+    if r["law"] != "gdpr" or not r.get("sent_at") or r["state"] in replies.SETTLED:
+        return ""
+    options = {
+        "wants_id": "Please explain the reasonable doubts about my identity and which additional information "
+                    "is necessary under Article 12(6) GDPR. Can you verify me via this existing channel "
+                    "or offer a less intrusive alternative to an identity document?",
+        "wants_details": "Please explain which additional detail is strictly necessary to process my request "
+                         "and whether you can match the information already provided (Article 5(1)(c) GDPR).",
+        "refused": "Please explain the specific reasons for not acting on my request, including any applicable "
+                   "exception, and the complaint and judicial remedies available under Article 12(4) GDPR.",
+        "use_form": "Please let me know whether you can process my request through this existing channel. "
+                    "If a form is necessary, please explain why and identify the minimum required fields.",
+        "extension": "Please clarify the reason for the extension and the expected response date "
+                     "in light of Article 12(3) GDPR.",
+        "unclear": "Please clarify which parts of my request have been addressed and which are still pending.",
+    }
+    text = options.get(r.get("category"))
+    if not text and overdue(r):
+        text = "Could you please confirm receipt and let me know the current status of my request?"
+    if not text:
+        return ""
+    return "Dear privacy team,\n\nRegarding " + r["ref"] + ",\n" + text + "\n\nThank you."
+
+
 def categorize(text, learned):
     # Risk indicators take precedence over a greeting or receipt confirmation.
     for pattern, kind in [
@@ -88,7 +114,7 @@ def record(state, item):
     kind = item["kind"]
     if text:
         text = replies.without_our_words(text, replies.our_letters(state, r))
-        kind = categorize(text[:12000], state.get("learned", ()))
+        kind = categorize(text, state.get("learned", ())) if len(text) <= 12000 else "unclear"
         if len(set(re.findall(r"req-[0-9a-f]{8}", text.lower())) - {ref}):
             kind = "unclear"
         number = replies.their_ref(text, text)
@@ -97,7 +123,7 @@ def record(state, item):
     excerpt = local_ai.redact(text, state["profile"]) if text else ""
     r.update(category=kind, excerpt=excerpt)
     r.pop("ai_result", None)
-    if r.get("pending") or r.get("review") or (r["state"] in replies.SETTLED and kind not in replies.SETTLED):
+    if r.get("pending") or r.get("review") or (r["state"] in replies.SETTLED and kind != r["state"]):
         r["review"] = True
     elif kind in replies.SETTLED:
         records.clear_mail(state, lambda m: m["ref"] == ref, sent=False)
@@ -198,7 +224,8 @@ def eligible(state, r, label):
         expected = templates.first_letter(profile, state["brokers"][r["broker"]], r["law"], r["ref"])
         return r["state"] == "draft" and not r.get("sent_at") and expected == (r["subject"], r["body"])
     return (label == "reminder" and r["state"] in ("sent", "acknowledged") and not r.get("reminded")
-            and r.get("category", "received") == "received" and overdue(r))
+            and r.get("category", "received") == "received" and overdue(r)
+            and r["subject"] == templates.first_letter(profile, state["brokers"][r["broker"]], r["law"], r["ref"])[0])
 
 
 def revision(state, r):
@@ -239,6 +266,8 @@ def deliver(server, cfg, state, r, label, body=None):
             not addresses.plain_domain(address) or broker.get("unseen") or r["broker"] in state.get("skip", [])
             or r.get("owner", sender) != sender or r["state"] in replies.SETTLED or records.form_waiting(r)):
         raise Problem("Empfänger oder Status ungeeignet. Bitte den Vorgang manuell prüfen.")
+    if label == "request" and (r["state"] != "draft" or r.get("sent_at")):
+        raise Problem("Diese Anfrage wurde bereits verschickt.")
     if label == "request" and first_count(state, plan) >= plan["weekly_limit"]:
         raise Problem("Wochenlimit erreicht.")
     subject = r["subject"]
