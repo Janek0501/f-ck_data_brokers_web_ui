@@ -18,7 +18,7 @@ from zoneinfo import ZoneInfo
 from fuck_data_brokers import (addresses, clock, inbound, outbound, person, records, registry,
                                 replies, storage, templates, tracker)
 
-from . import control, local_ai
+from . import control, disclosures, local_ai
 from .control import Problem
 
 
@@ -69,6 +69,8 @@ def suggestion(r, language="en"):
     if r["law"] != "gdpr" or not r.get("sent_at") or r["state"] in replies.SETTLED:
         return ""
     options = {
+        "retention": "Please specify the legal basis, categories retained, retention period and the uses restricted "
+                     "during that period. Please erase any records that are no longer required.",
         "wants_id": "Please explain the reasonable doubts about my identity and which additional information "
                     "is necessary under Article 12(6) GDPR. Can you verify me via this existing channel "
                     "or offer a less intrusive alternative to an identity document?",
@@ -84,6 +86,7 @@ def suggestion(r, language="en"):
     }
     if language == "de":
         choices = {
+            "retention": "Welche Rechtsgrundlage, Datenarten und Fristen gelten für die Aufbewahrung? Welche Nutzungen sind gesperrt? Bitte löschen Sie alle nicht mehr erforderlichen Daten.",
             "wants_id": "Welche begründeten Zweifel an meiner Identität bestehen nach Art. 12 Abs. 6 DSGVO? Bitte prüfen Sie eine Bestätigung über diesen Kontaktweg ohne Ausweiskopie.",
             "wants_details": "Welche Angaben benötigen Sie zwingend? Können Sie die Anfrage anhand der vorhandenen Informationen zuordnen?",
             "refused": "Bitte nennen Sie die konkreten Gründe für Ihre Entscheidung und die Beschwerdemöglichkeiten und Rechtsbehelfe gemäß Art. 12 Abs. 4 DSGVO.",
@@ -104,6 +107,7 @@ def suggestion(r, language="en"):
 def categorize(text, learned):
     # Risk indicators take precedence over a greeting or receipt confirmation.
     for pattern, kind in [
+        (r"aufbewahrungs(?:pflicht|frist|zeit|dauer)|gesetzlich.{0,50}aufbewahr|statutory retention|legal retention|retention (?:period|requirement|obligation)|required (?:by law )?to retain", "retention"),
         (r"not (?:yet )?(?:been )?(?:removed|deleted|erased)|no deletion|never deleted|nicht (?:vollständig )?gelöscht|nicht entfernt|teilweise gelöscht|partially deleted|unable to (?:delete|remove)", "unclear"),
         (r"personalausweis|ausweiskopie|identit[äa]tsnachweis|reisepass|\bpassport\b|photo id|identity document", "wants_id"),
         (r"geburtsdatum|anschrift|date of birth|further personal|weitere (angaben|daten)", "wants_details"),
@@ -142,6 +146,9 @@ def record(state, item):
         if number:
             r.setdefault("their_ref", number)
     excerpt = local_ai.redact(text, state["profile"]) if text else ""
+    if r.pop("supplement", None):
+        r.pop("draft_reply", None)
+        r["review"] = True
     r.update(category=kind, excerpt=excerpt)
     r.pop("ai_result", None)
     r.pop("ai_retry", None)
@@ -248,10 +255,18 @@ def new_recipients(state, plan, limit):
     return candidates
 
 
+def permitted(state, r, plan):
+    if r.get("disclosure"):
+        key = r["broker"]
+        return (plan["scope"] == "approved" and state.get("approved", {}).get(key) == r.get("standard")
+                and disclosures.valid(state, r) and disclosures.can_select(state, r))
+    return allowed(state, r["broker"], plan)
+
+
 def automatic_items(state, plan, label):
     result, seen = [], set()
     for r in state["requests"].values():
-        if not eligible(state, r, label) or not allowed(state, r["broker"], plan):
+        if not eligible(state, r, label) or not permitted(state, r, plan):
             continue
         if r["standard"] not in seen:
             result.append(r)
@@ -294,6 +309,8 @@ def eligible(state, r, label):
             or r.get("answers") or any(m["ref"] == r["ref"] for m in state.get("mail", []))):
         return False
     if label == "request":
+        if r.get("disclosure"):
+            return r["state"] == "draft" and not r.get("sent_at") and disclosures.valid(state, r)
         expected = templates.first_letter(profile, state["brokers"][r["broker"]], r["law"], r["ref"])
         return r["state"] == "draft" and not r.get("sent_at") and expected == (r["subject"], r["body"])
     return (label == "reminder" and r["state"] in ("sent", "acknowledged") and not r.get("reminded")
@@ -320,6 +337,8 @@ def finish(state, r, plan):
     else:
         records.clear_mail(state, lambda m: m["ref"] == r["ref"], sent=False)
         r.update(state="answered", review=False, standard="")
+        if r.get("supplement"):
+            r.setdefault("shared", []).append(r.pop("supplement"))
         r.pop("draft_reply", None)
         r.pop("ai_result", None)
     r["last_delivery"] = item["at"]
@@ -347,20 +366,28 @@ def deliver(server, cfg, state, r, label, body=None):
         raise Problem("Unbekanntes Referenzformat. Bitte manuell prüfen.")
     if label == "request":
         expected = templates.minimal(r["ref"], state["profile"].get("letter_language"))
-        if (r["subject"], body or r["body"]) != expected or not minimal_case(state, r):
+        standard = (r["subject"], body or r["body"]) == expected and minimal_case(state, r) and not r.get("disclosure")
+        enriched = (disclosures.can_select(state, r) and disclosures.valid(state, r)
+                    and (body is None or body == r["body"]))
+        if not (standard or enriched):
             raise Problem("Dieses Schreiben enthält zusätzliche Daten oder betrifft ein Konto. Bitte manuell prüfen.")
     subject = r["subject"]
     if label == "reminder":
-        if not minimal_case(state, r) or not eligible(state, r, label) or not allowed(state, r["broker"], plan):
+        if not eligible(state, r, label) or not permitted(state, r, plan):
             raise Problem("Empfänger oder Status ungeeignet. Bitte den Vorgang manuell prüfen.")
         subject, body = templates.minimal(r["ref"], state["profile"].get("letter_language"), True)
     if label == "reply":
         canned = suggestion(r, state["profile"].get("letter_language"))
-        if not plan["custom_replies"] and (not canned or body != canned):
+        supplement = (r.get("supplement") and disclosures.can_select(state, r) and
+                      disclosures.valid(state, r, reply=True) and body == r.get("draft_reply"))
+        if r.get("supplement") and not supplement:
+            raise Problem(disclosures.STALE)
+        if not supplement and not plan["custom_replies"] and (not canned or body != canned):
             raise Problem("Freie Antworten sind gesperrt. Unveränderte Textvorlage verwenden.")
-        if not body or (body != canned and unsafe_reply(body, state["profile"])):
+        if not body or (not supplement and body != canned and unsafe_reply(body, state["profile"])):
             raise Problem("Mögliche private Angaben oder Platzhalter im Text. Vor dem Versand entfernen.")
-        subject = "Re: Privacy request [" + r["ref"] + "]"
+        subject = (disclosures.render(r["ref"], r["supplement"], True)[0] if supplement
+                   else "Re: Privacy request [" + r["ref"] + "]")
     message = outbound.make_email({"email": sender}, address, subject, body or r["body"])
     message["Date"] = formatdate()
     message["Message-ID"] = "<" + secrets.token_hex(18) + "@" + sender.split("@")[1] + ">"

@@ -17,7 +17,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from starlette.staticfiles import StaticFiles
 
 from fuck_data_brokers import addresses, clock, errors, formcheck, laws, mcp_server, person, records, replies, roster, storage, tracker
-from . import ai_resources, automation, cases, control, local_ai, monitor, ollama_manager, views
+from . import ai_resources, automation, cases, control, disclosures, local_ai, monitor, ollama_manager, tasks, views
 from .control import AutomationRequest, Input, Problem
 
 BASE = Path(__file__).resolve().parent
@@ -254,13 +254,18 @@ def monitor_view():
 
 
 @api.put("/monitor")
-def monitor_save(form: monitor.Watch):
+def monitor_save(form: monitor.WatchEdit):
     return monitor.configure(form)
 
 
 @api.post("/monitor/check")
 def monitor_check():
     return monitor.run(manual=True)
+
+
+@api.post("/tasks")
+def edit_task(form: tasks.Edit):
+    return tasks.edit(form)
 
 
 @api.post("/monitor/add")
@@ -271,6 +276,11 @@ def monitor_add(form: monitor.Finding):
 @api.post("/monitor/resolve")
 def monitor_resolve(form: monitor.Resolve):
     return monitor.record(form)
+
+
+@api.post("/monitor/prune")
+def monitor_prune():
+    return monitor.prune()
 
 
 @api.post("/monitor/clear")
@@ -286,7 +296,7 @@ class Profile(Input):
     name: str = Field(min_length=1, max_length=160)
     email: str = Field(min_length=3, max_length=254)
     place: str
-    email2: str = Field(default="", max_length=900)
+    email2: str = Field(default="", max_length=5200)
     alias_domain: str = Field(default="", max_length=180)
     city: str = Field(default="", max_length=120)
     region: str = Field(default="", max_length=120)
@@ -302,6 +312,7 @@ def save_profile(form: Profile):
         if not automation.paused(cfg) or any(r.get("pending") for r in state["requests"].values()):
             raise Problem("Erst die Automatik pausieren und unklaren Versand klären.")
         previous = state["profile"]
+        form.email2 = disclosures.normalize_extra(form.email2, form.email)
         try:
             person.set_profile(state, **form.model_dump(exclude={"letter_language"}))
             state["profile"]["letter_language"] = form.letter_language
@@ -313,9 +324,16 @@ def save_profile(form: Profile):
             if not previous or previous["email"] != state["profile"]["email"]:
                 state.pop("approved", None)
                 state.pop("monitor", None)
+            elif disclosures.profile_addresses(previous) != disclosures.profile_addresses(state["profile"]):
+                monitor.remove_unknown_accounts(state)
             tracker.redraft(state)
             # Never silently change what a previous activation authorized.
             for r in state["requests"].values():
+                if not r.get("sent_at") and r.pop("disclosure", None):
+                    state.get("approved", {}).pop(r["broker"], None)
+                if r.pop("supplement", None):
+                    r.pop("draft_reply", None)
+                    r["review"] = True
                 if r.get("standard") and r["state"] not in replies.SETTLED:
                     r.update(standard="", review=True)
             cases.log(state, "Profil", "Datenschutzprofil gespeichert")
@@ -358,6 +376,11 @@ def broker_action(form: BrokerAction):
     return {"ok": True}
 
 
+@api.post("/brokers/letter")
+def broker_letter(form: disclosures.Selection):
+    return disclosures.review(form)
+
+
 class Permission(Input):
     key: str
     recipient: str
@@ -372,11 +395,20 @@ def approve(form: Permission):
         if not broker or not state.get("profile") or form.recipient != broker.get("email"):
             raise Problem("Empfänger geändert. Liste aktualisieren.")
         if form.allow:
-            if views.channels(state)[form.key] not in ("available", "approved"):
+            if state["profile"].get("reply_only") or views.channels(state)[form.key] not in ("available", "approved"):
                 raise Problem("Empfänger nicht für die Automatik geeignet.")
             state.setdefault("approved", {})[form.key] = form.recipient
         else:
             state.get("approved", {}).pop(form.key, None)
+            for request in state["requests"].values():
+                if request["broker"] != form.key or request.get("sent_at") or not request.get("standard"):
+                    continue
+                if request.get("pending"):
+                    raise Problem("Bitte zuerst unklaren Versand klären.")
+                request.update(standard="", review=True)
+                if request.pop("disclosure", None):
+                    from fuck_data_brokers import templates
+                    request["subject"], request["body"] = templates.minimal(request["ref"], state["profile"].get("letter_language"))
         cases.log(state, "Broker", "Empfänger freigegeben" if form.allow else "Freigabe zurückgenommen")
         storage.save(state)
     return {"ok": True}
@@ -550,7 +582,7 @@ class Decision(Input):
     action: Literal["save", "send", "done", "no_record", "wait", "extend", "deadline", "sent", "not_sent", "mark",
                     "verified", "reappeared", "minimal"]
     revision: str
-    body: str = Field(default="", max_length=5000)
+    body: str = Field(default="", max_length=8000)
     confirm: bool = False
     until: date | None = None
 
@@ -581,11 +613,14 @@ def decide(ref: str, form: Decision):
             r.update(standard="", review=False)
         elif action == "minimal" and r["state"] == "draft" and not r.get("sent_at") and cases.minimal_case(state, r):
             from fuck_data_brokers import templates
+            r.pop("disclosure", None)
             r["subject"], r["body"] = templates.minimal(ref, state["profile"].get("letter_language"))
             r.update(standard="", review=True, owner=state["profile"]["email"].lower())
         elif action == "save":
             if not form.body or not r.get("sent_at") or r["state"] in replies.SETTLED:
                 raise Problem("Antworttext und offene Anfrage erforderlich.")
+            if form.body != r.get("draft_reply"):
+                r.pop("supplement", None)
             r.update(draft_reply=form.body, review=True)
         elif action == "send":
             initial = r["state"] == "draft" and not r.get("sent_at")
@@ -642,6 +677,7 @@ def decide(ref: str, form: Decision):
             if action == "extend":
                 r.update(due_at=cases.due_date(r["sent_at"], cfg["schedule"]["timezone"], 3), calendar_due=True)
             r.pop("draft_reply", None)
+            r.pop("supplement", None)
             r.pop("ai_result", None)
         else:
             raise Problem("Aktion für diese Anfrage nicht möglich.")

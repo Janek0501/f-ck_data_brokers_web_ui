@@ -9,6 +9,8 @@ Die deutsch- und englischsprachige Weboberfläche ergänzt die ursprüngliche CL
 
 Beim ersten Start und bei der Migration älterer Einstellungen bleibt der Versand pausiert. Der Assistent bietet bis zu 20 neue EU-Standardanfragen je Kalenderwoche an. Die Automatik verwendet standardmäßig nur einzeln freigegebene Empfänger. Eine Anfrage macht die Absenderadresse sichtbar. Für freie Antworten und KI-Entwürfe sind eine eigene Einstellung und die Einzelfreigabe nötig. **Beim ersten Umstieg den neuen Installer aus dem geprüften Klon direkt ausführen.** Ein früherer Updater kann noch unverschlüsselte Sicherungen erstellen.
 
+**Frühere Adressen** bleiben zunächst lokal im Profil. Bei EU-Brokern wählst du pro Schreiben aus, ob der Empfänger einzelne Adressen oder deinen Namen erfährt. **Meine Aufgaben** sammelt Sonderfälle, Nachprüfungen und Fundhinweise. Die öffentliche Leckliste bleibt von der freiwilligen, kostenpflichtigen HIBP-Adressprüfung getrennt.
+
 [English setup and limitations](docs/privacy-check.md#english-guide) · The web service uses encrypted data and a dedicated directory. Use the new installer directly for the first upgrade. Keep the key separate from the archive and protect old backups.
 
 Die folgenden englischen Abschnitte beschreiben die ursprüngliche Kommandozeile und deren eigene Versandregeln.

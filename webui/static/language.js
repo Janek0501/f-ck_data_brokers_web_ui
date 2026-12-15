@@ -42,6 +42,18 @@ const englishRules={
   77:"You may lodge a complaint with a supervisory authority, including where you live or work or where the alleged violation occurred."
 };
 const messages = new Map([
+  ["Bis zu 20 weitere gültige Adressen ohne die Absenderadresse eintragen.", "Enter up to 20 valid additional addresses, excluding the sender."],
+  ["Vor dem Entfernen des Schlüssels alle Adressen abwählen.", "Deselect all addresses before removing the key."],
+  ["Für den persönlichen Abgleich ist ein HIBP-Schlüssel mit K-Anonymität nötig.", "A HIBP key supporting k-anonymity is required for address checks."],
+  ["Bitte den Abgleich eigener Adressen per Hash-Präfix bestätigen.", "Confirm hash prefix checks for your own addresses."],
+  ["HIBP-Limit erreicht. Bitte den nächsten Prüfzeitpunkt abwarten.", "HIBP rate limit reached. Wait until the next check is due."],
+  ["Ungültiger HIBP-API-Schlüssel. Bitte den Schlüssel im HIBP-Konto prüfen.", "Invalid HIBP API key. Check your key in your HIBP account."],
+  ["Kurztitel prüfen. Maximal 200 eigene Aufgaben.", "Check the title. Up to 200 personal tasks are allowed."],
+  ["Aufgabe inzwischen geändert. Bitte neu laden.", "This task has changed. Please reload."],
+  ["Bitte die Aufgabe am zugehörigen Vorgang bearbeiten.", "Handle this task in the linked case."],
+  ["Daten oder Einstellungen geändert. Bitte Vorschau neu öffnen.", "Data or settings have changed. Reopen the preview."],
+  ["Nur eigene, im Profil gespeicherte Adressen und den geprüften Profilnamen auswählen.", "Select only your own saved addresses and verified profile name."],
+  ["Schreiben vorbereitet", "Letter prepared"],
   ["Bitte die geschützte Vorgangsansicht verwenden.", "Use the protected case view."],
   ["Unbekannte Aktion", "Unknown action"],
   ["Versand erfordert eine ausdrückliche Bestätigung.", "Delivery requires explicit confirmation."],

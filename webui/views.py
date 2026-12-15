@@ -7,7 +7,7 @@ from collections import Counter
 
 from fuck_data_brokers import addresses, clock, formcheck, records, replies, storage, templates
 
-from . import ai_queue, ai_resources, automation, cases, control, local_ai, monitor, ollama_manager
+from . import ai_queue, ai_resources, automation, cases, control, disclosures, local_ai, monitor, ollama_manager, tasks
 
 
 def summary(cfg, state):
@@ -51,7 +51,7 @@ def channels(state):
             kind = "started"
         elif not b.get("email") and addresses.form_url(b):
             kind = "forms"
-        elif (profile.get("place") != "eu" or profile.get("alias_domain") or profile.get("reply_only")
+        elif (profile.get("place") != "eu" or profile.get("alias_domain")
               or not cases.usable(state, k) or b["email"] in taken):
             kind = "manual"
         else:
@@ -80,7 +80,8 @@ def progress(state, plan, rows):
                         "empty": sum(r["state"] == "no_record" and start < (r["closed"] or 0) <= end for r in rows)})
     return {"channels": dict(breakdown), "history": history, "catalog": len(state["brokers"]),
             "contacted": len({r["broker"] for r in state["requests"].values() if r.get("sent_at")}),
-            "ready": breakdown["approved"] + (breakdown["available"] if plan["scope"] == "catalog" else 0),
+            "ready": len(cases.automatic_items(state, plan, "request")) + breakdown["approved"]
+                     + (breakdown["available"] if plan["scope"] == "catalog" else 0),
             "checked": sum(bool(r["verified"]) for r in active),
             "recheck": sum(bool(r.get("check_due")) for r in active),
             "new_findings": monitor.view(state)["open"],
@@ -97,8 +98,11 @@ def case(state, r):
     suitable = cases.minimal_case(state, r) and r["broker"] not in state.get("skip", [])
     standard = (r["subject"], r["body"]) == templates.minimal(r["ref"], state["profile"].get("letter_language"))
     previous = r.get("verified_at") or r.get("closed_at")
-    return {"recheck": previous + plan["recheck_days"] * clock.DAY if previous else clock.now(),
-            "can_repeat": suitable, "mail_safe": suitable and standard,
+    can_select = disclosures.can_select(state, r)
+    return {"key": r["broker"], "can_select": can_select, "supplement": bool(can_select and disclosures.valid(state, r, True)),
+            "shared": r.get("shared", []), "disclosure": r.get("disclosure"),
+            "recheck": previous + plan["recheck_days"] * clock.DAY if previous else clock.now(),
+            "can_repeat": suitable, "mail_safe": (suitable and standard and not r.get("disclosure")) or (can_select and disclosures.valid(state, r)),
             "can_minimize": suitable and not standard and not r.get("sent_at") and r["state"] == "draft",
             **row(state, r), "revision": version, "body": r["body"], "subject": r["subject"],
             "suggestion": cases.suggestion(r, state["profile"].get("letter_language")),
@@ -113,10 +117,13 @@ def delivery_preview(state, plan):
     if not state.get("profile") or not plan["send_automatically"]:
         return []
     available = max(0, plan["weekly_limit"] - plan["used"])
-    initial = [r["broker"] for r in cases.automatic_items(state, plan, "request")[:available]]
+    automatic = cases.automatic_items(state, plan, "request")[:available]
+    disclosures_by_key = {r["broker"]: r.get("disclosure") for r in automatic if r.get("disclosure")}
+    initial = [r["broker"] for r in automatic]
     initial.extend(cases.new_recipients(state, plan, available - len(initial)))
     reminders = cases.automatic_items(state, plan, "reminder")[:20] if plan["reminders"] else []
-    return [{"name": state["brokers"][key]["name"], "email": state["brokers"][key]["email"], "kind": kind}
+    return [{"name": state["brokers"][key]["name"], "email": state["brokers"][key]["email"], "kind": kind,
+             "disclosure": disclosures_by_key.get(key) if kind == "initial" else None}
             for kind, keys in (("initial", initial), ("reminder", [r["broker"] for r in reminders])) for key in keys]
 
 
@@ -151,6 +158,8 @@ def desk():
             "ai_queue": ai_queue.summary(cfg, state), "ai_catalog": ollama_manager.CATALOG,
             "second_ai": bool(os.getenv("FDB_SECOND_AI_URL") and os.getenv("FDB_SECOND_AI_MODEL")),
             "ai_test": cfg.get("ai_test"), "counts": counts, "rows": rows, "system": system, "progress": report,
+            "alias_coverage": disclosures.coverage(state),
+            "tasks": tasks.view(state, rows, plan, report["channels"]),
             "delivery_preview": delivery_preview(state, plan),
             "inbox": state.get("inbox", []), "activity": state.get("activity", []),
             "law": local_ai.RULES, "source": local_ai.SOURCE}

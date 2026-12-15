@@ -54,7 +54,7 @@ def configure(cfg, state, schedule, complete=False):
             if not cfg["mail"].get("verified") or cfg["mail"].get("error"):
                 raise Problem("Bitte zuerst Gmail erfolgreich testen.")
         if plan["send_automatically"] and (not plan["read_inbox"] or state["profile"]["place"] != "eu"
-                                             or state["profile"].get("reply_only")):
+                                             or (state["profile"].get("reply_only") and plan["scope"] != "approved")):
             raise Problem("Automatischer Versand braucht ein EU-Profil mit nutzbarer Absenderadresse und Postfachprüfung.")
         if paused(cfg) or cfg["schedule"] != plan:
             cfg["since"] = clock.now()

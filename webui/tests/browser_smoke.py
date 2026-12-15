@@ -68,6 +68,7 @@ def exercise(test, app, auth):
                 visible('#wizard [name="name"]')
                 js("document.querySelector('[name=name]').value='Example Person';"
                    "document.querySelector('[name=email]').value='person@example.org'")
+                js("document.querySelector('[name=email2]').value='old@example.org, second@example.net'")
                 click("#wizard [type=submit]")
                 click("[data-action=no-mail]")
                 visible("[name=weekly_limit]")
@@ -92,17 +93,29 @@ def exercise(test, app, auth):
                 visible(".stats")
                 for width in (1360, 390):
                     post("/window/rect", width=width, height=890)
-                    for view in ("progress", "monitor", "brokers", "requests", "inbox", "review", "activity", "settings", "system", "overview"):
+                    for view in ("tasks", "progress", "monitor", "brokers", "requests", "inbox", "review", "activity", "settings", "system", "overview"):
                         if width < 980:
                             click("#menu")
                         link = f'nav a[href="#{view}"]'
                         click(link)
                         visible(link + "[aria-current]")
+                        if view == "tasks":
+                            visible("#own-task")
+                            if width == 1360:
+                                js("document.querySelector('#own-task [name=title]').value='Example case'")
+                                click("#own-task [type=submit]")
+                                visible("[data-action=task-remove]")
+                                click("[data-action=task-remove] + [data-action=task-defer]")
+                                visible("[data-action=task-restore]")
+                                click("[data-action=task-restore]")
+                                visible("[data-action=task-remove] + [data-action=task-defer]")
                         if view == "progress":
                             visible("[data-action=export-counts]")
                             test.assertEqual(js("return document.querySelectorAll('.history-row:not(.legend)').length"), 8)
                         if view == "monitor":
                             visible("#watch")
+                            test.assertEqual(js("return document.querySelectorAll('#watch [name=account]').length"), 3)
+                            visible("#watch [name=api_key]")
                             test.assertFalse(js("return !!document.querySelector('#watch input:checked')"))
                             if width == 1360:
                                 js("document.querySelector('#finding [name=domain]').value='example.org'")
@@ -112,6 +125,24 @@ def exercise(test, app, auth):
                                 wait(lambda: js("return !!document.querySelector('details .finding')"))
                         if view == "brokers":
                             visible("#rows tbody tr")
+                            if width == 1360:
+                                js("const f=document.querySelector('#filter');f.value='available';"
+                                   "f.dispatchEvent(new Event('change',{bubbles:true}))")
+                                click("#rows [data-action=approve]")
+                                visible("#letter")
+                                test.assertFalse(js("return !!document.querySelector('#letter input:checked')"))
+                                click("#letter [name=alias]")
+                                click("#letter [name=include_name]")
+                                click("#letter [type=submit]")
+                                visible("#letter-body")
+                                letter = js("return document.querySelector('#letter-body').textContent")
+                                test.assertIn("old@example.org", letter)
+                                test.assertNotIn("second@example.net", letter)
+                                test.assertIn("Example Person", letter)
+                                click("[data-action=letter-confirm]")
+                                wait(lambda: js("return !document.querySelector('#modal').open && "
+                                                "document.querySelector('#toast').textContent.includes('Freigabe')"))
+
                             js("document.querySelector('#search').value='example';"
                                "document.querySelector('#search').dispatchEvent(new Event('input',{bubbles:true}))")
                         if view == "requests" and width == 1360:
@@ -127,7 +158,7 @@ def exercise(test, app, auth):
                 click("#language")
                 wait(lambda: js("return document.documentElement.lang==='en' && !!document.querySelector('.stats')"))
                 test.assertIn("Data brokers", js("return document.querySelector('nav').textContent"))
-                for view, title in (("progress", "Progress"), ("monitor", "Exposure checks"), ("settings", "Settings")):
+                for view, title in (("tasks", "My tasks"), ("progress", "Progress"), ("monitor", "Exposure checks"), ("settings", "Settings")):
                     click("#menu")
                     click(f'nav a[href="#{view}"]')
                     wait(lambda: js("return document.querySelector('h1')?.textContent===arguments[0]", title))

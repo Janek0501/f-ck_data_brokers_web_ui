@@ -231,3 +231,10 @@ pre{font:inherit;font-size:.93rem}
 .finding>.row{flex-wrap:wrap}
 #language{font-size:.82rem;padding:8px 10px}
 @media(max-width:520px){.history-row{font-size:.79rem;gap:6px}.history-row div{gap:2px}.history-row b{min-width:1em}.history-row.legend{font-size:.74rem;overflow-wrap:anywhere}#section{min-width:0;overflow-wrap:anywhere}#language{padding:7px}}
+
+#letter .toggle span,#watch .toggle span,.finding,.line strong,.line span,.toggle span{overflow-wrap:anywhere;min-width:0}
+.finding:focus{outline:2px solid var(--mint);outline-offset:3px;border-radius:6px}
+#own-task button,#letter button{margin-top:16px}
+#watch details{margin:12px 0}
+#watch .line strong{white-space:normal}
+#watch details a{color:var(--mint)}

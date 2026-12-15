@@ -701,7 +701,7 @@ class DeskTests(Isolated):
         watch = {"catalog": True, "domains": ["example.org"], "days": 1}
         self.assertEqual(client.put("/api/monitor", auth=AUTH, json=watch).status_code, 200)
         row = {"Name": "Test", "Domain": "example.org", "BreachDate": "2021-01-02", "IsVerified": True,
-               "Description": "private text, must not be stored"}
+               "DataClasses": ["Passwords"], "Description": "private text, must not be stored"}
         with patch.object(monitor.http.client, "HTTPSConnection") as https:
             conn = https.return_value
             response = conn.getresponse.return_value
@@ -717,6 +717,10 @@ class DeskTests(Isolated):
             self.assertEqual(report["open"], 1)
             self.assertNotIn("private text", json.dumps(report))
             self.assertEqual(report["checks"]["catalog"]["new"], 1)
+            self.assertEqual(report["checks"]["catalog"]["received_bytes"], len(response.read.return_value))
+            self.assertEqual(report["checks"]["catalog"]["entries"], 5)
+            self.assertEqual(report["items"][0]["classes"], ["Passwords"])
+            self.assertEqual(report["sizes"]["state.json"], (storage.home() / "state.json").stat().st_size)
             self.now += clock.DAY
             monitor.run()
             self.assertEqual(monitor.view(storage.load())["checks"]["catalog"]["new"], 0)
@@ -898,6 +902,347 @@ class DeskTests(Isolated):
             from fuck_data_brokers import errors
             with self.assertRaises(errors.Oops):
                 storage.load()
+
+    def former(self, reply_only=False):
+        self.schedule(enabled=False, scope="approved")
+        data = {"name": "Test Person", "email": self.address, "place": "eu", "city": "Musterort",
+                "email2": "Old@example.org\nSecond@example.net; old@example.org", "reply_only": reply_only,
+                "letter_language": "de"}
+        response = client.post("/api/profile", auth=AUTH, json=data)
+        self.assertEqual(response.status_code, 200, response.text)
+        self.assertEqual(storage.load()["profile"]["email2"], "old@example.org, second@example.net")
+        self.schedule(enabled=True)
+        return data
+
+    def letter(self, code=200, **details):
+        data = {"key": "ca-0", "recipient": "broker0@example.org", "aliases": ["old@example.org"], **details}
+        response = client.post("/api/brokers/letter", auth=AUTH, json=data)
+        self.assertEqual(response.status_code, code, response.text)
+        return response.json()
+
+    def authorize(self, **kw):
+        preview = self.letter(**kw)
+        return self.letter(**kw, digest=preview["digest"], reserved=preview["reserved"], confirm=True)["ref"]
+
+    def test_exact_disclosures_only_for_selected_recipient(self):
+        self.former()
+        self.assertEqual(client.post("/api/brokers/letter", json={}).status_code, 401)
+        self.letter(409, aliases=["unknown@example.org"])
+        self.letter(409, aliases=[self.address])
+        self.letter(409, aliases=["old@example.org"] * 2)
+        self.letter(409, recipient="changed@example.org")
+        preview = self.letter(include_name=True)
+        self.assertEqual(0, views.desk()["progress"]["ready"])
+        self.assertFalse(storage.load()["requests"])
+        args = dict(reserved=preview["reserved"], digest=preview["digest"], confirm=True)
+        self.letter(409, **args)
+        self.letter(409, aliases=["second@example.net"], include_name=True, **args)
+        self.letter(409, key="ca-1", recipient="broker1@example.org", include_name=True, **args)
+        ref = self.letter(include_name=True, **args)["ref"]
+        self.letter(409, include_name=True, **args)
+        self.server.send_message.assert_not_called()
+        self.assertEqual(views.desk()["delivery_preview"][0]["disclosure"]["aliases"], ["old@example.org"])
+        self.assertTrue(automation.run("weekly")["ok"])
+        self.server.send_message.assert_called_once()
+        call = self.server.send_message.call_args
+        self.assertEqual(call.kwargs["to_addrs"], ["broker0@example.org"])
+        msg = call.args[0]
+        self.assertEqual(msg["From"], self.address)
+        self.assertFalse(msg.get("Cc") or msg.get("Bcc"))
+        self.assertEqual(msg.get_content().strip(), preview["body"])
+        for value in ["old@example.org", "Test Person"]:
+            self.assertIn(value, msg.get_content())
+            self.assertNotIn(value, msg["Subject"])
+            self.assertNotIn(value, json.dumps(views.desk()["activity"]))
+            self.assertNotIn(value, (storage.home() / "state.json").read_text())
+        self.assertIn(ref, msg.get_content())
+        for value in ["second@example.net", "Musterort"]:
+            self.assertNotIn(value, msg.get_content())
+        self.now += clock.DAY * 45
+        self.assertTrue(automation.run("daily")["ok"])
+        self.assertEqual(self.server.send_message.call_count, 2)
+        reminder = self.server.send_message.call_args.args[0].get_content()
+        self.assertNotIn("old@example.org", reminder)
+        self.assertNotIn("Test Person", reminder)
+
+    def test_reply_only_profile_requires_selected_search_address_and_one_approval(self):
+        self.former(reply_only=True)
+        self.letter(409, aliases=[], include_name=True)
+        self.assertEqual(client.put("/api/automation", auth=AUTH, json=dict(self.plan, scope="catalog")).status_code, 409)
+        self.schedule(weekly_limit=1)
+        self.authorize(aliases=["old@example.org", "second@example.net"])
+        self.authorize(key="ca-1", recipient="broker1@example.org")
+        self.assertEqual(len(views.desk()["delivery_preview"]), 1)
+        self.assertTrue(automation.run("weekly")["ok"])
+        self.assertTrue(automation.run("weekly")["ok"])
+        self.server.send_message.assert_called_once()
+        body = self.server.send_message.call_args.args[0].get_content()
+        self.assertIn("nur für die Antwort", body)
+        self.assertIn("second@example.net", body)
+        self.assertNotIn("Test Person", body)
+
+    def test_revoke_or_update_profile_invalidates_draft(self):
+        data = self.former()
+        ref = self.authorize()
+        self.assertEqual(client.post("/api/brokers/approve", auth=AUTH,
+            json=dict(key="ca-0", recipient="broker0@example.org", allow=False)).status_code, 200)
+        self.assertNotIn("old@example.org", storage.load()["requests"][ref]["body"])
+        ref2 = self.authorize(key="ca-1", recipient="broker1@example.org")
+        pre = self.letter(key="ca-2", recipient="broker2@example.org")
+        self.schedule(enabled=False)
+        self.assertEqual(client.post("/api/profile", auth=AUTH, json=dict(data, name="New Name")).status_code, 200)
+        self.letter(409, key="ca-2", recipient="broker2@example.org", reserved=pre["reserved"], digest=pre["digest"], confirm=True)
+        self.assertNotIn("old@example.org", storage.load()["requests"][ref2]["body"])
+        self.schedule(enabled=True)
+        self.assertTrue(automation.run("weekly")["ok"])
+        self.server.send_message.assert_not_called()
+
+    def test_privacy_draft_rechecks_body_and_destination_on_dispatch(self):
+        self.former()
+        ref = self.authorize()
+        changed = storage.load()
+        changed["requests"][ref]["body"] += "\nextra"
+        storage.save(changed)
+        self.assertFalse(views.desk()["delivery_preview"])
+        self.decide(ref, "send", 409)
+        self.assertEqual(views.desk()["tasks"]["items"][0]["kind"], "draft")
+        self.assertTrue(automation.run("weekly")["ok"])
+        self.server.send_message.assert_not_called()
+
+    def test_supplement_needs_separate_approval_cannot_edit_or_resend(self):
+        self.former()
+        ref = self.authorize(aliases=[])
+        automation.run("weekly")
+        self.now += 70
+        detail = client.get("/api/cases/" + ref, auth=AUTH).json()
+        self.authorize(ref=ref, revision=detail["revision"])
+        row = client.get("/api/cases/" + ref, auth=AUTH).json()
+        self.assertTrue(row["supplement"])
+        self.assertIn("old@example.org", row["draft"])
+        self.assertEqual(views.desk()["tasks"]["items"][0]["kind"], "supplement")
+        self.decide(ref, "send", 409, body=row["draft"] + " extra")
+        self.assertTrue(automation.run("daily")["ok"])
+        self.server.send_message.assert_called_once()
+        self.decide(ref, "send", body=row["draft"])
+        self.assertEqual(self.server.send_message.call_count, 2)
+        self.now += 70
+        self.decide(ref, "send", 409, body=row["draft"])
+        row = client.get("/api/cases/" + ref, auth=AUTH).json()
+        self.assertFalse(row["supplement"])
+        self.assertEqual(row["shared"][0]["aliases"], ["old@example.org"])
+
+    def test_task_actions_and_wakeup_on_new_information(self):
+        ref = self.send_one()
+        path = "/api/tasks"
+        self.assertEqual(client.post(path, json={}).status_code, 401)
+        state = storage.load()
+        cases.record(state, dict(ref=ref, text="Bitte lösen Sie das CAPTCHA", kind="manual"))
+        storage.save(state)
+        task = views.desk()["tasks"]["items"][0]
+        self.assertEqual(task["kind"], "captcha")
+        self.assertEqual(client.post(path, auth=AUTH, json=dict(action="remove", id=task["id"])).status_code, 409)
+        self.assertEqual(client.post(path, auth=AUTH, json=dict(action="defer", id=task["id"])).status_code, 200)
+        self.assertEqual(views.desk()["tasks"]["active"], 0)
+        state = storage.load()
+        cases.record(state, dict(ref=ref, text="Ihre Daten wurden gelöscht, es besteht eine gesetzliche Aufbewahrungspflicht.", kind="manual"))
+        storage.save(state)
+        tasks = views.desk()["tasks"]
+        self.assertEqual(tasks["active"], 1)
+        self.assertEqual(tasks["items"][0]["kind"], "retention")
+        self.assertIn("legal basis", client.get("/api/cases/" + ref, auth=AUTH).json()["suggestion"])
+        self.assertEqual(client.post(path, auth=AUTH, json=dict(action="defer", id=task["id"])).status_code, 409)
+        self.assertEqual(cases.categorize("Statutory retention period", ()), "retention")
+        self.decide(ref, "done")
+        self.assertFalse(views.desk()["tasks"]["active"])
+        self.now += 91 * clock.DAY
+        self.assertEqual(views.desk()["tasks"]["items"][0]["kind"], "recheck")
+        self.decide(ref, "verified")
+        self.assertFalse(views.desk()["tasks"]["active"])
+
+    def test_own_notes_are_private_and_reversible_deferral(self):
+        def task(**kw):
+            return client.post("/api/tasks", auth=AUTH, json=kw).status_code
+        self.assertEqual(task(action="add", kind="closed_source", title="Example note"), 200)
+        i = views.desk()["tasks"]["items"][0]
+        self.assertEqual(i["title"], "Example note")
+        self.assertNotIn(i["title"], (storage.home() / "state.json").read_text())
+        self.assertNotIn(i["title"], json.dumps(views.desk()["progress"]))
+        self.assertNotIn(i["title"], json.dumps(views.desk()["activity"]))
+        self.assertEqual(task(action="defer", id=i["id"]), 200)
+        self.assertEqual(views.desk()["tasks"]["active"], 0)
+        self.assertEqual(task(action="restore", id=i["id"]), 200)
+        self.assertEqual(task(action="defer", id=i["id"]), 200)
+        self.now += clock.DAY * 7
+        self.assertEqual(views.desk()["tasks"]["active"], 1)
+        self.assertEqual(task(action="remove", id=i["id"]), 200)
+        self.assertEqual(task(action="add", kind="security", title="Check"), 200)
+        self.assertEqual(task(action="defer", id=views.desk()["tasks"]["items"][0]["id"]), 409)
+
+    def test_hibp_range_opt_in_key_is_private_only_chosen_suffix_matched(self):
+        import hashlib
+        data = self.former()
+        p = "/api/monitor"
+        key = "a" * 32
+        account = "old@example.org"
+        args = dict(accounts=[account], days=7, api_key=key)
+        def save(code=200, **kw):
+            res = client.put(p, auth=AUTH, json={**args, **kw})
+            self.assertEqual(res.status_code, code, res.text)
+            self.assertNotIn(key, res.text)
+        with patch.object(monitor.http.client, "HTTPSConnection") as https:
+            save(409, api_key=key[:-1], consent=True)
+            save(409)
+            save(409, accounts=["not-saved@example.org"], consent=True)
+            monitor.run(manual=True)
+            https.assert_not_called()
+            save(consent=True)
+            save(409, accounts=[self.address], api_key=None)
+            save(api_key=None)
+            digest = hashlib.sha1(account.encode(), usedforsecurity=False).hexdigest().upper()
+            response = https.return_value.getresponse.return_value
+            response.status = 200
+            response.read.return_value = json.dumps([
+                dict(hashSuffix="0" * 34, websites=["Unrelated"]), dict(hashSuffix=digest[6:], websites=["Service", "Service"])]).encode()
+            monitor.run()
+            monitor.run()
+            https.assert_called_once_with("haveibeenpwned.com", timeout=12)
+            req = https.return_value.request.call_args
+            self.assertEqual(req.args, ("GET", "/api/v3/breachedAccount/range/" + digest[:6]))
+            self.assertNotIn(account, str(req))
+            self.assertNotIn(digest[6:], str(req))
+            self.assertEqual(req.kwargs["headers"]["hibp-api-key"], key)
+            view = client.get(p, auth=AUTH).json()
+            self.assertTrue(view["key_saved"])
+            self.assertEqual(view["checks"]["accounts"]["accounts"], [dict(account=account, matches=1)])
+            self.assertEqual(view["items"][0]["service"], "Service")
+            self.assertEqual(view["items"][0]["account"], account)
+            self.assertEqual(views.desk()["tasks"]["items"][0]["kind"], "account")
+            for value in ["Unrelated", digest[6:], key]:
+                self.assertNotIn(value, json.dumps(storage.load()))
+                self.assertNotIn(value, json.dumps(view))
+                self.assertNotIn(value, json.dumps(views.desk()))
+                self.assertNotIn(value, (storage.home() / "state.json").read_text())
+            client.post(p+"/resolve", auth=AUTH, json={"id": view["items"][0]["id"], "resolved": True})
+            self.assertFalse(views.desk()["tasks"]["active"])
+            client.post(p+"/prune", auth=AUTH, json={})
+            monitor.run(manual=True)
+            self.assertFalse(client.get(p, auth=AUTH).json()["items"])
+            self.schedule(enabled=False)
+            self.assertEqual(client.post("/api/profile", auth=AUTH, json=dict(data, email2="second@example.net")).status_code, 200)
+            https.reset_mock()
+            monitor.run(manual=True)
+            https.assert_not_called()
+            self.assertFalse(client.get(p, auth=AUTH).json()["settings"]["accounts"])
+            save(accounts=[], api_key=None, forget_key=True)
+            self.assertFalse(client.get(p, auth=AUTH).json()["key_saved"])
+
+    def test_hibp_rate_and_failures_are_never_reported_as_clean_checks(self):
+        self.former()
+        monitor.configure(monitor.WatchEdit(accounts=[self.address, "second@example.net"], api_key="b" * 32, consent=True))
+        with patch.object(monitor.http.client, "HTTPSConnection") as https:
+            first, second = MagicMock(status=404), MagicMock(status=429)
+            second.getheader.return_value = "27000"
+            https.return_value.getresponse.side_effect = [first, second]
+            monitor.run()
+            check = monitor.view(storage.load())["checks"]["accounts"]
+            self.assertEqual(check["accounts"], [{"account": self.address, "matches": 0}])
+            self.assertEqual(check["reason"], "rate")
+            self.assertEqual(check["next"], self.now + 27000)
+            self.assertFalse(check["ok"])
+            self.assertEqual(views.desk()["tasks"]["items"][0]["kind"], "incomplete")
+            with self.assertRaises(control.Problem):
+                monitor.run(manual=True)
+            self.assertEqual(https.call_count, 2)
+            self.now += 27000
+            for status, reason in [(403, "access"), (302, "network"), (200, "format")]:
+                bad = MagicMock(status=status)
+                bad.read.return_value = b"[]"
+                https.return_value.getresponse.side_effect = [bad]
+                monitor.run(manual=True)
+                check = monitor.view(storage.load())["checks"]["accounts"]
+                self.assertFalse(check["ok"])
+                self.assertEqual(check["reason"], reason)
+                self.assertEqual(check["accounts"], [])
+
+    def test_hibp_alert_associates_only_the_recognized_to_header_locally(self):
+        self.former()
+        monitor.configure(monitor.Watch(alerts=True))
+        box = self.imap.return_value.__enter__.return_value
+        sender = "noreply" + "@" + "haveibeenpwned.com"
+        raw = (f"From: {sender}\r\nTo: old@example.org\r\nMessage-ID: <test@example.org>\r\n"
+               "Authentication-Results: mx.google.com; dmarc=pass header.from=haveibeenpwned.com\r\n\r\n").encode()
+        def uid(method, *args):
+            if method == "SEARCH":
+                return "OK", [b"1" if args[-1] == sender else b""]
+            self.assertNotIn("SUBJECT", args[-1])
+            return "OK", [(b"DATA", raw)]
+        box.uid.side_effect = uid
+        with patch.object(monitor.http.client, "HTTPSConnection") as https:
+            monitor.run()
+            https.assert_not_called()
+        row = monitor.view(storage.load())["items"][0]
+        self.assertEqual((row["source"], row["account"]), ("notice", "old@example.org"))
+        self.assertNotIn("old@example.org", str(box.uid.call_args_list))
+        self.server.send_message.assert_not_called()
+
+    def test_existing_draft_requires_manual_send_and_coverage_stays_out_of_export(self):
+        self.former()
+        state = storage.load()
+        draft = tracker.prepare(state, 1)[0]
+        storage.save(state)
+        ref = draft["ref"]
+        info = client.get("/api/cases/" + ref, auth=AUTH).json()
+        self.authorize(ref=ref, revision=info["revision"], include_name=True)
+        self.assertTrue(automation.run("weekly")["ok"])
+        self.server.send_message.assert_not_called()
+        desk = views.desk()
+        self.assertEqual(desk["alias_coverage"][0]["drafts"], [ref])
+        self.assertNotIn("old@example.org", json.dumps(desk["progress"]))
+        self.decide(ref, "send")
+        self.server.send_message.assert_called_once()
+        desk = views.desk()
+        self.assertEqual(desk["alias_coverage"][0]["sent"], [ref])
+        self.assertEqual(desk["alias_coverage"][1]["sent"], [])
+        self.assertEqual(desk["alias_coverage"][0]["drafts"], [])
+        self.assertNotIn("old@example.org", json.dumps(desk["progress"]))
+
+    def test_new_inbound_withdraws_prepared_supplement(self):
+        self.former()
+        ref = self.authorize(aliases=[])
+        automation.run("weekly")
+        self.now += 70
+        detail = client.get("/api/cases/" + ref, auth=AUTH).json()
+        self.authorize(ref=ref, revision=detail["revision"])
+        state = storage.load()
+        body = state["requests"][ref]["draft_reply"]
+        cases.record(state, dict(ref=ref, text="Bitte senden Sie uns eine Ausweiskopie.", kind="manual"))
+        storage.save(state)
+        self.assertNotIn("supplement", state["requests"][ref])
+        self.assertNotIn("draft_reply", state["requests"][ref])
+        self.decide(ref, "send", 409, body=body)
+        self.assertEqual(views.desk()["tasks"]["items"][0]["kind"], "wants_id")
+        self.server.send_message.assert_called_once()
+
+    def test_address_check_stops_between_requests_when_permission_removed(self):
+        from webui import personal
+        self.former()
+        monitor.configure(monitor.WatchEdit(accounts=[self.address, "old@example.org"], api_key="b" * 32, consent=True))
+        def revoke(address, key):
+            monitor.configure(monitor.WatchEdit(forget_key=True))
+            return personal.Result(["Example"], 120)
+        with patch.object(personal, "lookup", side_effect=revoke) as lookup:
+            self.assertTrue(monitor.run()["cancelled"])
+            lookup.assert_called_once()
+        self.assertFalse(monitor.view(storage.load())["key_saved"])
+        self.assertFalse(monitor.view(storage.load())["items"])
+
+    def test_only_own_addresses_and_twenty_additional_entries(self):
+        self.schedule(enabled=False)
+        data = {"name": "Test Person", "email": self.address, "place": "eu"}
+        values = [f"old{n}@example.org" for n in range(21)]
+        for bad in [self.address.upper(), ", ".join(values), "test@example.org\nBcc: extra@example.org", "test..x@example.org"]:
+            self.assertEqual(client.post("/api/profile", auth=AUTH, json=dict(data, email2=bad)).status_code, 409)
+        self.assertEqual(client.post("/api/profile", auth=AUTH, json=dict(data, email2="\n".join(values[:20]))).status_code, 200)
 
     def test_english_ai_output_with_minimized_metadata(self):
         self.send_one()
