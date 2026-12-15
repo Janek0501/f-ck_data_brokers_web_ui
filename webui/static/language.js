@@ -42,6 +42,8 @@ const englishRules={
   77:"You may lodge a complaint with a supervisory authority, including where you live or work or where the alleged violation occurred."
 };
 const messages = new Map([
+  ["Ausweis im Formular verlangt","Form requested ID"],
+  ["Formular erneut geöffnet","Form reopened"],
   ["Bis zu 20 weitere gültige Adressen ohne die Absenderadresse eintragen.", "Enter up to 20 valid additional addresses, excluding the sender."],
   ["Vor dem Entfernen des Schlüssels alle Adressen abwählen.", "Deselect all addresses before removing the key."],
   ["Für den persönlichen Abgleich ist ein HIBP-Schlüssel mit K-Anonymität nötig.", "A HIBP key supporting k-anonymity is required for address checks."],

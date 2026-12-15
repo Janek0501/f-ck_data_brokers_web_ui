@@ -319,6 +319,17 @@ SOURCES = ("catalog", "alerts", "contacts", "accounts")
 
 
 def run(manual=False):
+    """Serialise browser and timer checks without blocking consent changes or mail runs."""
+    import fcntl
+    with (storage.home() / "monitor.lock").open("a") as handle:
+        try:
+            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            raise control.Problem("Ein Lauf ist aktiv oder die Dateisperre ist nicht verfügbar.") from None
+        return _run(manual)
+
+
+def _run(manual):
     """Independent of mail scheduling. Never hold the write lock across external reads."""
     state, cfg = storage.load(), control.load()
     plan = settings(state)

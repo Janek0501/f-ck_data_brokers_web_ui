@@ -107,6 +107,7 @@ def case(state, r):
             **row(state, r), "revision": version, "body": r["body"], "subject": r["subject"],
             "suggestion": cases.suggestion(r, state["profile"].get("letter_language")),
             "to": state["brokers"][r["broker"]].get("email"), "form_url": formcheck.request_form(state, r),
+            "catalog_form": addresses.form_url(cases.bundled().get(r["broker"], {})),
             "pending": r.get("pending"), "log": r.get("log", [])[-30:], "ai_result": r.get("ai_result"),
             "excerpt": r.get("excerpt", ""), "draft": r.get("draft_reply", waiting[0] if waiting else ""),
             "law": r["law"], "skipped": r["broker"] in state.get("skip", [])}

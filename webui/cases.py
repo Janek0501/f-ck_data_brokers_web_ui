@@ -66,6 +66,14 @@ def attention(r):
 
 def suggestion(r, language="en"):
     """Short, deliberately neutral options for human review, never a queue item."""
+    if r["law"] == "gdpr" and r["state"] == "id_wall" and not r.get("sent_at"):
+        if language == "de":
+            return ("Guten Tag,\n\nIhr Formular verlangt ein Ausweisdokument. Welche weniger eingreifende "
+                    "Möglichkeit bieten Sie an, um meine Identität zu bestätigen und meinen Datenschutzantrag "
+                    "ohne Ausweiskopie einzureichen?\n\nVielen Dank.\n" + r["ref"])
+        return ("Dear privacy team,\n\nYour form requires an identity document. What less intrusive "
+                "way can you offer to verify my identity and submit my privacy request without a copy "
+                "of my ID?\n\nThank you.\n" + r["ref"])
     if r["law"] != "gdpr" or not r.get("sent_at") or r["state"] in replies.SETTLED:
         return ""
     options = {
@@ -146,7 +154,10 @@ def record(state, item):
         if number:
             r.setdefault("their_ref", number)
     excerpt = local_ai.redact(text, state["profile"]) if text else ""
-    if r.pop("supplement", None):
+    if r.get("pending"):
+        # A later message must survive the user's decision about an earlier SMTP handoff.
+        r["pending"]["new_reply"] = True
+    elif r.pop("supplement", None):
         r.pop("draft_reply", None)
         r["review"] = True
     r.update(category=kind, excerpt=excerpt)
@@ -336,7 +347,7 @@ def finish(state, r, plan):
         r["reminded"] = item["at"]
     else:
         records.clear_mail(state, lambda m: m["ref"] == r["ref"], sent=False)
-        r.update(state="answered", review=False, standard="")
+        r.update(state="answered", review=bool(item.get("new_reply")), standard="")
         if r.get("supplement"):
             r.setdefault("shared", []).append(r.pop("supplement"))
         r.pop("draft_reply", None)

@@ -1244,6 +1244,62 @@ class DeskTests(Isolated):
             self.assertEqual(client.post("/api/profile", auth=AUTH, json=dict(data, email2=bad)).status_code, 409)
         self.assertEqual(client.post("/api/profile", auth=AUTH, json=dict(data, email2="\n".join(values[:20]))).status_code, 200)
 
+    def test_form_only_id_requirement_has_a_copyable_question_and_manual_resolution(self):
+        self.former()
+        state = storage.load()
+        state["brokers"]["ca-form"] = dict(name="Test Form", rights_url="https://example.org/form")
+        ref = tracker.prepare_forms(state, limit=1)[0]["ref"]
+        storage.save(state)
+        api = "/api/tools/fdb_form_demands_id"
+        data = {"arguments": {"ref": ref}}
+        self.assertEqual(client.post(api, auth=AUTH, json=data).status_code, 200)
+        detail = client.get("/api/cases/" + ref, auth=AUTH).json()
+        self.assertEqual(detail["state"], "id_wall")
+        self.assertEqual(views.desk()["tasks"]["items"][0]["kind"], "wants_id")
+        self.assertIn("ohne Ausweiskopie", detail["suggestion"])
+        for sensitive in [self.address, "Test Person", "old@example.org"]:
+            self.assertNotIn(sensitive, detail["suggestion"])
+        self.decide(ref, "resume_form")
+        self.assertTrue(client.get("/api/cases/" + ref, auth=AUTH).json()["form"])
+        self.assertEqual(client.post(api, auth=AUTH, json=data).status_code, 200)
+        self.decide(ref, "mark")
+        self.assertEqual(storage.load()["requests"][ref]["state"], "sent")
+        self.assertFalse(views.desk()["tasks"]["active"])
+        self.server.send_message.assert_not_called()
+
+    def test_delivery_uncertainty_does_not_hide_an_incoming_reply_to_a_supplement(self):
+        self.former()
+        ref = self.authorize(aliases=[])
+        automation.run("weekly")
+        self.now += 70
+        detail = client.get("/api/cases/" + ref, auth=AUTH).json()
+        self.authorize(ref=ref, revision=detail["revision"])
+        self.server.send_message.side_effect = TimeoutError()
+        self.decide(ref, "send", 409, body=storage.load()["requests"][ref]["draft_reply"])
+        state = storage.load()
+        cases.record(state, dict(ref=ref, text="Please provide a passport.", kind="manual"))
+        storage.save(state)
+        task = views.desk()["tasks"]["items"][0]
+        self.assertEqual(task["kind"], "pending")
+        self.assertEqual(client.post("/api/tasks", auth=AUTH, json=dict(action="defer", id=task["id"])).status_code, 409)
+        self.decide(ref, "sent")
+        self.assertEqual(views.desk()["tasks"]["items"][0]["kind"], "wants_id")
+        self.assertEqual(storage.load()["requests"][ref]["shared"][0]["aliases"], ["old@example.org"])
+        self.assertEqual(self.server.send_message.call_count, 2)
+
+    def test_timer_and_browser_never_start_two_address_checks_together(self):
+        from webui import personal
+        self.former()
+        monitor.configure(monitor.WatchEdit(accounts=[self.address], api_key="b" * 32, consent=True))
+        def concurrent(address, key):
+            with self.assertRaises(control.Problem):
+                monitor.run(manual=True)
+            return personal.Result([], 200)
+        with patch.object(personal, "lookup", side_effect=concurrent) as lookup:
+            monitor.run()
+            lookup.assert_called_once()
+        self.assertTrue(monitor.view(storage.load())["checks"]["accounts"]["ok"])
+
     def test_english_ai_output_with_minimized_metadata(self):
         self.send_one()
         state = storage.load()

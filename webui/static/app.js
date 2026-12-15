@@ -376,6 +376,11 @@ function caseDialog(r){
     html+=note(t("Zustellung unklar. Vor der Entscheidung im Gmail-Ordner „Gesendet“ nachsehen. Keine automatische Wiederholung.","Delivery uncertain. Check Sent in Gmail before deciding. There is no automatic retry."),"alert")+
       line(t("Versandversuch","Delivery attempt"),date(r.pending.at))+line(t("Message-ID","Message ID"),esc(r.pending.id))+
       btnRow(decision(t("War versendet","Already sent"),"sent")+decision(t("Sicher nicht versendet","Definitely not sent"),"not_sent","warn"));
+  }else if(r.state==="id_wall"&&!r.sent){
+    html+=note(t("Schließe das Formular, wenn du keinen Ausweis hochladen möchtest. Über einen unabhängig geprüften Kontakt kannst du die folgende Rückfrage stellen. Erst den tatsächlich eingereichten Datenschutzantrag als versendet vermerken.",
+      "Close the form if you do not want to upload ID. Use the question below through an independently verified contact. Record delivery only after submitting the actual privacy request."),"alert")+
+      (r.suggestion?`<h3>${t("Vorlage zum Kopieren","Template to copy")}</h3><pre>${esc(r.suggestion)}</pre>`:"")+
+      btnRow(decision(t("Zurück zum Formular","Return to form"),"resume_form")+decision(t("Antrag extern eingereicht","Request submitted externally"),"mark"));
   }else if(!r.sent||r.form){
     html+=(r.can_minimize&&!r.disclosure?note(t("Älterer Entwurf mit abweichendem Text. Für Gmail zuerst durch einen Standardbrief ersetzen.","Older draft with different content. Replace with a standard letter before using Gmail.")+btn(t("Minimieren","Minimize"),"decide","minimal"),"alert"):"")+
       btnRow((r.form && r.form_url?link(t("Formular öffnen","Open form"),r.form_url):"")+decision(t("Extern versendet","Sent externally"),"mark")+
@@ -392,6 +397,7 @@ function caseDialog(r){
         (r.can_repeat?decision(t("Wiedergefunden","Found again"),"reappeared"):"")+
         ((r.review||r.state==="no_record")?decision(t("Wieder öffnen","Reopen"),"wait"):"")));
   }else if(!r.settled){
+    if(r.kind==="use_form"&&r.catalog_form) html+=btnRow(link(t("Datenschutzseite aus dem Katalog","Catalog privacy page"),r.catalog_form));
     html+=btnRow(decision(t("Löschung gemeldet","Erasure reported"),"done")+decision(t("Kein Eintrag","No record"),"no_record")+decision(t("Abwarten","Wait"),"wait")+
       (r.law==="gdpr"?decision(t("Um 2 Monate verlängert","Extended by 2 months"),"extend"):""))+
       t('<details><summary>Frist korrigieren</summary><p>Versandtag und Eingang können abweichen. Bei Feiertagen oder einer anderen bestätigten Frist das Datum selbst wählen.</p>','<details><summary>Adjust deadline</summary><p>Delivery may differ from the sending date. Adjust for holidays or a confirmed deadline.</p>')+
@@ -399,7 +405,7 @@ function caseDialog(r){
       (r.ai_result?`<h3>${t("KI-Vorschlag · ","AI suggestion · ")}${r.ai_result.with_excerpt?t("mit maskiertem Auszug","with masked excerpt"):t("nur Statusdaten","status only")}</h3>
       ${r.ai_result.at?`<small>${esc(r.ai_result.model)} · ${date(r.ai_result.at)} · ${t("Angaben und Rechtsgrundlagen prüfen","Verify details and legal references")}</small>`:""}<pre>${esc(r.ai_result.analyse)}</pre><pre>${esc(r.ai_result.entwurf)}</pre>${btn(t("Vorschlag übernehmen","Use suggestion"),"auto-draft")}`:"")+
       `<label>${t("Antwortentwurf","Reply draft")}<textarea maxlength="8000" rows="7" id="draft" placeholder="${t("Antwort prüfen, dann separat speichern …","Review the reply and save it separately …")}">${esc(r.draft)}</textarea></label>`+
-      btnRow((r.suggestion?btn(t("Textvorlage einsetzen","Insert template"),"suggest"):"")+reviewBtn+decision(t("Entwurf speichern","Save draft"),"save")+(r.draft&&mailReady()&&!r.skipped&&(D.schedule.custom_replies||r.draft===r.suggestion||r.supplement)?decision(t("Freigeben & senden","Approve and send"),"send","primary"):""))+
+      btnRow((r.suggestion?btn(t("Textvorlage einsetzen","Insert template"),"suggest"):"")+reviewBtn+decision(t("Entwurf speichern","Save draft"),"save")+(r.draft&&r.to&&mailReady()&&!r.skipped&&(D.schedule.custom_replies||r.draft===r.suggestion||r.supplement)?decision(t("Freigeben & senden","Approve and send"),"send","primary"):""))+
       (!D.schedule.custom_replies?note(t("Schutz aktiv. Nur die unveränderte Textvorlage lässt sich nach dem Speichern freigeben. Eigene Entwürfe bleiben lokal.","Protection on. Only an unchanged template can be approved after saving. Custom drafts stay local.")):"")+
       t("<small>Nur der gespeicherte Text wird nach deiner Freigabe übermittelt. Keine Anhänge. Platzhalter und Rechtsgrundlagen vor dem Senden prüfen.</small>","<small>Only saved text will be sent after approval. No attachments. Review placeholders and legal references.</small>");
   }
@@ -413,7 +419,7 @@ async function decide(action){
   const r=current, body=$("#draft")?.value||"";
   const until=action==="deadline"?$("#until").value:null;
   if(action==="deadline"&&!until) throw Error(t("Bitte ein Datum wählen.","Choose a date."));
-  const prompt={minimal:t("Diesen Entwurf durch den aktuellen Standardbrief ersetzen?","Replace this draft with the current standard letter?"),deadline:t("Antwortfrist für diesen Vorgang ändern?","Change the reply deadline for this case?"),send:t(`Genau diese Nachricht von ${D.profile.email} an ${r.to} senden? Auch bei pausierter Automatik wird sie jetzt verschickt.`,`Send this exact message from ${D.profile.email} to ${r.to} now, even if automation is paused?`),
+  const prompt={resume_form:t("Das Formular wieder zur manuellen Bearbeitung öffnen?","Reopen the form for manual handling?"),minimal:t("Diesen Entwurf durch den aktuellen Standardbrief ersetzen?","Replace this draft with the current standard letter?"),deadline:t("Antwortfrist für diesen Vorgang ändern?","Change the reply deadline for this case?"),send:t(`Genau diese Nachricht von ${D.profile.email} an ${r.to} senden? Auch bei pausierter Automatik wird sie jetzt verschickt.`,`Send this exact message from ${D.profile.email} to ${r.to} now, even if automation is paused?`),
     sent:t("Verbindlich als bereits gesendet vermerken?","Confirm this message has already been sent?"),not_sent:t("Sicher, dass Gmail diese Nachricht nicht angenommen hat?","Are you sure Gmail did not accept this message?"),
     mark:t("Externen Versand als erledigt vermerken?","Record external delivery as complete?"),extend:t("Begründete Verlängerung auf insgesamt drei Monate vermerken?","Record a justified extension to three months in total?"),
     wait:t("Als wartend markieren und den bisherigen Antwortentwurf verwerfen?","Mark as waiting and discard the current reply draft?"),done:t("Löschung als gemeldet vermerken?","Record reported erasure?"),
@@ -423,7 +429,7 @@ async function decide(action){
   if(action!=="save"&&!confirm(prompt[action])) return;
   await api("cases/"+encodeURIComponent(r.ref),{action,revision:r.revision,body,until,confirm:action!=="save"});
   await reload();
-  if(action==="save"||action==="minimal"||action==="reappeared") await openCase(r.ref);
+  if(action==="resume_form"||action==="save"||action==="minimal"||action==="reappeared") await openCase(r.ref);
   else $("#modal").close();
   toast(action==="send"?t("Von Gmail angenommen.","Accepted by Gmail."):t("Entscheidung gespeichert.","Decision saved."));
 }

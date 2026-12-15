@@ -179,6 +179,18 @@ def run_tool(name: str, request: ToolRequest, _: str = Depends(require_auth)):
             return {"ok": True, "result": {"ref": ref, "kind": kind}}
         if name == "fdb_setup":
             raise Problem("Bitte Profil im Einrichtungsassistenten bearbeiten.")
+        if name == "fdb_form_demands_id":
+            r = lookup(state, request.arguments["ref"])
+            if not records.form_waiting(r):
+                raise Problem("Aktion für diese Anfrage nicht möglich.")
+            if r["law"] == "gdpr":
+                r.update(state="acknowledged" if r.get("sent_at") else "id_wall",
+                         review=True, category="wants_id", standard="")
+                r.pop("ai_result", None)
+                records.log(r, "Ausweis im Formular verlangt")
+                storage.save(state)
+                return {"ok": True, "result": {"ref": r["ref"], "kind": "wants_id",
+                        "body": cases.suggestion(r, state["profile"].get("letter_language"))}}
         try:
             result = mcp_server.call_tool(name, request.arguments)
             if name in {"fdb_setup", "fdb_mark_sent", "fdb_form_demands_id", "fdb_chase", "fdb_routine"}:
@@ -548,7 +560,7 @@ def lookup(state, ref):
 class Review(Input):
     ref: str = ""
     second: bool = False
-    draft: str = Field(default="", max_length=5000)
+    draft: str = Field(default="", max_length=8000)
     digest: str = ""
 
 
@@ -580,7 +592,7 @@ def detail(ref: str):
 
 class Decision(Input):
     action: Literal["save", "send", "done", "no_record", "wait", "extend", "deadline", "sent", "not_sent", "mark",
-                    "verified", "reappeared", "minimal"]
+                    "verified", "reappeared", "minimal", "resume_form"]
     revision: str
     body: str = Field(default="", max_length=8000)
     confirm: bool = False
@@ -603,11 +615,19 @@ def decide(ref: str, form: Decision):
                 return {"ok": True}
             if action != "not_sent":
                 raise Problem("Zuerst im Gmail-Ordner „Gesendet“ nachsehen.")
-            r.pop("pending")
+            pending = r.pop("pending")
+            if pending.get("new_reply") and r.pop("supplement", None):
+                r.pop("draft_reply", None)
             r["review"] = True
         elif action in ("sent", "not_sent"):
             raise Problem("Kein ausstehender Versand.")
-        elif action == "mark" and (r["state"] == "draft" or records.form_waiting(r)):
+        elif action == "resume_form" and r["state"] == "id_wall" and not r.get("sent_at"):
+            r.update(state="draft", via="form", review=True, standard="")
+            r.pop("category", None)
+        elif action == "mark" and (r["state"] in ("draft", "id_wall") or records.form_waiting(r)):
+            if r["state"] == "id_wall":
+                r.update(state="form", via="form")
+                r.pop("category", None)
             tracker.mark_sent(state, [ref])
             cases.adjust_due(r, cfg["schedule"])
             r.update(standard="", review=False)
@@ -681,7 +701,7 @@ def decide(ref: str, form: Decision):
             r.pop("ai_result", None)
         else:
             raise Problem("Aktion für diese Anfrage nicht möglich.")
-        note = {"minimal": "Minimierter Standardbrief erstellt", "verified": "Selbst nachgeprüft", "reappeared": "Wiedergefunden, Folgeentwurf erstellt",
+        note = {"resume_form": "Formular erneut geöffnet", "minimal": "Minimierter Standardbrief erstellt", "verified": "Selbst nachgeprüft", "reappeared": "Wiedergefunden, Folgeentwurf erstellt",
                 "deadline": "Antwortfrist angepasst", "save": "Antwortentwurf gespeichert", "not_sent": "Versand ausgeschlossen",
                 "mark": "Manuell versendet", "done": "Löschung bestätigt", "no_record": "Kein Eintrag",
                 "wait": "Antwort abwarten", "extend": "Verlängerung vermerkt"}[action]
