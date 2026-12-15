@@ -5,13 +5,14 @@ import hashlib
 import http.client
 import ipaddress
 import json
+import os
 import re
 import unicodedata
 from contextlib import contextmanager
 from typing import Literal
 from urllib.parse import urlsplit
 
-from pydantic import Field
+from pydantic import Field, PrivateAttr
 
 from fuck_data_brokers import storage
 
@@ -53,6 +54,7 @@ NETWORKS = tuple(ipaddress.ip_network(n) for n in
 
 
 class Settings(Input):
+    _secondary_key: str = PrivateAttr(default="")
     enabled: bool = False
     provider: Literal["ollama", "openai"] = "ollama"
     endpoint: str = Field(default="http://127.0.0.1:11434", max_length=128)
@@ -77,15 +79,33 @@ def endpoint(settings):
         ip = ipaddress.ip_address(host)
         if (url.scheme not in ("http", "https") or url.username is not None or url.password is not None
                 or url.path not in ("", "/", "/v1", "/v1/") or url.query or url.fragment or "%" in settings.endpoint
-                or url.port not in (11434, 1234, 8000, 8080) or not any(ip in net for net in NETWORKS)):
+                or url.port not in (11434, 1234, 8000, 8080, 13305) or not any(ip in net for net in NETWORKS)):
             raise ValueError
         return url.scheme, str(ip), url.port
     except (ValueError, TypeError):
-        raise Problem("Lokale IP oder localhost mit Port 11434, 1234, 8000 oder 8080 eingeben. Keine Zugangsdaten oder weiteren Pfade.") from None
+        raise Problem("Lokale IP oder localhost mit Port 11434, 1234, 8000, 8080 oder 13305 eingeben. Keine Zugangsdaten oder weiteren Pfade.") from None
 
 
 def on_device(settings):
     return endpoint(settings)[1] in ("127.0.0.1", "::1")
+
+
+def secondary(settings):
+    """Only explicit manual previews may use the admin-pinned second server."""
+    url = os.getenv("FDB_SECOND_AI_URL", "")
+    model = os.getenv("FDB_SECOND_AI_MODEL", "")
+    key = os.getenv("FDB_SECOND_AI_KEY", "")
+    if not (settings.enabled and url and model) or len(url) > 128 or len(model) > 160:
+        raise Problem("Zweiten Modellserver und Modell in der Dienstkonfiguration prüfen.")
+    other = Settings(enabled=True, provider="openai", endpoint=url, model=model, excerpts=settings.excerpts,
+                     guard=settings.guard, min_local_mib=settings.min_local_mib,
+                     min_host_mib=settings.min_host_mib, max_cpu=settings.max_cpu)
+    if endpoint(other)[0] != "https" and not on_device(other):
+        raise Problem("Für die Zweitmeinung HTTPS mit gültigem Zertifikat oder lokalen Tunnel verwenden.")
+    if key and not re.fullmatch(r"[!-~]{1,512}", key):
+        raise Problem("Zugang zum zweiten Modellserver prüfen.")
+    other._secondary_key = key
+    return other
 
 
 class Deferred(Problem):
@@ -115,7 +135,10 @@ def transport(settings, payload=None, *, running=False):
     conn = cls(host, port, timeout=180 if chat else 8)
     try:
         raw = json.dumps(payload, ensure_ascii=False).encode() if chat else None
-        conn.request("POST" if chat else "GET", path, raw, {"Content-Type": "application/json"})
+        headers = {"Content-Type": "application/json"}
+        if settings._secondary_key:
+            headers["Authorization"] = "Bearer " + settings._secondary_key
+        conn.request("POST" if chat else "GET", path, raw, headers)
         response = conn.getresponse()
         if response.status != 200:
             raise Problem("Lokale KI antwortet nicht erfolgreich. Schnittstelle und Modell prüfen.")

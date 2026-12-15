@@ -79,6 +79,19 @@ Die Werte sind konservative Startschwellen vor dem Laden. Der tatsächliche Spit
 - Standardmäßig nutzt die Vorprüfung nur Status, Kategorie und Erinnerungskennzeichen. Ein maskierter Textauszug bis 1.600 Zeichen erfordert eine getrennte Freigabe und ist automatisch nur über die Loopback-Adresse möglich. Es können identifizierende Angaben verbleiben. Der automatische Lauf übergibt keinen eigenen Antworttext und keine Anhänge. Manuelle Vorschauen bleiben separat steuerbar.
 - Lokales Ollama erhält standardmäßig `num_ctx=4096` und [`keep_alive=0`](https://docs.ollama.com/faq). Dateicache kann nach dem Entladen sichtbar bleiben. Remote-Server behalten ihre eigene Modellverwaltung. Es gibt keine automatische Cloud-Ausweichverbindung.
 
+## Optionale Zweitmeinung auf einem anderen Gerät
+
+Für einen einzelnen Fall kann zusätzlich ein OpenAI-kompatibler Server wie [Lemonade](https://lemonade-server.ai/docs/dev/specs/http-server/) genutzt werden. Die automatische Warteschlange bleibt beim primären Modell. Der zweite Server darf ausgeschaltet sein. Es gibt keine automatische Weiterleitung. Die Lastprüfung für Privacy Desk bleibt auch bei manuellen Anfragen aktiv.
+
+Im CT kann der Administrator in der geschützten Datei `/etc/privacy-desk.env` die folgenden Variablen ergänzen. Das Beispiel setzt eine bereits eingerichtete lokale Weiterleitung vom CT zum Modellserver voraus. Die private GAIA-Instanz ist kein allgemein erreichbarer Netzwerkdienst. Die [GAIA-Einstellungen für einen gemeinsamen Modellserver](https://github.com/amd/gaia/blob/main/docs/guides/install.mdx) und die Modell-ID unter `/v1/models` prüfen.
+
+```ini
+FDB_SECOND_AI_URL=http://127.0.0.1:13305/v1
+FDB_SECOND_AI_MODEL=Qwen3.5-4B-GGUF
+```
+
+Auf anderen Geräten sind private IP-Adressen über HTTPS mit gültigem Zertifikat möglich. Bei erforderlicher Anmeldung zusätzlich `FDB_SECOND_AI_KEY` mit dem API-Schlüssel setzen. Den Schlüssel keinem Webformular und keiner URL hinzufügen. Nach `systemctl restart privacy-desk.service` erscheint im einzelnen DSGVO-Vorgang **Zweitmeinung**. Ziel, Modell und Vorschau kontrollieren und den Aufruf einzeln bestätigen. Der Schlüssel wird nur bei diesem zweiten Server für Modellliste und Chat als Bearer-Token verwendet. Der Webdienst setzt keinen Tunnel auf und öffnet keinen Port am Laptop.
+
 ## Wartung
 
 Im CT lassen sich der Modellstatus sowie der gemessene Speicherbedarf des Dienstes abfragen.

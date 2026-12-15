@@ -34,7 +34,7 @@ function aiSide() {
       <div id="ai-catalog"></div>
     </section>`+
     card("Deine Kontrolle",note("Vorschläge werden erst nach deiner Prüfung und separaten Freigabe verschickt.")+
-    "<p>Localhost bezeichnet das Gerät, auf dem Privacy Desk läuft. Erlaubt sind lokale IP-Adressen und localhost auf Port 11434, 1234, 8000 oder 8080.</p>"+
+    "<p>Localhost bezeichnet das Gerät, auf dem Privacy Desk läuft. Erlaubt sind lokale IP-Adressen und localhost auf Port 11434, 1234, 8000, 8080 oder 13305.</p>"+
     "<p>Verwende einen eigenen Modellserver ohne Cloud-Weiterleitung. Der Modell-Download benötigt Internetzugang.</p>",icon("lock"));
 }
 

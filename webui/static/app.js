@@ -337,7 +337,8 @@ async function advance(form){
 function caseDialog(r){
   current=r;
   const decision=(label,action,style="")=>btn(label,"decide",action,"",style);
-  const reviewBtn=D.ai.enabled&&r.law==="gdpr"?btn("KI-Prüfung","ai",r.ref,"review"):"";
+  const reviewBtn=D.ai.enabled&&r.law==="gdpr"?btn("KI-Prüfung","ai",r.ref,"review")+
+    (D.second_ai?btn("Zweitmeinung","second-ai",r.ref,"review"):""):"";
   let html=`<div class="row">${statePill(r)}<code>${esc(r.ref)}</code></div>`+
     line("Empfänger",esc(r.to||"Kein E-Mail-Kontakt"))+line("Antwort bis (geschätzt)",date(r.due))+
     (r.theirs?line("Broker-Referenz",esc(r.theirs)):"")+
@@ -385,12 +386,12 @@ async function decide(action){
   else $("#modal").close();
   toast(action==="send"?"Von Gmail angenommen.":"Entscheidung gespeichert.");
 }
-async function aiPreview(ref){
+async function aiPreview(ref,second=false){
   formBeforeAI=$("#draft")?.value||"";
-  const input={ref:ref==="all"?"":ref,draft:formBeforeAI};
+  const input={ref:ref==="all"?"":ref,draft:formBeforeAI,second};
   preview={input,data:await api("ai/preview",input)};
   const {payload,endpoint,refs}=preview.data;
-  dialog("KI-Vorschau",line("Lokaler Server",esc(endpoint))+line("Modell",esc(payload.model))+
+  dialog(second?"Zweitmeinung prüfen":"KI-Vorschau",line("Lokaler Server",esc(endpoint))+line("Modell",esc(payload.model))+
     note("Nur die folgenden Inhalte werden an dein Modell gesendet. Prüfe den Auszug auf verbliebene persönliche Angaben.")+
     `<h3>Falldaten</h3><pre>${esc(JSON.stringify(JSON.parse(payload.messages[1].content),null,2))}</pre>
     <details><summary>Vollständige Übertragung anzeigen</summary><pre>${esc(JSON.stringify(payload,null,2))}</pre></details>`+
@@ -501,6 +502,7 @@ async function action(key,v){
     }
     case "page": page+=Number(v);listRows();window.scrollTo(0,0);break;
     case "ai": return aiPreview(v);
+    case "second-ai": return aiPreview(v,true);
     case "analyze": return analyze();
     case "return": return restoreCase(formBeforeAI);
     case "adopt": restoreCase(preview.answer.entwurf.replaceAll("[NAME]",()=>D.profile.name));break;

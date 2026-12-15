@@ -26,6 +26,7 @@ from fuck_data_brokers import clock, inbound, person, roster, storage, tracker
 
 client = TestClient(app)
 AUTH = ("test-admin", "test-password-long-enough-for-ci")
+PRIVATE_ENDPOINT = f"http://{next(n for n in local_ai.NETWORKS if n.version == 4 and not n.is_loopback)[1]}:11434"
 
 
 class Isolated(unittest.TestCase):
@@ -423,6 +424,32 @@ class DeskTests(Isolated):
             self.assertNotIn(self.address, str(payload))
             self.assertEqual(storage.load()["requests"][ref]["ai_result"]["entwurf"], "Y")
 
+    def test_second_opinion_is_pinned_manual_and_secret_free(self):
+        ref = self.send_one()
+        cfg = control.load()
+        cfg["ai"] = local_ai.Settings(enabled=True, model="main", automatic=True).model_dump()
+        control.save(cfg)
+        env = {"FDB_SECOND_AI_URL": "http://127.0.0.1:13305/v1", "FDB_SECOND_AI_MODEL": "second",
+               "FDB_SECOND_AI_KEY": self.value}
+        with patch.dict(os.environ, env), patch.object(local_ai.http.client, "HTTPConnection") as ctor:
+            form = {"ref": ref, "second": True}
+            result = client.post("/api/ai/preview", auth=AUTH, json=form)
+            self.assertNotIn(self.value, result.text + client.get("/api/desk", auth=AUTH).text)
+            self.assertEqual(result.json()["payload"]["model"], "second")
+            form["digest"] = result.json()["digest"]
+            self.assertEqual(client.post("/api/ai/review", auth=AUTH, json=dict(form, second=False)).status_code, 409)
+            ctor.assert_not_called()
+            conn = ctor.return_value
+            conn.getresponse.return_value.status = 200
+            answer = {"choices": [{"message": {"content": json.dumps({"analyse": "Test", "entwurf": "Hallo"})}}]}
+            conn.getresponse.return_value.read.side_effect = [b'{"data":[{"id":"second"}]}', json.dumps(answer).encode()]
+            self.assertEqual(client.post("/api/ai/review", auth=AUTH, json=form).json()["entwurf"], "Hallo")
+            self.assertEqual(conn.request.call_args.args[3]["Authorization"], "Bearer " + self.value)
+            self.assertEqual(conn.request.call_args.args[1], "/v1/chat/completions")
+            self.assertEqual(control.load()["ai"]["model"], "main")
+            os.environ["FDB_SECOND_AI_URL"] = PRIVATE_ENDPOINT
+            self.assertEqual(client.post("/api/ai/preview", auth=AUTH, json=form).status_code, 409)
+
     def test_wait_for_pve_then_retry_on_idle_tick_without_mail_lock(self):
         ref = self.send_one()
         cfg = control.load()
@@ -498,7 +525,7 @@ class DeskTests(Isolated):
 
     def test_metadata_only_and_local_consent_are_separate(self):
         form = {"enabled": True, "model": "demo", "automatic": True, "automatic_excerpt": True,
-                "endpoint": "http://192.168.10.2:11434"}
+                "endpoint": PRIVATE_ENDPOINT}
         with patch.object(local_ai, "transport") as http:
             self.assertEqual(client.post("/api/ai/settings", auth=AUTH, json=form).status_code, 409)
             http.assert_not_called()
@@ -632,7 +659,7 @@ class ResourceTests(Isolated):
             self.assertEqual(ai_resources.memory(), {"total_mib": 256, "available_mib": 22})
 
     def test_local_policy_does_not_change_remote_ollama(self):
-        self.settings.endpoint = "http://192.168.1.12:11434"
+        self.settings.endpoint = PRIVATE_ENDPOINT
         state = {"requests": {"1": {"state": "sent", "law": "gdpr"}}}
         data = local_ai.preview(self.settings, state)["payload"]
         self.assertNotIn("keep_alive", data)

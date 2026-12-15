@@ -441,6 +441,7 @@ def lookup(state, ref):
 
 class Review(Input):
     ref: str = ""
+    second: bool = False
     draft: str = Field(default="", max_length=5000)
     digest: str = ""
 
@@ -450,6 +451,10 @@ class Review(Input):
 def review(form: Review, request: Request):
     cfg, state = control.load(), storage.load()
     settings = local_ai.Settings(**cfg["ai"])
+    if form.second:
+        if not form.ref:
+            raise Problem("Zweitmeinung nur für einen einzelnen Vorgang verfügbar.")
+        settings = local_ai.secondary(settings)
     case = lookup(state, form.ref) if form.ref else None
     data = local_ai.preview(settings, state, case, form.draft)
     if request.url.path.endswith("preview"):

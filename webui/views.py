@@ -70,6 +70,7 @@ def desk():
             "schedule": plan, "mail": control.mail_view(cfg, state),
             "ai": local_ai.Settings(**(cfg["ai"] or {"guard": first_guard})).model_dump(),
             "ai_queue": ai_queue.summary(cfg, state), "ai_catalog": ollama_manager.CATALOG,
+            "second_ai": bool(os.getenv("FDB_SECOND_AI_URL") and os.getenv("FDB_SECOND_AI_MODEL")),
             "ai_test": cfg.get("ai_test"), "counts": counts, "rows": rows, "system": system,
             "inbox": state.get("inbox", []), "activity": state.get("activity", []),
             "law": local_ai.RULES, "source": local_ai.SOURCE}
