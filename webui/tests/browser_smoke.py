@@ -142,6 +142,11 @@ def exercise(test, app, auth):
                                                 "document.querySelector('#form-text').value !== arguments[0]", third))
                                 js("delete window.confirm")
                                 click("#close")
+                        if view == "review":
+                            click("[data-action=live][data-value=status]")
+                            wait(lambda: js("return document.querySelector('#live-output').textContent.includes('Verbunden')"))
+                            click("[data-action=live][data-value=off]")
+                            wait(lambda: js("return document.querySelector('#live-output').hidden"))
                         if view == "progress":
                             visible("[data-action=export-counts]")
                             test.assertEqual(js("return document.querySelectorAll('.history-row:not(.legend)').length"), 8)

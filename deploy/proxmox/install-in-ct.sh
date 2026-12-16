@@ -197,6 +197,7 @@ for ((i=0;i<25;i++)); do
 done
 [[ "$ready" == 1 ]] || recover_install
 install -m 755 "$APP/deploy/proxmox/install-in-ct.sh" /usr/local/sbin/privacy-desk-update
+install -m 755 "$APP/deploy/proxmox/ai-console.sh" /usr/local/sbin/privacy-desk-live
 systemctl enable --now "$TIMER"
 printf '%s\n' "$STAMP" >"$BACKUPS/last"
 trap - ERR

@@ -163,6 +163,7 @@ function listPage(){
   if(view==="requests") filters.push(["cancelled",words.cancelled],["empty",t("Kein Eintrag","No record")],["checked",t("Nachgeprüft","Checked")],["check",t("Nachprüfung fällig","Recheck due")],["reminded",t("Erinnert","Reminded")],["pending",t("Zustellung ungeklärt","Delivery uncertain")],["returned",t("Wiedergefunden","Found again")]);
   if(review&&D.ai.enabled) filters.push(["aiReady",t("KI-Vorschlag vorhanden","AI suggestion ready")],["aiWait",t("In der KI-Warteschlange","In AI queue")]);
   return heading(routes[view],descriptions[view],btnRow(actions))+
+    (review?livePanel():"")+
     (review&&D.ai.enabled&&D.ai.automatic?`<div class="columns ai-overview">${aiQueueCard()}${resourceCard()}</div>`:"")+
     (review&&!D.ai.enabled?note(t("KI ist optional. Du kannst jeden Fall selbst bearbeiten. ","AI is optional. You can handle every case yourself. ")+btn(t("KI einrichten","Set up AI"),"setup","3","","flat"),"review"):"")+
     `<article class="list"><div class="controls"><div class="search">${icon("search")}<input type="search" ${t("aria-label=\"Suchen\"","aria-label=\"Search\"")} id="search" placeholder="${t("Suchen …","Search …")}" value="${esc(query)}"></div>
@@ -535,7 +536,17 @@ function restoreCase(text){
 }
 async function analyze(){
   const {input,data}=preview;
-  const answer=await api("ai/review",{...input,digest:data.digest});
+  $("#review-live")?.remove();
+  const partial=document.createElement("pre");
+  partial.id="review-live";
+  partial.dataset.source=input.second?"second":"manual";
+  partial.textContent=t("Prüfung läuft …","Review in progress …");
+  $("#content").append(partial);
+  let answer;
+  try{answer=await api("ai/review",{...input,digest:data.digest});}
+  finally{partial.textContent="";}
+  if(!partial.isConnected||!$("#modal").open||preview.data!==data) return;
+  partial.remove();
   preview.answer=answer;
   dialog(t("KI-Prüfung","AI review"),note(t("Maschineller Vorschlag. Rechtsgrundlagen und Daten vor jeder Verwendung prüfen.","Machine suggestion. Check legal references and personal details before use."),"alert")+
     `<h3>${t("Einschätzung","Assessment")}</h3><pre>${esc(answer.analyse)}</pre>`+
@@ -584,6 +595,7 @@ async function run(task){
   dialog(t("Lauf abgeschlossen","Run complete"), result.results.map(r=>line(words[r.task],pill(r.ok?"OK":t("Fehler","Error"),r.ok?"green":"amber"))+`<p>${esc(systemText(r.summary))}</p>`).join(""));
 }
 function draw(){
+  stopLive();
   navigation();
   $("#page").innerHTML= view==="setup"?wizard():view==="overview"?overview():view==="tasks"?tasksPage():view==="progress"?progressPage():view==="monitor"?monitorPage():view==="settings"?settings():view==="system"?system():listPage();
   if($("#rows")) listRows();
@@ -680,6 +692,7 @@ async function action(key,v){
     case "page": page+=Number(v);listRows();window.scrollTo(0,0);break;
     case "ai": return aiPreview(v);
     case "second-ai": return aiPreview(v,true);
+    case "live": return v==="off"?stopLive():startLive(v==="text");
     case "analyze": return analyze();
     case "return": return restoreCase(formBeforeAI);
     case "adopt": restoreCase(preview.answer.entwurf.replaceAll("[NAME]",""));break;

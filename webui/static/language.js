@@ -42,6 +42,17 @@ const englishRules={
   77:"You may lodge a complaint with a supervisory authority, including where you live or work or where the alleged violation occurred."
 };
 const messages = new Map([
+  ["KI-Datenstrom vorzeitig beendet. Dienst und RAM-Limit prüfen.","AI stream ended early. Check service and memory cap."],
+  ["Ollama meldet einen Modellfehler. Dienst und RAM-Limit prüfen.","Ollama reported a model error. Check service and memory cap."],
+  ["KI-Antwort überschreitet das Größenlimit.","AI response exceeds the size limit."],
+  ["KI meldet HTTP 404. Modell und Schnittstellentyp prüfen.","AI returned HTTP 404. Check model and API type."],
+  ["KI-Serverfehler. Dienstprotokoll und RAM-Limit prüfen.","AI server error. Check service logs and memory cap."],
+  ["Zeitlimit bei der KI-Antwort erreicht. Laufzeit erhöhen oder kleineres Modell testen.","AI response timed out. Increase timeout or try a smaller model."],
+  ["KI-Modellliste nach 8 Sekunden nicht verfügbar. Serverlast prüfen.","AI model list unavailable after 8 seconds. Check server load."],
+  ["KI-Verbindung abgelehnt. Dienst, Adresse und Port prüfen.","AI connection refused. Check service, host and port."],
+  ["KI-TLS-Verbindung fehlgeschlagen. Zertifikat und Protokoll prüfen.","AI TLS connection failed. Check certificate and protocol."],
+  ["KI-Server liefert kein gültiges JSON. Anbieter und Schnittstelle prüfen.","Invalid JSON from AI server. Check provider and API type."],
+  ["KI-Server nicht erreichbar. Netzwerk und Protokoll prüfen.","AI server unreachable. Check network and protocol."],
   ["Für die Ausweichwahl zwei installierte Katalogmodelle und aktive Lastprüfung verwenden.","Select two installed catalog models and enable resource checks for fallback."],
   ["Keines der freigegebenen Modelle hat ausreichend Ressourcen.","Insufficient resources for either approved model."],
   ["Ollama-Dienstlimit zu niedrig. Kleineres Modell oder höheres Limit wählen.","The Ollama service cap is too low. Choose a smaller model or raise the cap."],

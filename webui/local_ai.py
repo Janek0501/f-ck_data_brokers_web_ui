@@ -7,6 +7,8 @@ import ipaddress
 import json
 import os
 import re
+import ssl
+import time
 import unicodedata
 from contextlib import contextmanager
 from typing import Literal
@@ -16,7 +18,7 @@ from pydantic import Field, PrivateAttr
 
 from fuck_data_brokers import storage
 
-from . import ai_resources
+from . import ai_live, ai_resources
 from .control import Input, Problem
 
 SOURCE = "https://eur-lex.europa.eu/eli/reg/2016/679/oj/deu"
@@ -128,6 +130,37 @@ def single_model():
         yield
 
 
+def read_ollama(response, deadline):
+    parts = []
+    remaining = 524288
+    while remaining > 0:
+        if time.monotonic() > deadline:
+            raise TimeoutError
+        line = response.readline(remaining + 1)
+        if not line:
+            raise Problem("KI-Datenstrom vorzeitig beendet. Dienst und RAM-Limit prüfen.")
+        remaining -= len(line)
+        if remaining < 0:
+            break
+        if not line.strip():
+            continue
+        row = json.loads(line)
+        if not isinstance(row, dict):
+            raise ValueError
+        if row.get("error"):
+            raise Problem("Ollama meldet einen Modellfehler. Dienst und RAM-Limit prüfen.")
+        msg = row.get("message", {})
+        if not isinstance(msg, dict) or msg.get("tool_calls") or not isinstance(msg.get("content", ""), str):
+            raise ValueError
+        chunk = msg.get("content", "")
+        if chunk:
+            parts.append(chunk)
+            ai_live.writing("".join(parts))
+        if row.get("done") is True:
+            return {"message": {"content": "".join(parts)}, "done_reason": row.get("done_reason")}
+    raise Problem("KI-Antwort überschreitet das Größenlimit.")
+
+
 def transport(settings, payload=None, *, running=False):
     scheme, host, port = endpoint(settings)
     ollama = settings.provider == "ollama"
@@ -142,19 +175,38 @@ def transport(settings, payload=None, *, running=False):
         headers = {"Content-Type": "application/json"}
         if settings._secondary_key:
             headers["Authorization"] = "Bearer " + settings._secondary_key
+        deadline = time.monotonic() + settings.timeout_seconds
         conn.request("POST" if chat else "GET", path, raw, headers)
         response = conn.getresponse()
         if response.status != 200:
+            if response.status == 404:
+                raise Problem("KI meldet HTTP 404. Modell und Schnittstellentyp prüfen.")
+            if response.status in (500, 502, 503):
+                raise Problem("KI-Serverfehler. Dienstprotokoll und RAM-Limit prüfen.")
             raise Problem("Lokale KI antwortet nicht erfolgreich. Schnittstelle und Modell prüfen.")
+        if ollama and chat and payload.get("stream") and "ndjson" in str(response.getheader("Content-Type", "")).lower():
+            return read_ollama(response, deadline)
         data = response.read(524289)
         if len(data) > 524288:
-            raise ValueError
+            raise Problem("KI-Antwort überschreitet das Größenlimit.")
         result = json.loads(data)
         if not isinstance(result, dict):
             raise ValueError
         return result
-    except (OSError, ValueError, RecursionError, http.client.HTTPException):
-        raise Problem("Keine gültige Antwort der lokalen KI. Adresse, Port und Laufzeit prüfen.") from None
+    except TimeoutError:
+        if chat:
+            raise Problem("Zeitlimit bei der KI-Antwort erreicht. Laufzeit erhöhen oder kleineres Modell testen.") from None
+        raise Problem("KI-Modellliste nach 8 Sekunden nicht verfügbar. Serverlast prüfen.") from None
+    except ConnectionRefusedError:
+        raise Problem("KI-Verbindung abgelehnt. Dienst, Adresse und Port prüfen.") from None
+    except ssl.SSLError:
+        raise Problem("KI-TLS-Verbindung fehlgeschlagen. Zertifikat und Protokoll prüfen.") from None
+    except (ConnectionError, http.client.IncompleteRead):
+        raise Problem("KI-Datenstrom vorzeitig beendet. Dienst und RAM-Limit prüfen.") from None
+    except (ValueError, RecursionError):
+        raise Problem("KI-Server liefert kein gültiges JSON. Anbieter und Schnittstelle prüfen.") from None
+    except (OSError, http.client.HTTPException):
+        raise Problem("KI-Server nicht erreichbar. Netzwerk und Protokoll prüfen.") from None
     finally:
         conn.close()
 
@@ -222,7 +274,7 @@ def preview(settings, state, request=None, draft="", *, background=False):
                                 for i, r in enumerate(open_cases(state), 1)]}
         if not facts["Gesamtschau"]:
             raise Problem("Keine offenen DSGVO-Fälle vorhanden.")
-    payload = {"model": settings.model, "stream": False,
+    payload = {"model": settings.model, "stream": settings.provider == "ollama",
                "messages": [{"role": "system", "content": INSTRUCTION if settings.language == "de" else
                               INSTRUCTION.replace("Antworte nur auf Deutsch.", "Reply in English only. Keep JSON keys analyse and entwurf.")},
                             {"role": "user", "content": json.dumps(facts, ensure_ascii=False)}]}
@@ -245,15 +297,31 @@ def open_cases(state):
 
 def analyze(settings, payload):
     with single_model():
-        validate(settings)
-        from . import ollama_manager
-        if ollama_manager.managed(settings) and ollama_manager.service_blocked(settings, ollama_manager.limits()["limit_mib"]):
-            raise Deferred("Ollama-Dienstlimit zu niedrig. Kleineres Modell oder höheres Limit wählen.")
-        if settings.guard != "off":
-            report = ai_resources.inspect(settings)
-            if not report["ready"]:
-                raise Deferred(report["reason"])
-        result = transport(settings, payload)
+        session = ai_live.Session(settings, payload)
+        token = ai_live.current.set(session)
+        try:
+            session.publish("checking")
+            validate(settings)
+            from . import ollama_manager
+            if ollama_manager.managed(settings) and ollama_manager.service_blocked(settings, ollama_manager.limits()["limit_mib"]):
+                raise Deferred("Ollama-Dienstlimit zu niedrig. Kleineres Modell oder höheres Limit wählen.")
+            if settings.guard != "off":
+                report = ai_resources.inspect(settings)
+                if not report["ready"]:
+                    raise Deferred(report["reason"])
+            session.publish("running")
+            result = transport(settings, payload)
+            answer = parse_answer(settings, result)
+            session.publish("done", json.dumps(answer, ensure_ascii=False))
+            return answer
+        except Problem as exc:
+            session.publish("deferred" if isinstance(exc, Deferred) else "failed", error=str(exc))
+            raise
+        finally:
+            ai_live.current.reset(token)
+
+
+def parse_answer(settings, result):
     if result.get("done_reason") == "length":
         raise Problem("KI-Antwort zu lang. Kürzeren Auszug oder größeren Kontext verwenden.")
     try:

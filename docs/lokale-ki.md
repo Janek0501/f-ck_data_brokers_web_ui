@@ -2,6 +2,29 @@
 
 Privacy Desk funktioniert ohne KI. Ein Modell kann Sonderfälle einschätzen und einen Antwortentwurf vorschlagen. Du prüfst den Text, speicherst den Entwurf und gibst die einzelne Antwort frei. Ein KI-Lauf hat keine Versandfunktion.
 
+## KI live und Fehlersuche im CT
+
+Unter **KI & Sonderfälle → KI live** oder im KI-Einrichtungsschritt **Status verfolgen** wählen. Für die Textansicht **Fragen und Antworten anzeigen** bestätigen. Dann im selben Fenster die Prüfung starten oder auf eine automatische Aufgabe warten. Die Anzeige zeigt Modell, Quelle, Laufzeit und je nach Auswahl die an das Modell übergebenen Falldaten, den vorläufigen Antworttext und das geprüfte Antwortformat. Die festen Systemanweisungen sind in der manuellen Vorschau sichtbar. Der Monitor erfasst nur Anfragen von Privacy Desk. Ollama liefert Zwischenstände, OpenAI-kompatible Server liefern die Antwort nach Abschluss.
+
+Als root im aktualisierten CT jeweils einen Befehl ausführen.
+
+```bash
+privacy-desk-live
+privacy-desk-live --text
+privacy-desk-live --check
+privacy-desk-live --check qwen2.5:3b
+```
+
+- Ohne Option erscheinen Status und Fehler. `--text` zeigt zusätzlich die Anfrage und den generierten Text. Mit Strg+C die Beobachtung beenden. Im Terminal können Texte im Scrollback oder in einer Sitzungsaufzeichnung verbleiben. Diese Ausgabe nicht weitergeben.
+- `--check` testet die gespeicherte aktive lokale KI im CT. Optional testet `--check MODELL` ein installiertes Modell auf dem lokalen Ollama-Standardport. Der Test verwendet erfundene Daten, prüft Modellliste, Ressourcen und Antwortformat. Er kann ein Modell laden und Arbeitsspeicher beanspruchen. Er ändert keine Einstellungen. Für die Live-Ansicht vorher in einem zweiten Terminal `privacy-desk-live --text` starten.
+- Zeitüberschreitung beim Modellabruf, bei der Inferenz, Verbindungsfehler, vorzeitiger Abbruch und ungültiges JSON werden getrennt gemeldet. Bei Abbrüchen `systemctl show privacy-desk-ollama.service -p MemoryCurrent -p MemoryPeak -p MemoryMax -p NRestarts` prüfen. Ein leerer Eintrag in `/api/ps` nach dem Entladen ist erwartbar.
+- Die Live-Ansicht nutzt private Unix-Sockets im Datenverzeichnis (Eigentümer des Dienstes, Modus 700). Sie legt keine Mitschrift an. Bereits bestehende Speicherung von freigegebenen Falldaten und automatischen Vorschlägen bleibt unverändert. Zwischenstände sind ungeprüft und können sensible Angaben enthalten. Bei langsamer Anzeige können einzelne Zwischenstände fehlen. Die Anzeige endet nach 20 Minuten, im Browser auch beim Ausblenden des Tabs oder Wechsel der Ansicht. Ein abgeschlossener Beitrag verschwindet nach einer Minute aus dem Live-Feld. Das Abschalten des Monitors bricht die Modellanfrage nicht ab.
+
+### Live AI and diagnostics
+
+Open **AI & case review → Live AI**. Choose status only or explicitly enable request and response text. Start monitoring before a review. Ollama shows partial output. OpenAI-compatible servers return the full answer at completion. Use `privacy-desk-live` for status, `privacy-desk-live --text` for private text, and `privacy-desk-live --check` for a synthetic local test. An optional installed model name tests local Ollama. No additional transcript is saved. Terminal history and recordings may retain sensitive text. The monitor stops after 20 minutes or on leaving the browser view. Stopping the display does not cancel inference.
+
+
 ## Den passenden Betrieb wählen
 
 | Umgebung | Einstellung unter **Lokale KI** | Voraussetzung |

@@ -35,6 +35,7 @@ function aiFields(a) {
 function aiSide() {
   return `<section class="stack" id="ai-side" hidden>
       ${resourceCard()}
+      ${livePanel()}
       <div id="ai-catalog"></div>
     </section>`+
     card(t("Deine Kontrolle","You stay in control"),note(t("Vorschläge werden erst nach deiner Prüfung und separaten Freigabe verschickt.","A suggestion can be sent only after your review and separate approval."))+
@@ -251,3 +252,101 @@ function catalogControls(){
     <div id="catalog-results"></div>`;
 }
 document.addEventListener("change",e=>{if(e.target.id==="catalog-filter") renderCatalog();});
+
+let aiFeed;
+function livePanel(){
+  return card(t("KI live","Live AI"),`<p>${t("Verfolge laufende Prüfungen aus der Weboberfläche und der Automatik. Die Ansicht endet nach 20 Minuten oder beim Verlassen der Seite.","Watch reviews from the web app and scheduler. The view ends after 20 minutes or when you leave this page.")}</p>
+    <div id="live-controls">${btnRow(btn(t("Status verfolgen","Watch status"),"live","status","play")+btn(t("Fragen und Antworten anzeigen","Show requests and replies"),"live","text","","primary"))}</div>
+    <div id="live-output" hidden></div>`,btn(t("Anzeige stoppen","Stop viewing"),"live","off","","flat"));
+}
+function stopLive(){
+  const feed=aiFeed;
+  if(!feed) return;
+  aiFeed=null;
+  clearTimeout(feed.expiry);
+  feed.controller.abort();
+  feed.output.replaceChildren();
+  $("#review-live")?.replaceChildren();
+  feed.output.hidden=true;
+  if($("#live-controls")) $("#live-controls").hidden=false;
+}
+function renderLive(feed,row){
+  if(row.state==="ping") return;
+  const mirror=$("#review-live");
+  if(mirror&&$("#modal").open&&row.source===mirror.dataset.source&&row.state==="writing"){
+    mirror.textContent=row.content||t("Antwort entsteht …","Generating …");
+    mirror.scrollTop=mirror.scrollHeight;
+  }
+  clearTimeout(feed.expiry);
+  const el=feed.output;
+  el.replaceChildren();
+  const labels={checking:t("Prüfe Modell und Ressourcen","Checking model and resources"),running:t("Warte auf Antwort","Waiting for response"),
+    writing:t("Antwort entsteht · ungeprüft","Generating · unverified"),done:t("Antwortformat geprüft","Response format checked"),
+    failed:t("Fehler","Error"),deferred:t("Verschoben","Deferred"),ready:t("Verbunden · warte auf KI-Anfrage","Connected · waiting for a request"),
+    unavailable:t("Live-Kanal nicht verfügbar. CT-Rechte prüfen.","Live feed unavailable. Check CT permissions.")};
+  const source={automatic:t("Automatisch","Automatic"),manual:t("Manuell","Manual"),second:t("Zweitmeinung","Second opinion"),test:"Test"};
+  const add=(tag,text)=>{
+    const node=document.createElement(tag);
+    node.textContent=text;
+    el.append(node);
+    return node;
+  };
+  add("strong",labels[row.state]||"–");
+  if(!row.id) return;
+  add("p",`${source[row.source]} · ${row.model} · ${row.elapsed} s · ${row.chars} ${t("Zeichen","characters")}`);
+  if(row.error) add("p",systemText(row.error));
+  if(row.prompt){
+    let question=row.prompt;
+    try{question=JSON.stringify(JSON.parse(row.prompt),null,2);}catch{}
+    add("h3",t("Anfrage an das Modell","Model input"));
+    add("pre",question+(row.truncated?" …":""));
+  }
+  if(row.content){
+    if(row.state==="done"){
+      const answer=JSON.parse(row.content);
+      add("h3",t("Einschätzung","Assessment"));add("pre",answer.analyse);
+      if(answer.entwurf){add("h3",t("Entwurf","Draft"));add("pre",answer.entwurf);}
+    }else{
+      const partial=add("pre",row.content);
+      partial.scrollTop=partial.scrollHeight;
+    }
+  }
+  if(["failed","done","deferred"].includes(row.state)){
+    feed.expiry=setTimeout(()=>{if(aiFeed===feed) renderLive(feed,{state:"ready"});},60000);
+  }
+}
+async function startLive(text){
+  if(text&&!confirm(t("Die Anzeige kann private Textreste enthalten. Nur auf einem geschützten Bildschirm öffnen. Fortfahren?","The feed can contain private text. Only open on a private screen. Continue?"))) return;
+  stopLive();
+  const feed=aiFeed={controller:new AbortController(),output:$("#live-output")};
+  $("#live-controls").hidden=true;
+  feed.output.hidden=false;
+  feed.output.textContent=t("Verbindung wird aufgebaut …","Connecting …");
+  let unavailable=false;
+  try{
+    const response=await fetch("/api/ai/live",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({text}),cache:"no-store",signal:feed.controller.signal});
+    if(!response.ok||!response.body) throw Error();
+    const reader=response.body.getReader(), decoder=new TextDecoder();
+    let buffer="";
+    while(aiFeed===feed){
+      const {done,value}=await reader.read();
+      if(done||aiFeed!==feed) break;
+      buffer+=decoder.decode(value,{stream:true});
+      const lines=buffer.split("\n");
+      buffer=lines.pop();
+      for(const line of lines){
+        const row=JSON.parse(line);
+        if(row.state==="unavailable") unavailable=true;
+        renderLive(feed,row);
+      }
+    }
+  }catch(e){if(!feed.controller.signal.aborted) unavailable=true;}
+  finally{
+    if(aiFeed===feed){
+      stopLive();
+      toast(unavailable?t("Live-Kanal nicht verfügbar. Verbindung und CT-Rechte prüfen.","Live feed unavailable. Check connection and CT permissions."):t("Live-Ansicht beendet.","Live view ended."),unavailable);
+    }
+  }
+}
+window.addEventListener("pagehide",stopLive);
+document.addEventListener("visibilitychange",()=>{if(document.hidden) stopLive();});

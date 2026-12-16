@@ -1452,6 +1452,102 @@ class DeskTests(Isolated):
         self.assertNotIn("Test Person", json.dumps(payload))
 
 
+class LiveTests(Isolated):
+    def test_feed_requires_login_and_same_origin(self):
+        path = "/api/ai/live"
+        self.assertEqual(client.post(path, json={}).status_code, 401)
+        self.assertEqual(client.post(path, auth=AUTH, json={}, headers={"Origin": "https://example.org"}).status_code, 403)
+
+    def test_local_diagnostic_classifies_failures_without_raw_payload(self):
+        settings = local_ai.Settings(enabled=True, model="local")
+        for cause, payload, expected in [(TimeoutError(), None, "8 Sekunden"), (TimeoutError(), {}, "Zeitlimit"),
+                                         (ConnectionRefusedError(), {}, "abgelehnt"),
+                                         (ConnectionResetError(), {}, "vorzeitig")]:
+            with patch.object(local_ai.http.client, "HTTPConnection") as ctor:
+                ctor.return_value.getresponse.side_effect = cause
+                with self.assertRaisesRegex(control.Problem, expected):
+                    local_ai.transport(settings, payload)
+                ctor.return_value.close.assert_called_once()
+        with patch.object(local_ai.http.client, "HTTPConnection") as ctor:
+            response = ctor.return_value.getresponse.return_value
+            response.status = 200
+            response.read.return_value = b"private"
+            with self.assertRaisesRegex(control.Problem, "JSON") as err:
+                local_ai.transport(settings)
+            self.assertNotIn("private", str(err.exception))
+
+    def test_stream_requires_complete_validated_answer_and_no_tools(self):
+        import io
+        import time
+        def read(*items):
+            stream = io.BytesIO(b"".join(json.dumps(item).encode() + b"\n" for item in items))
+            return local_ai.read_ollama(stream, time.monotonic() + 5)
+        chunk = {"message": {"content": "half"}}
+        with self.assertRaisesRegex(control.Problem, "vorzeitig"):
+            read(chunk)
+        with self.assertRaises(ValueError):
+            read({"message": {"tool_calls": ["fake"]}, "done": True})
+        with self.assertRaisesRegex(control.Problem, "Modellfehler"):
+            read({"error": "private"})
+        with self.assertRaisesRegex(control.Problem, "zu lang"):
+            local_ai.parse_answer(local_ai.Settings(), read(chunk, {"done": True, "done_reason": "length"}))
+        with self.assertRaisesRegex(control.Problem, "verworfen"):
+            local_ai.parse_answer(local_ai.Settings(), read(chunk, {"done": True}))
+
+    def test_stream_and_probe_only_send_synthetic_facts(self):
+        from webui import ai_console, ai_live
+        cfg = control.load()
+        cfg["ai"] = local_ai.Settings(enabled=True, model="local", excerpts=True).model_dump()
+        control.save(cfg)
+        with patch.object(local_ai.http.client, "HTTPConnection") as ctor, patch.object(ai_live.Session, "publish") as publish:
+            response = ctor.return_value.getresponse.return_value
+            response.status = 200
+            response.read.return_value = b'{"models":[{"name":"local"}]}'
+            response.getheader.return_value = "application/x-ndjson"
+            response.readline.side_effect = [json.dumps({"message": {"content": c, "thinking": "private"}, "done": end}).encode()+b"\n"
+                                              for c, end in [('{"analyse":"OK",', False), ('"entwurf":""}', True)]]
+            with patch("builtins.print"), patch.object(storage, "load", side_effect=AssertionError):
+                ai_console.check("")
+            payload = json.loads(ctor.return_value.request.call_args.args[2])
+            self.assertTrue(payload["stream"])
+            self.assertEqual(json.loads(payload["messages"][-1]["content"])["Kategorie"], "review")
+            self.assertEqual(publish.call_args.args[0], "done")
+            self.assertNotIn("private", str(publish.call_args_list))
+            self.assertIn("writing", str(publish.call_args_list))
+
+    def test_feed_separate_process_and_cleanup(self):
+        import asyncio
+        from webui import ai_live
+        async def run():
+            public = ai_live.events(False)
+            private = ai_live.events(True)
+            try:
+                first = json.loads(await anext(public))
+                if first["state"] == "unavailable" and not os.getenv("CI"):
+                    self.skipTest("Unix sockets restricted")
+                self.assertEqual(first["state"], "ready")
+                self.assertEqual(json.loads(await anext(private))["state"], "ready")
+                code = """from webui import ai_live,local_ai
+with ai_live.origin('automatic'):
+    ai_live.Session(local_ai.Settings(model='local'),{'messages':[{'content':'synthetic'}]}).publish('writing','example')
+"""
+                subprocess.run([sys.executable, "-c", code], check=True, timeout=10)
+                status = json.loads(await asyncio.wait_for(anext(public), 2))
+                detail = json.loads(await asyncio.wait_for(anext(private), 2))
+                self.assertEqual(status["id"], detail["id"])
+                self.assertNotIn("prompt", status)
+                self.assertNotIn("content", status)
+                self.assertEqual(detail["source"], "automatic")
+                self.assertEqual(detail["prompt"], "synthetic")
+                self.assertEqual(detail["content"], "example")
+            finally:
+                await public.aclose()
+                await private.aclose()
+        asyncio.run(run())
+        self.assertFalse(list(storage.home().glob(".ai-*")))
+
+
+
 class SafetyTests(Isolated):
     def test_first_profile_bootstraps_real_bundled_list_offline(self):
         data = {"name": "Example Person", "email": "avery@example.org", "place": "eu"}
@@ -1680,7 +1776,7 @@ class ResourceTests(Isolated):
 
     def test_installers_and_javascript_parse(self):
         root = Path(__file__).resolve().parents[2]
-        for script in ("create-ct.sh", "install-in-ct.sh", "install-ollama.sh"):
+        for script in ("create-ct.sh", "install-in-ct.sh", "install-ollama.sh", "ai-console.sh"):
             subprocess.run(["bash", "-n", root / "deploy/proxmox" / script], check=True)
         if shutil.which("node"):
             for script in (root / "webui/static").glob("*.js"):

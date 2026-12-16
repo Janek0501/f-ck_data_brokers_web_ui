@@ -10,14 +10,14 @@ from urllib.parse import urlsplit
 from pathlib import Path
 
 from fastapi import APIRouter, Depends, FastAPI, HTTPException, Query, Request, status
-from fastapi.responses import FileResponse, JSONResponse
+from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
 from fastapi.exceptions import RequestValidationError
 from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from pydantic import BaseModel, ConfigDict, Field
 from starlette.staticfiles import StaticFiles
 
 from fuck_data_brokers import addresses, clock, errors, formcheck, laws, mcp_server, person, records, replies, roster, storage, tracker
-from . import ai_resources, automation, cases, control, disclosures, local_ai, monitor, ollama_manager, tasks, views
+from . import ai_live, ai_resources, automation, cases, control, disclosures, local_ai, monitor, ollama_manager, tasks, views
 from .control import AutomationRequest, Input, Problem
 
 BASE = Path(__file__).resolve().parent
@@ -536,12 +536,23 @@ def pull_status():
     return ollama_manager.status()
 
 
+class LiveMode(Input):
+    text: bool = False
+
+
+@api.post("/ai/live")
+async def live_ai(form: LiveMode):
+    return StreamingResponse(ai_live.events(form.text), media_type="application/x-ndjson",
+                             headers={"X-Accel-Buffering": "no"})
+
+
 @api.post("/ai/test")
 def test_ai(form: local_ai.Settings):
     # Never use actual profile, messages or even the list of open cases for a probe.
     sample = {"law": "gdpr", "state": "sent", "category": "review", "body": ""}
     payload = local_ai.preview(form, {"profile": {}}, sample)["payload"]
-    local_ai.analyze(form, payload)
+    with ai_live.origin("test"):
+        local_ai.analyze(form, payload)
     return {"ok": True}
 
 
@@ -589,7 +600,8 @@ def review(form: Review, request: Request):
         return data
     if not form.digest or not hmac.compare_digest(form.digest.encode(), data["digest"].encode()):
         raise Problem("Daten oder Einstellungen geändert. Bitte Vorschau neu öffnen.")
-    return local_ai.analyze(settings, data["payload"])
+    with ai_live.origin("second" if form.second else "manual"):
+        return local_ai.analyze(settings, data["payload"])
 
 
 @api.get("/cases/{ref}")

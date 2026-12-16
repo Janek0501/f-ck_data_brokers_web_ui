@@ -6,7 +6,7 @@ from zoneinfo import ZoneInfo
 
 from fuck_data_brokers import clock, storage
 
-from . import cases, control, local_ai, ollama_manager
+from . import ai_live, cases, control, local_ai, ollama_manager
 
 
 def waiting(state):
@@ -47,7 +47,8 @@ def process(*, scheduled=False):
             raise local_ai.Deferred("KI-Nachtbetrieb wartet auf 00:00 Uhr.")
         settings = ollama_manager.choose(settings)
         payload = local_ai.preview(settings, state, case, background=True)["payload"]
-        answer = local_ai.analyze(settings, payload)
+        with ai_live.origin("automatic"):
+            answer = local_ai.analyze(settings, payload)
         with_excerpt = bool(settings.automatic_excerpt and case.get("excerpt"))
         kind = "done"
         message = "Vorschlag mit maskiertem Auszug" if with_excerpt else "Vorschlag aus Status und Kategorie"
