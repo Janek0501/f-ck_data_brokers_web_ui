@@ -1476,6 +1476,22 @@ class LiveTests(Isolated):
                 local_ai.transport(settings)
             self.assertNotIn("private", str(err.exception))
 
+    def test_local_ollama_answer_schema(self):
+        sample = {"law": "gdpr", "state": "sent", "body": ""}
+        def payload(**options):
+            settings = local_ai.Settings(enabled=True, model="qwen2.5:7b", context=12000, **options)
+            return local_ai.preview(settings, {"profile": {}}, sample)["payload"]
+        request = payload()
+        schema = request["format"]
+        self.assertEqual(set(schema["required"]), {"analyse", "entwurf"})
+        self.assertFalse(schema["additionalProperties"])
+        self.assertEqual(schema["properties"]["analyse"]["minLength"], 1)
+        self.assertNotIn("minLength", schema["properties"]["entwurf"])
+        self.assertEqual(request["options"]["temperature"], 0)
+        self.assertEqual(request["options"]["num_ctx"], 12000)
+        self.assertEqual(payload(endpoint="http://10.0.0.2:11434")["format"], "json")
+        self.assertNotIn("format", payload(provider="openai"))
+
     def test_stream_requires_complete_validated_answer_and_no_tools(self):
         import io
         import time
