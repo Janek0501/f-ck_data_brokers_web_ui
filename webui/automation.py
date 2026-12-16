@@ -10,7 +10,7 @@ from fuck_data_brokers import clock, errors, pages, roster, storage, tracker
 from . import ai_queue, cases, control, monitor
 from .control import Problem
 
-TASKS = {"inbox": "Posteingang", "daily": "Fristen", "weekly": "Wochenlauf", "refresh": "Brokerliste"}
+TASKS = {"inbox": "Posteingang", "daily": "Fristen", "weekly": "Neue Anfragen", "refresh": "Brokerliste"}
 
 
 def paused(cfg):
@@ -31,6 +31,8 @@ def slots(cfg, state, now):
             if not plan["read_inbox"]:
                 continue
             at = max(start, job.get("success", 0) + plan["inbox_minutes"] * 60)
+        elif interval := plan["batch_minutes" if task == "weekly" else "deadline_minutes"]:
+            at = after + interval * 60
         else:
             local = datetime.fromtimestamp(after, zone)
             hour, minute = map(int, plan["daily_time" if task == "daily" else "time"].split(":"))
@@ -74,6 +76,7 @@ def refresh(state):
     if any(r.get("pending") for r in state["requests"].values()):
         raise Problem("Liste unverändert. Zuerst unklaren Versand klären.")
     result = roster.load_brokers(state)
+    state["catalog_refreshed"] = clock.now()
     fallback = result.get("from", "").startswith("the list shipped")
     return f"{result['new']} neue Broker" + (" · lokale Liste als Ersatz" if fallback else "")
 
@@ -81,13 +84,20 @@ def refresh(state):
 def check_cases(state, plan):
     queued = {m["ref"] for m in state.get("mail", [])}
     for r in state["requests"].values():
-        if r.get("pending"):
+        if r.get("pending") or r["state"] == "cancelled":
             continue
         cases.adjust_due(r, plan)
         if r["ref"] in queued or (cases.overdue(r) and not r.get("standard")):
             r["review"] = True
         if r.get("standard") and r["state"] == "draft" and not cases.eligible(state, r, "request"):
             r["review"] = True
+
+
+def fill_forms(state, plan):
+    limit = plan["form_limit"] if plan["form_limit"] is not None else plan["weekly_limit"]
+    waiting = sum(r.get("via") == "form" and r["state"] == "draft"
+                  for r in state["requests"].values())
+    return len(tracker.prepare_forms(state, max(0, limit - waiting)))
 
 
 def run(task="scheduled", *, confirm_send=None):
@@ -99,7 +109,7 @@ def run(task="scheduled", *, confirm_send=None):
             logging.warning("Datenschutz-Check verschoben.")
     if task in ("scheduled", "inbox", "all"):
         try:
-            ai_queue.process()
+            ai_queue.process(scheduled=task == "scheduled")
         except (Problem, errors.Oops, OSError, ValueError):
             logging.warning("KI-Prüfung verschoben. Konfiguration und Zustand prüfen.")
     return result
@@ -140,14 +150,17 @@ def run_mail(task="scheduled", *, confirm_send=None):
                 else:
                     check_cases(state, plan)
                     if key == "weekly":
-                        summary = refresh(state)
+                        # Short mail intervals must not redownload public registries every minute.
+                        if (task == "scheduled" and plan["batch_minutes"] and state["brokers"]
+                                and 0 <= now - state.get("catalog_refreshed", 0) < clock.DAY):
+                            summary = "Lokale Liste verwendet"
+                        else:
+                            summary = refresh(state)
                         made = cases.prepare(cfg, state)
-                        waiting_forms = sum(r.get("via") == "form" and r["state"] == "draft"
-                                            for r in state["requests"].values())
-                        tracker.prepare_forms(state, max(0, plan["weekly_limit"] - waiting_forms))
+                        forms = fill_forms(state, plan)
                         pages.write_forms_page(state)
                         pages.write_send_page(state)
-                        summary += f" · {made} neue Entwürfe"
+                        summary += f" · {made} neue Entwürfe · {forms} Formulare"
                     else:
                         summary = f"{sum(cases.overdue(r) for r in state['requests'].values())} überfällig"
                     storage.save(state)

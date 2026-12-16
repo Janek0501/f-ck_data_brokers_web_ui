@@ -46,10 +46,10 @@ class WebApiTests(Isolated):
         self.assertNotIn("app_password", response.json())
         self.assertFalse(response.json()["password_configured"])
 
-    def test_automation_limit_is_capped_at_twenty(self):
+    def test_automation_limit_is_positive(self):
         from webui.app import AutomationRequest
         with self.assertRaises(Exception):
-            AutomationRequest(enabled=True, weekly_limit=21, gmail_address="user@example.com")
+            AutomationRequest(enabled=True, weekly_limit=0, gmail_address="user@example.com")
 
     def test_authentication_is_required(self):
         response = client.get("/api/tools")
@@ -89,7 +89,7 @@ class WebApiTests(Isolated):
 
     def test_invalid_limit_is_rejected(self):
         response = client.post("/api/tools/fdb_write_letters", auth=AUTH,
-                               json={"arguments": {"limit": "9999"}})
+                               json={"arguments": {"limit": "0"}})
         self.assertEqual(response.status_code, 422)
 
     def test_invalid_jurisdiction_is_rejected(self):
@@ -190,7 +190,7 @@ class DeskTests(Isolated):
         self.poll.assert_not_called()
 
     def test_csrf_and_schedule_validation(self):
-        for data in [{"time": "25:61"}, {"weekday": 7}, {"timezone": "Wrong/Region"}, {"weekly_limit": 21}]:
+        for data in [{"time": "25:61"}, {"weekday": 7}, {"timezone": "Wrong/Region"}, {"weekly_limit": -1}]:
             self.assertEqual(client.put("/api/automation", auth=AUTH, json=data).status_code, 422)
         self.assertEqual(client.post("/api/automation/pause", auth=AUTH, json={},
                                      headers={"origin": "https://foreign.example.org"}).status_code, 403)
@@ -570,6 +570,130 @@ class DeskTests(Isolated):
         row = client.get(path, auth=AUTH).json()
         response = client.post(path, auth=AUTH, json=dict(action=action, revision=row["revision"], confirm=True, **values))
         self.assertEqual(response.status_code, code, response.text)
+
+    def test_custom_run_uses_rolling_quota_including_manual_runs(self):
+        self.schedule(weekly_limit=25, batch_minutes=37, inbox_minutes=11, deadline_minutes=28, recheck_days=33)
+        slots = automation.slots(control.load(), storage.load(), self.now)
+        self.assertEqual(slots["weekly"], self.now + 37 * 60)
+        self.assertEqual(slots["daily"], self.now + 28 * 60)
+        self.assertTrue(automation.run("weekly")["ok"])
+        self.assertEqual(self.server.send_message.call_count, 25)
+        self.now += 36 * 60
+        self.assertTrue(automation.run("weekly")["ok"])
+        self.assertEqual(self.server.send_message.call_count, 25)
+        self.now += 60
+        self.assertTrue(automation.run("weekly")["ok"])
+        self.assertEqual(self.server.send_message.call_count, 30)
+        self.assertEqual(views.desk()["schedule"]["used"], 5)
+
+    def test_stop_discards_reply_and_stays_stopped_after_late_mail(self):
+        ref = self.send_one()
+        state = storage.load()
+        r = state["requests"][ref]
+        r.update(review=True, draft_reply="draft", category="wants_id", ai_result={"at": self.now})
+        state["mail"] = [dict(ref=ref, label="reminder", body="test", subject="test")]
+        storage.save(state)
+        self.decide(ref, "cancel")
+        state = storage.load()
+        r = state["requests"][ref]
+        self.assertEqual(state["mail"], [])
+        self.assertFalse(any(k in r for k in ("draft_reply", "ai_result")))
+        self.assertFalse(local_ai.open_cases(state))
+        self.assertEqual(views.desk()["schedule"]["used"], 1)
+        self.assertFalse(views.desk()["counts"]["open"])
+        self.assertFalse(views.desk()["tasks"]["active"])
+        self.decide(ref, "wait", 409)
+        self.decide(ref, "send", 409)
+        self.poll.return_value = [{"ref": ref, "kind": "review", "text": "Please verify your identity"}]
+        self.now += 60 * clock.DAY
+        self.assertTrue(automation.run("daily")["ok"])
+        self.assertEqual(self.server.send_message.call_count, 1)
+        self.assertEqual(storage.load()["requests"][ref]["state"], "cancelled")
+        self.decide(ref, "restore")
+        self.assertTrue(storage.load()["requests"][ref]["review"])
+        self.assertTrue(automation.run("daily")["ok"])
+        self.assertEqual(self.server.send_message.call_count, 1)
+
+    def test_form_queue_is_local_bounded_and_resumable(self):
+        self.schedule(form_limit=2, defer_days=3)
+        state = storage.load()
+        for i in range(4):
+            state["brokers"][f"form-{i}"] = dict(name=f"Form {i}", rights_url="https://example.org/form")
+        storage.save(state)
+        def fill():
+            return client.post("/api/forms/prepare", auth=AUTH, json={}).json()["made"]
+        self.assertEqual(fill(), 2)
+        self.assertEqual(fill(), 0)
+        tasks = [i for i in views.desk()["tasks"]["items"] if i["kind"] == "form"]
+        ref = tasks[0]["ref"]
+        detail = client.get("/api/cases/" + ref, auth=AUTH).json()
+        self.assertIn("email address in this form", detail["form_body"])
+        self.assertNotIn(self.address, detail["form_body"])
+        self.assertNotIn("Test Person", detail["form_body"])
+        self.decide(ref, "cancel")
+        self.decide(ref, "mark", 409)
+        self.assertEqual(fill(), 1)
+        self.assertEqual(len(storage.load()["requests"]), 3)
+        self.assertEqual(client.post("/api/tasks", auth=AUTH, json={"action": "defer", "id": tasks[1]["id"]}).status_code, 200)
+        later = next(i for i in views.desk()["tasks"]["items"] if i["id"] == tasks[1]["id"])
+        self.assertEqual(later["until"], self.now + 3 * clock.DAY)
+        self.decide(ref, "restore")
+        self.decide(ref, "mark")
+        self.assertFalse(self.server.send_message.called)
+        self.assertFalse(self.poll.called)
+
+    def test_stopped_draft_cannot_be_sent_or_recreated_by_scheduler(self):
+        state = storage.load()
+        r = tracker.prepare(state, 1)[0]
+        ref = r["ref"]
+        storage.save(state)
+        self.decide(ref, "cancel")
+        self.schedule(weekly_limit=35)
+        self.assertTrue(automation.run("weekly")["ok"])
+        self.assertEqual(self.server.send_message.call_count, 29)
+        self.assertEqual(len(storage.load()["requests"]), 30)
+        self.decide(ref, "restore")
+        self.assertTrue(automation.run("weekly")["ok"])
+        self.assertEqual(self.server.send_message.call_count, 29)
+
+    def test_form_redirect_uses_catalog_and_never_opens_reply_link(self):
+        ref = self.send_one()
+        state = storage.load()
+        key = state["requests"][ref]["broker"]
+        state["brokers"][key]["rights_url"] = "https://example.org/form"
+        cases.record(state, dict(ref=ref, text="Please use our webform https://example.net", kind="manual"))
+        storage.save(state)
+        with patch.object(cases, "bundled", return_value=state["brokers"]):
+            self.assertEqual(views.desk()["tasks"]["items"][0]["kind"], "form")
+            detail = client.get("/api/cases/" + ref, auth=AUTH).json()
+            self.assertEqual(detail["catalog_form"], "https://example.org/form")
+            self.assertNotIn("example.net", detail["form_body"])
+            self.now += clock.DAY * 5
+            self.decide(ref, "mark")
+            r = storage.load()["requests"][ref]
+            self.assertEqual(r["due_at"], cases.due_date(self.now, "Europe/Berlin"))
+            self.assertFalse(views.desk()["tasks"]["active"])
+            self.assertEqual(self.server.send_message.call_count, 1)
+
+    def test_pending_delivery_must_be_resolved_before_stop(self):
+        state = storage.load()
+        ref = tracker.prepare(state, 1)[0]["ref"]
+        state["requests"][ref]["pending"] = {"label": "request", "at": self.now, "id": "test"}
+        storage.save(state)
+        self.decide(ref, "cancel", 409)
+        self.decide(ref, "not_sent")
+        self.decide(ref, "cancel")
+        self.assertEqual(storage.load()["requests"][ref]["state"], "cancelled")
+
+    def test_configurable_reminder_count(self):
+        self.schedule(weekly_limit=4, reminder_limit=2)
+        self.assertTrue(automation.run("weekly")["ok"])
+        self.now += 60 * clock.DAY
+        self.assertTrue(automation.run("daily")["ok"])
+        self.assertEqual(self.server.send_message.call_count, 6)
+        self.schedule(reminder_limit=0)
+        self.assertTrue(automation.run("daily")["ok"])
+        self.assertEqual(self.server.send_message.call_count, 6)
 
     def test_default_scope_never_sends_or_reuses_changed_recipient(self):
         self.assertEqual(control.Schedule().scope, "approved")

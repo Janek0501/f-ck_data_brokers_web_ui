@@ -239,7 +239,7 @@ def inbox(state, password=None, connect=imaplib.IMAP4_SSL, missing=None, gmail=N
     are also a customer of, is listed for you to read and changes nothing."""
     profile, out, seen = person.need_profile(state), [], set(state.get('read', []))
     host, mine = (None if gmail else imap_host(profile)), {address.lower() for address in person.own_emails(profile)}
-    sent = {ref: r for ref, r in state['requests'].items() if r['sent_at'] and r['state'] != 'draft'}
+    sent = {ref: r for ref, r in state['requests'].items() if r['sent_at'] and r['state'] not in ('draft', 'cancelled')}
     domains = {}
     for ref, request in sent.items():
         domain = addresses.email_domain(state['brokers'][request['broker']].get('email'))

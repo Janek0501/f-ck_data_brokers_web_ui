@@ -135,8 +135,8 @@ def run_tool(name: str, request: ToolRequest, _: str = Depends(require_auth)):
                 number = int(value)
             except ValueError:
                 raise HTTPException(422, "Die Anzahl muss eine ganze Zahl sein.") from None
-            if not 1 <= number <= 500:
-                raise HTTPException(422, "Die Anzahl muss zwischen 1 und 500 liegen.")
+            if not 1 <= number <= 9007199254740991:
+                raise HTTPException(422, "Die Anzahl muss eine positive ganze Zahl sein.")
             value = str(number)
         if key == "place" and value not in laws.PLACES:
             raise HTTPException(422, "Bitte einen gültigen Rechtsraum auswählen.")
@@ -161,6 +161,10 @@ def run_tool(name: str, request: ToolRequest, _: str = Depends(require_auth)):
         request.arguments["read_inbox"] = "no"
     with control.exclusive():
         state = storage.load()
+        refs = {part.strip().split(":")[0] for part in request.arguments.get("refs", "").split(",")}
+        refs.add(request.arguments.get("ref", ""))
+        if any(state["requests"].get(key, {}).get("state") == "cancelled" for key in refs):
+            raise Problem("Aktion für diese Anfrage nicht möglich.")
         if any(r.get("pending") for r in state["requests"].values()):
             raise Problem("Zuerst den unklaren Versandstatus im betroffenen Vorgang prüfen.")
         if name == "fdb_check_form":
@@ -181,7 +185,7 @@ def run_tool(name: str, request: ToolRequest, _: str = Depends(require_auth)):
             raise Problem("Bitte Profil im Einrichtungsassistenten bearbeiten.")
         if name == "fdb_form_demands_id":
             r = lookup(state, request.arguments["ref"])
-            if not records.form_waiting(r):
+            if not cases.form_ready(state, r):
                 raise Problem("Aktion für diese Anfrage nicht möglich.")
             if r["law"] == "gdpr":
                 r.update(state="acknowledged" if r.get("sent_at") else "id_wall",
@@ -234,7 +238,7 @@ def profile(_: str = Depends(require_auth)):
 @app.exception_handler(RequestValidationError)
 def validation_error(_, exc):
     # FastAPI's default detail can echo the original input, including a secret.
-    return JSONResponse({"detail": "Eingaben prüfen. Zeit als HH:MM, Wochenlimit von 1 bis 20 und gültige Zeitzone verwenden."}, 422)
+    return JSONResponse({"detail": "Eingaben prüfen. Zeit als HH:MM, positive Anzahl und gültige Zeitzone verwenden."}, 422)
 
 
 @app.exception_handler(Problem)
@@ -470,7 +474,7 @@ def update_legacy(form: AutomationRequest):
 class Plan(control.Schedule):
     # Feature-branch clients without an explicit send flag remain draft-only.
     send_automatically: bool = False
-    limit: int | None = Field(default=None, ge=1, le=20)
+    limit: int | None = Field(default=None, ge=1, le=9007199254740991)
     complete: bool = False
 
 
@@ -579,6 +583,8 @@ def review(form: Review, request: Request):
             raise Problem("Zweitmeinung nur für einen einzelnen Vorgang verfügbar.")
         settings = local_ai.secondary(settings)
     case = lookup(state, form.ref) if form.ref else None
+    if case and case["state"] == "cancelled":
+        raise Problem("Aktion für diese Anfrage nicht möglich.")
     data = local_ai.preview(settings, state, case, form.draft)
     if request.url.path.endswith("preview"):
         if not case:
@@ -595,9 +601,19 @@ def detail(ref: str):
     return views.case(state, lookup(state, ref))
 
 
+@api.post("/forms/prepare")
+def prepare_forms():
+    with control.exclusive():
+        state = storage.load()
+        made = automation.fill_forms(state, control.load()["schedule"])
+        if made:
+            storage.save(state)
+        return {"made": made}
+
+
 class Decision(Input):
     action: Literal["save", "send", "done", "no_record", "wait", "extend", "deadline", "sent", "not_sent", "mark",
-                    "verified", "reappeared", "minimal", "resume_form"]
+                    "verified", "reappeared", "minimal", "resume_form", "cancel", "restore"]
     revision: str
     body: str = Field(default="", max_length=8000)
     confirm: bool = False
@@ -626,14 +642,38 @@ def decide(ref: str, form: Decision):
             r["review"] = True
         elif action in ("sent", "not_sent"):
             raise Problem("Kein ausstehender Versand.")
+        elif action == "restore" and r["state"] == "cancelled":
+            r.update(state=r.pop("prior_state"), review=True, standard="", disputed=r.pop("prior_disputed", False))
+            r.pop("cancelled_at", None)
+            if r["state"] == "draft" and not r.get("sent_at"):
+                tracker.redraft(dict(state, requests={ref: r}))
+                r["owner"] = state["profile"]["email"].lower()
+        elif r["state"] == "cancelled":
+            raise Problem("Aktion für diese Anfrage nicht möglich.")
+        elif action == "cancel" and not r.get("followup"):
+            records.clear_mail(state, lambda item: item["ref"] == ref, sent=False)
+            state.get("approved", {}).pop(r["broker"], None)
+            r.update(prior_state=r["state"], prior_disputed=r.get("disputed", False), state="cancelled",
+                     review=False, standard="", disputed=False, cancelled_at=clock.now())
+            for key in ("draft_reply", "supplement", "ai_result", "ai_retry"):
+                r.pop(key, None)
+            if not r.get("sent_at") and r.pop("disclosure", None):
+                from fuck_data_brokers import templates
+                r["subject"], r["body"] = templates.minimal(ref, state["profile"].get("letter_language"))
         elif action == "resume_form" and r["state"] == "id_wall" and not r.get("sent_at"):
             r.update(state="draft", via="form", review=True, standard="")
             r.pop("category", None)
-        elif action == "mark" and (r["state"] in ("draft", "id_wall") or records.form_waiting(r)):
+        elif action == "mark" and (r["state"] in ("draft", "id_wall") or cases.form_ready(state, r)):
+            if r.get("sent_at") and cases.form_ready(state, r):
+                r.update(state="form", via="form", standard="")
+                r.pop("category", None)
+                r.pop("ai_result", None)
             if r["state"] == "id_wall":
                 r.update(state="form", via="form")
                 r.pop("category", None)
             tracker.mark_sent(state, [ref])
+            if r.get("via") == "form" and r["law"] == "gdpr":
+                r.update(due_at=cases.due_date(clock.now(), cfg["schedule"]["timezone"]), calendar_due=True)
             cases.adjust_due(r, cfg["schedule"])
             r.update(standard="", review=False)
         elif action == "minimal" and r["state"] == "draft" and not r.get("sent_at") and cases.minimal_case(state, r):
@@ -706,7 +746,8 @@ def decide(ref: str, form: Decision):
             r.pop("ai_result", None)
         else:
             raise Problem("Aktion für diese Anfrage nicht möglich.")
-        note = {"resume_form": "Formular erneut geöffnet", "minimal": "Minimierter Standardbrief erstellt", "verified": "Selbst nachgeprüft", "reappeared": "Wiedergefunden, Folgeentwurf erstellt",
+        note = {"cancel": "Vorgang beendet", "restore": "Zur Prüfung wieder geöffnet",
+                "resume_form": "Formular erneut geöffnet", "minimal": "Minimierter Standardbrief erstellt", "verified": "Selbst nachgeprüft", "reappeared": "Wiedergefunden, Folgeentwurf erstellt",
                 "deadline": "Antwortfrist angepasst", "save": "Antwortentwurf gespeichert", "not_sent": "Versand ausgeschlossen",
                 "mark": "Manuell versendet", "done": "Löschung bestätigt", "no_record": "Kein Eintrag",
                 "wait": "Antwort abwarten", "extend": "Verlängerung vermerkt"}[action]

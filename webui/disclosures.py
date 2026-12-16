@@ -136,6 +136,8 @@ def valid(state, r, reply=False):
 
 
 def can_select(state, r):
+    if r["state"] == "cancelled":
+        return False
     p = state.get("profile") or {}
     b = state["brokers"].get(r["broker"], {})
     return bool(p.get("place") == "eu" and not p.get("alias_domain") and r["law"] == "gdpr"

@@ -51,7 +51,7 @@ function aiQueueCard(){
   return card(t("KI-Warteschlange","AI queue"),
     line(t("Wartend","Waiting"),fmt(q.count))+line(t("Vorschläge zur Prüfung","Suggestions to review"),fmt(q.ready))+
     (last?line(t("Letzter Versuch","Last attempt"),date(last.at))+`<p>${esc(systemText(last.message))}</p>`:"")+
-    t("<small>Pro Fünfminutenlauf wird höchstens ein Fall bearbeitet. Bei knappen Ressourcen warten die Fälle bis zum nächsten Lauf.</small>","<small>At most one case is processed every five minutes. If resources are low, cases wait until the next run.</small>"),
+    t("<small>Pro geplantem KI-Lauf wird höchstens ein Fall bearbeitet. Bei knappen Ressourcen warten die Fälle bis zum nächsten Lauf.</small>","<small>At most one case is processed per scheduled AI run. If resources are low, cases wait until the next run.</small>"),
     pill(!q.running?t("Pausiert","Paused"):!D.system.timer?t("Timer prüfen","Check timer"):q.count&&last?.kind==="waiting"?t("Wartet","Waiting"):t("Aktiv","Active"),
       q.running&&D.system.timer&&!(q.count&&last?.kind==="waiting")?"green":"amber"));
 }

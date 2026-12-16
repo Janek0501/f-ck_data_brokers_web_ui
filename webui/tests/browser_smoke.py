@@ -72,6 +72,10 @@ def exercise(test, app, auth):
                 click("#wizard [type=submit]")
                 click("[data-action=no-mail]")
                 visible("[name=weekly_limit]")
+                js("document.querySelector('[name=weekly_limit]').value='35';"
+                   "const field=document.querySelector('[name=batch_minutes]');"
+                   "field.value='37';field.dispatchEvent(new Event('input',{bubbles:true}))")
+                test.assertTrue(js("return document.querySelector('#week-fields').hidden"))
                 click("#wizard [type=submit]")
                 visible("[name=provider]")
                 click("#wizard [name=enabled]")
@@ -100,6 +104,7 @@ def exercise(test, app, auth):
                 visible("[name=activate]")
                 click("#wizard [type=submit]")
                 visible(".stats")
+                test.assertTrue(js("return document.querySelector('#page').textContent.includes('37 Min.')"))
                 for width in (1360, 390):
                     post("/window/rect", width=width, height=890)
                     for view in ("tasks", "progress", "monitor", "brokers", "requests", "inbox", "review", "activity", "settings", "system", "overview"):
@@ -162,6 +167,7 @@ def exercise(test, app, auth):
                             visible("#content [data-action=case]")
                             click("#content [data-action=case]")
                             visible("#content [data-value=mark]")
+                            visible("#content [data-value=cancel]")
                             click("#close")
                         test.assertTrue(js("return document.body.scrollWidth <= window.innerWidth"), (view, width))
                 click("#language")

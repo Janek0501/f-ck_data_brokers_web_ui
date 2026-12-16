@@ -10,7 +10,6 @@ import re
 from datetime import date
 from email.utils import parseaddr
 from html import unescape
-from typing import Literal
 from urllib.parse import parse_qs, urlsplit
 
 from pydantic import Field, SecretStr
@@ -25,7 +24,7 @@ class Watch(control.Input):
     catalog: bool = False
     alerts: bool = False
     contacts: bool = False
-    days: Literal[1, 7, 30] = 7
+    days: int = Field(default=7, ge=1, le=2000000)
     domains: list[str] = Field(default_factory=list, max_length=100)
     accounts: list[str] = Field(default_factory=list, max_length=disclosures.LIMIT + 1)
 

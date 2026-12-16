@@ -1,8 +1,8 @@
 [Unit]
-Description=Check due Privacy Desk tasks every five minutes
+Description=Check due Privacy Desk tasks every minute
 
 [Timer]
-OnCalendar=*-*-* *:00/5:00
+OnCalendar=*-*-* *:*:00
 OnBootSec=45s
 AccuracySec=15s
 Persistent=true

@@ -32,7 +32,7 @@ function deliveryPreview(){
   if(!D.schedule.send_automatically) return "";
   const rows=D.delivery_preview;
   return card(t("Versandvorschau","Delivery preview"),
-    "<p>"+t("Diese Adressen kämen bei einem Lauf jetzt infrage. Das aktuelle Wochenlimit ist berücksichtigt. Antworten, Listenänderungen oder ein Wochenwechsel können die Auswahl ändern.","These recipients would be eligible now, within this week’s limit. Replies, catalog changes or a new week can change the selection.")+"</p>"+
+    "<p>"+t("Diese Adressen kämen bei einem Lauf jetzt infrage. Das aktuelle Versandlimit ist berücksichtigt. Antworten, Listenänderungen oder ein neuer Zeitraum können die Auswahl ändern.","These recipients would be eligible now, within the sending limit. Replies, catalog changes or a new period can change the selection.")+"</p>"+
     (!D.schedule.enabled?note(t("Automatik pausiert. Es läuft kein geplanter Versand.","Automation is paused. No scheduled delivery."),"time"):"")+
     (rows.length?`<details><summary>${t("Empfänger anzeigen","Show recipients")} (${rows.length})</summary>`+
       rows.map(r=>`<div class="finding"><strong>${esc(r.name)}</strong><small>${esc(r.email)} · ${r.kind==="initial"?t("Erstanfrage","Initial request"):t("Erinnerung","Reminder")}</small>${sharedDetails(r.disclosure)}</div>`).join("")+"</details>":
@@ -71,6 +71,7 @@ function progressPage(){
     `<div class="columns"><div class="stack">${card(t("Ergebnisse","Outcomes"),outcomes.map(([k,l,n])=>
       `<button class="metric" data-action="go" data-value="requests/${k}"><span>${l}</span><strong>${fmt(n)}</strong>${icon("right")}</button>`).join("")+
       "<small>"+t("Kontakte zählen einzelne Firmen, Ergebnisse zählen Vorgänge. Ein Vorgang kann in mehreren Zeilen erscheinen. Eine gemeldete Löschung ist kein unabhängiger Nachweis.","Contacts count distinct companies. Outcomes count cases and may overlap. A reported erasure is not independently verified.")+"</small>")}
+      ${coverageCard()}
       ${card(t("Die letzten acht Wochen","Last eight weeks"),`<div class="history-row legend"><span>${t("Bis","Ending")}</span><span>${t("Versand","Sent")}</span><span>${t("Gemeldet","Reported")}</span><span>${t("Kein Eintrag","No record")}</span></div>`+bars+
         "<small>"+t("Gleitende Siebentageszeiträume. Historische Abschlüsse ohne Zeitstempel fehlen im Verlauf.","Rolling seven-day periods. Older outcomes without a timestamp are omitted.")+"</small>")}</div>
       <div class="stack">${card(t("Abdeckung der Liste","Catalog coverage"),coverage,pill(fmt(p.catalog)))}
@@ -172,7 +173,7 @@ function monitorPage(){
     ${card(t("Regelmäßige Prüfungen","Recurring checks"),sourceCard+
       (!D.schedule.enabled?note(t("Die Automatik ist pausiert. Gespeicherte Quellen kannst du manuell prüfen.","Automation is paused. You can check saved sources manually."),"time"):"")+
       `<form id="watch">
-       ${select("days",t("Intervall","Frequency"),[[1,t("Täglich","Daily")],[7,t("Wöchentlich","Weekly")],[30,t("Alle 30 Tage","Every 30 days")]],s.days)}
+       ${field("days",t("Alle … Tage prüfen","Check every … days"),s.days,"number",'min="1" step="1" required')}
        ${toggle("catalog",labels.catalog,s.catalog,t("Die komplette öffentliche Liste wird abgerufen. Der Dienst sieht deine IP-Adresse. Der Abgleich deiner Domains erfolgt lokal.","Fetch the full public catalog. The provider sees your IP address. Domain matching happens locally."))}
        <label>${t("Eigene Dienste · eine Domain je Zeile","Your services · one domain per line")}<textarea name="domains" rows="3" placeholder="example.org" spellcheck="false">${esc(s.domains.join("\n"))}</textarea></label>
        ${toggle("contacts",labels.contacts,s.contacts,t("Prüft in Gmail nur Absender, Empfänger und Authentifizierung der letzten 500 Eingangsmails aus bis zu 32 Tagen. Vergleicht Domains lokal, ohne Betreff oder Inhalt. Keine automatische Freigabe.","Checks only sender, recipient and authentication headers for the latest 500 inbox emails over up to 32 days in Gmail. Matches domains locally. No subjects, bodies or automatic approvals."))}

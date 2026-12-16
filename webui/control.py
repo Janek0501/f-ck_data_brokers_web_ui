@@ -33,13 +33,19 @@ class Schedule(Input):
     enabled: bool = False
     scope: Literal["approved", "catalog"] = "approved"
     custom_replies: bool = False
-    recheck_days: Literal[30, 90, 180, 365] = 90
-    weekly_limit: int = Field(default=20, ge=1, le=20)
+    recheck_days: int = Field(default=90, ge=1, le=2000000)
+    defer_days: int = Field(default=7, ge=1, le=2000000)
+    batch_minutes: int = Field(default=0, ge=0, le=2147483647)
+    deadline_minutes: int = Field(default=0, ge=0, le=2147483647)
+    ai_minutes: int = Field(default=5, ge=1, le=2147483647)
+    form_limit: int | None = Field(default=None, ge=0, le=9007199254740991)
+    reminder_limit: int = Field(default=20, ge=0, le=9007199254740991)
+    weekly_limit: int = Field(default=20, ge=1, le=9007199254740991)
     weekday: int = Field(default=6, ge=0, le=6)
     time: str = Field(default="03:15", pattern=r"^([01][0-9]|2[0-3]):[0-5][0-9]$")
     timezone: str = Field(default="Europe/Berlin", max_length=64)
     read_inbox: bool = True
-    inbox_minutes: Literal[15, 30, 60, 120, 360] = 60
+    inbox_minutes: int = Field(default=60, ge=1, le=2147483647)
     daily_time: str = Field(default="08:00", pattern=r"^([01][0-9]|2[0-3]):[0-5][0-9]$")
     send_automatically: bool = True
     reminders: bool = True

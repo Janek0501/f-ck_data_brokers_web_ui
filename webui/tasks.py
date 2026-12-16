@@ -23,7 +23,7 @@ def issue(state, row, plan):
     r = state["requests"][row["ref"]]
     if row["pending"]:
         return "pending"
-    if row["followup"]:
+    if row["followup"] or row["state"] == "cancelled":
         return ""
     if row["disputed"]:
         return "disputed"
@@ -51,7 +51,7 @@ def issue(state, row, plan):
     if row["overdue"]:
         if row["reminded"] and clock.now() <= row["reminded"] + 14 * clock.DAY:
             return ""
-        if (plan["enabled"] and plan["send_automatically"] and plan["reminders"]
+        if (plan["enabled"] and plan["send_automatically"] and plan["reminders"] and plan["reminder_limit"]
                 and cases.eligible(state, r, "reminder") and cases.permitted(state, r, plan)):
             return ""
         return "overdue"
@@ -119,7 +119,7 @@ def edit(form):
             if form.action == "remove" and item["source"] == "note":
                 del notes[item["note"]]
             elif form.action == "defer" and item["priority"]:
-                deferred[form.id] = now + 7 * clock.DAY
+                deferred[form.id] = now + control.load()["schedule"]["defer_days"] * clock.DAY
             elif form.action != "restore":
                 raise control.Problem("Bitte die Aufgabe am zugehörigen Vorgang bearbeiten.")
         storage.save(state)

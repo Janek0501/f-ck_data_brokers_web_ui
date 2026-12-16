@@ -5,7 +5,7 @@ import re
 import shutil
 from collections import Counter
 
-from fuck_data_brokers import addresses, clock, formcheck, records, replies, storage, templates
+from fuck_data_brokers import addresses, clock, formcheck, replies, storage, templates
 
 from . import ai_queue, ai_resources, automation, cases, control, disclosures, local_ai, monitor, ollama_manager, tasks
 
@@ -26,8 +26,8 @@ def summary(cfg, state):
 def row(state, r):
     return {"ref": r["ref"], "company": state["brokers"].get(r["broker"], {}).get("name", r["broker"]),
             "state": r["state"], "theirs": r.get("their_ref", ""), "sent": r.get("sent_at"),
-            "due": r.get("due_at"), "overdue": cases.overdue(r), "review": cases.attention(r),
-            "pending": bool(r.get("pending")), "kind": r.get("category", ""), "form": records.form_waiting(r),
+            "due": None if r["state"] == "cancelled" else r.get("due_at"), "overdue": cases.overdue(r), "review": cases.attention(r),
+            "pending": bool(r.get("pending")), "kind": r.get("category", ""), "form": cases.form_ready(state, r),
             "has_ai": bool(r.get("ai_result")), "reminded": r.get("reminded"), "settled": r["state"] in replies.SETTLED,
             "verified": r.get("verified_at"), "closed": r.get("closed_at"), "evidence": r.get("evidence"),
             "followup": r.get("followup") if r.get("followup") in state["requests"] else None,
@@ -68,7 +68,7 @@ def progress(state, plan, rows):
             previous = row_["verified"] or row_["closed"]
             row_["recheck"] = previous + plan["recheck_days"] * clock.DAY if previous else now
             row_["check_due"] = row_["recheck"] <= now
-    active = [r for r in rows if not r["followup"]]
+    active = [r for r in rows if not r["followup"] and r["state"] != "cancelled"]
     breakdown = Counter(channels(state).values())
     # Counts in the history are events, not distinct people or a risk score.
     history = []
@@ -99,6 +99,16 @@ def case(state, r):
     standard = (r["subject"], r["body"]) == templates.minimal(r["ref"], state["profile"].get("letter_language"))
     previous = r.get("verified_at") or r.get("closed_at")
     can_select = disclosures.can_select(state, r)
+    form_body = ""
+    if cases.form_ready(state, r):
+        if r["law"] == "gdpr":
+            form_body = templates.minimal(r["ref"], state["profile"].get("letter_language"))[1]
+            form_body = (form_body.replace("der Absenderadresse dieser Nachricht", "der im Formular angegebenen E-Mail-Adresse")
+                         .replace("per Antwort auf diese Nachricht", "per E-Mail")
+                         .replace("the sender address of this email", "the email address in this form")
+                         .replace("the sender address", "this email address"))
+        else:
+            form_body = r["body"]
     return {"key": r["broker"], "can_select": can_select, "supplement": bool(can_select and disclosures.valid(state, r, True)),
             "shared": r.get("shared", []), "disclosure": r.get("disclosure"),
             "recheck": previous + plan["recheck_days"] * clock.DAY if previous else clock.now(),
@@ -107,6 +117,7 @@ def case(state, r):
             **row(state, r), "revision": version, "body": r["body"], "subject": r["subject"],
             "suggestion": cases.suggestion(r, state["profile"].get("letter_language")),
             "to": state["brokers"][r["broker"]].get("email"), "form_url": formcheck.request_form(state, r),
+            "form_body": form_body,
             "catalog_form": addresses.form_url(cases.bundled().get(r["broker"], {})),
             "pending": r.get("pending"), "log": r.get("log", [])[-30:], "ai_result": r.get("ai_result"),
             "excerpt": r.get("excerpt", ""), "draft": r.get("draft_reply", waiting[0] if waiting else ""),
@@ -122,7 +133,7 @@ def delivery_preview(state, plan):
     disclosures_by_key = {r["broker"]: r.get("disclosure") for r in automatic if r.get("disclosure")}
     initial = [r["broker"] for r in automatic]
     initial.extend(cases.new_recipients(state, plan, available - len(initial)))
-    reminders = cases.automatic_items(state, plan, "reminder")[:20] if plan["reminders"] else []
+    reminders = cases.automatic_items(state, plan, "reminder")[:plan["reminder_limit"]] if plan["reminders"] else []
     return [{"name": state["brokers"][key]["name"], "email": state["brokers"][key]["email"], "kind": kind,
              "disclosure": disclosures_by_key.get(key) if kind == "initial" else None}
             for kind, keys in (("initial", initial), ("reminder", [r["broker"] for r in reminders])) for key in keys]
@@ -143,7 +154,7 @@ def desk():
               "contacted": len({r["broker"] for r in state["requests"].values() if r.get("sent_at")}),
               "deleted": sum(r["state"] == "done" and not r["followup"] and not r["disputed"] for r in rows),
               "empty": sum(r["state"] == "no_record" and not r["followup"] and not r["disputed"] for r in rows),
-              "open": sum(not r["settled"] or r["disputed"] for r in rows),
+              "open": sum((not r["settled"] or r["disputed"]) and r["state"] != "cancelled" for r in rows),
               "waiting": sum(r["state"] in ("sent", "answered", "acknowledged") for r in rows),
               "overdue": sum(r["overdue"] for r in rows), "review": sum(r["review"] for r in rows)}
     home = storage.home()

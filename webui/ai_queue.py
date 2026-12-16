@@ -28,11 +28,13 @@ def summary(cfg, state):
             "last": state.get("ai_status")}
 
 
-def process():
+def process(*, scheduled=False):
     cfg = control.load()
     if not active(cfg):
         return
     state = storage.load()
+    if scheduled and state.get("ai_status", {}).get("at", 0) + cfg["schedule"]["ai_minutes"] * 60 > clock.now():
+        return
     case = next((r for r in waiting(state) if r.get("ai_retry", 0) <= clock.now()), None)
     if not case:
         return

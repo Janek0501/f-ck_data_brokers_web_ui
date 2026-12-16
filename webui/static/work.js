@@ -35,11 +35,11 @@ async function reviewLetter(form){
   if(r?.sent&&!data.aliases.length&&!data.include_name) throw Error(t("Wähle die Angaben für die Ergänzung aus.","Select details to include in your supplement."));
   const result=await api("brokers/letter",data);
   letterChoice={b,r,data,result};
-  const label=result.automatic?t("Für Wochenlauf freigeben","Approve for weekly run"):t("Als Entwurf übernehmen","Save as draft");
+  const label=result.automatic?t("Für Versandlauf freigeben","Approve for scheduled run"):t("Als Entwurf übernehmen","Save as draft");
   dialog(result.company,line(t("Von","From"),esc(result.from))+line(t("An","To"),esc(result.recipient))+
     line(t("Betreff","Subject"),esc(result.subject))+`<pre id="letter-body">${esc(result.body)}</pre>`+
-    note(result.automatic?t("Bei aktivem Automatikversand kann dieser Brief im nächsten Wochenlauf versendet werden. Vor dem Versand kannst du die Freigabe zurücknehmen.",
-        "With automatic delivery on, this letter can go out during the next weekly run. Revoke the approval before sending if needed."):
+    note(result.automatic?t("Bei aktivem Automatikversand kann dieser Brief im nächsten Versandlauf versendet werden. Vor dem Versand kannst du die Freigabe zurücknehmen.",
+        "With automatic delivery on, this letter can go out during the next scheduled run. Revoke the approval before sending if needed."):
       t("Nur lokal speichern. Dieser Entwurf erfordert eine separate Sendefreigabe.","Save locally. This draft needs separate approval to send."))+
     btnRow(btn(t("Ändern","Edit"),"letter-back")+btn(label,"letter-confirm","","check","primary")));
 }
@@ -101,17 +101,18 @@ function taskEntry(i){
   const meta=[i.ref,i.account,i.due?t("Frist oder Nachprüfung · ","Deadline or recheck · ")+date(i.due):date(i.at),
     i.until?t("Zurück bis ","Deferred until ")+date(i.until):""].filter(x=>x&&x!=="–");
   let next="";
-  if(i.source==="case") next=btn(t("Vorgang öffnen","Open case"),"case",i.ref,"right");
+  if(i.source==="case") next=btn(i.kind==="form"?t("Formular bearbeiten","Process form"):t("Vorgang öffnen","Open case"),"case",i.ref,"right","primary")+
+    (i.kind==="pending"?"":btn(t("Beenden","Stop case"),"stop-case",i.ref,"","warn"));
   if(i.source==="finding") next=btn(t("Hinweis öffnen","Open finding"),"show-finding",i.finding,"monitor");
   if(i.source==="monitor") next=btn(routes.monitor,"go","monitor","monitor");
-  if(i.source==="catalog") next=btn(routes.brokers,"go","brokers/"+i.kind,"brokers");
+  if(i.source==="catalog") next=i.kind==="forms"?formButton():btn(routes.brokers,"go","brokers/"+i.kind,"brokers");
   if(i.source==="note"){
     if(i.kind==="new_broker") next=btn(toolNames.fdb_add_broker,"tool","fdb_add_broker");
     if(["closed_source","disputed"].includes(i.kind)) next=btn(routes.requests,"go","requests");
     if(i.kind==="security"&&D.schedule.enabled) next=btn(t("Automatik pausieren","Pause automation"),"pause","","pause","warn");
     next+=btn(t("Erledigen","Complete"),"task-remove",i.id,"check");
   }
-  if(i.priority) next+=btn(i.until?t("Jetzt anzeigen","Show now"):t("7 Tage zurückstellen","Defer 7 days"),i.until?"task-restore":"task-defer",i.id,"","flat");
+  if(i.priority) next+=btn(i.until?t("Jetzt anzeigen","Show now"):t(`${D.schedule.defer_days} Tage zurückstellen`,`Defer ${D.schedule.defer_days} days`),i.until?"task-restore":"task-defer",i.id,"","flat");
   return `<div class="finding"><div class="row"><strong>${esc(label)}</strong>${pill(taskTitle(i),i.priority<=1?"amber":"")}</div>
     <small>${esc(meta.join(" · "))}</small><p>${esc(taskGuide(i))}</p>${btnRow(next)}</div>`;
 }
@@ -120,15 +121,15 @@ function tasksPage(){
   const tabs=[["",t("Alle","All")],["case",t("Vorgänge","Cases")],["finding",t("Hinweise","Findings")],["monitor",t("Prüffehler","Check failures")],
     ["catalog",t("Kontakte","Contacts")],["note",t("Eigene","Personal")]];
   const rows=items.filter(i=>!i.until&&(!filter||i.source===filter));
-  const controls=tabs.map(([key,title])=>btn(title+" · "+fmt(items.filter(i=>!i.until&&(!key||i.source===key)).length),"task-filter",key,"",key===filter?"primary":"flat")).join("");
-  return heading(routes.tasks,t("Öffne den Vorgang oder Hinweis direkt. Die Liste aktualisiert sich nach jeder Entscheidung.","Open the case or finding directly. The list updates after each decision."))+
+  const controls=tabs.filter(([key])=>!key||key===filter||items.some(i=>!i.until&&i.source===key)).map(([key,title])=>btn(title+" · "+fmt(items.filter(i=>!i.until&&(!key||i.source===key)).length),"task-filter",key,"",key===filter?"primary":"flat")).join("");
+  return heading(routes.tasks,t("Zurückstellen blendet eine Aufgabe vorübergehend aus. Beenden stoppt den Vorgang.","Defer hides a task temporarily. Stop ends the case."),formButton())+
     `<div class="columns"><div class="stack">${card(t("Jetzt bearbeiten","To do"),btnRow(controls)+(rows.map(taskEntry).join("")||empty(t("Hier ist gerade alles erledigt.","Nothing to do here."))),pill(fmt(active),active?"amber":"green"))}
       <details><summary>${t("Zurückgestellt","Deferred")} (${later.length})</summary>${later.map(taskEntry).join("")}</details></div>
       <div class="stack">${card(t("Selbst vormerken","Add a task"),`<form id="own-task">
         ${select("kind",t("Thema","Topic"),Object.entries(manualKinds),"general")}
         ${field("title",t("Kurztitel ohne vertrauliche Angaben","Short title without sensitive details"),"","text",'required autocomplete="off" maxlength="140"')}
         <button type="submit">${t("Aufgabe hinzufügen","Add task")}</button></form>`)}
-      ${note(t("Zurückstellen ändert weder Versand noch Fristen. Neue Antworten können eine Aufgabe früher zurückholen. Ein Servervorfall wird nicht automatisch erkannt.","Deferral does not change delivery or deadlines. New replies may bring a task back sooner. Server incidents are not detected automatically."),"time")}
+      ${note(t("Fristen laufen beim Zurückstellen weiter. Neue Antworten können eine Aufgabe früher zurückholen.","Deadlines still apply to deferred tasks. New replies may bring a task back sooner."),"time")}
       </div></div>`;
 }
 async function ownTask(form){

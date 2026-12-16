@@ -240,7 +240,7 @@ def preview(settings, state, request=None, draft="", *, background=False):
 
 
 def open_cases(state):
-    return [r for r in state["requests"].values() if r["law"] == "gdpr" and r["state"] not in ("done", "no_record")]
+    return [r for r in state["requests"].values() if r["law"] == "gdpr" and r["state"] not in ("done", "no_record", "cancelled")]
 
 
 def analyze(settings, payload):

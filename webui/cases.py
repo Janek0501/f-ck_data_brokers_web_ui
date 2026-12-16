@@ -58,7 +58,22 @@ def overdue(r):
                 and r["due_at"] < clock.now())
 
 
+def form_ready(state, r):
+    # A reply may suggest a form, but can never supply the destination.
+    if records.form_waiting(r):
+        return True
+    if (r.get("category") != "use_form" or not r.get("review") or not r.get("sent_at")
+            or r.get("pending") or r.get("draft_reply") or r.get("followup")
+            or r["state"] not in ("sent", "acknowledged", "answered") or r["law"] != "gdpr"
+            or any(m["ref"] == r["ref"] for m in state.get("mail", []))):
+        return False
+    url = addresses.form_url(bundled().get(r["broker"], {}))
+    return bool(url and url.startswith("https://") and url == addresses.form_url(state["brokers"][r["broker"]]))
+
+
 def attention(r):
+    if r["state"] == "cancelled":
+        return False
     return bool(r.get("pending") or r.get("review") or r["state"] in ("form", "id_wall", "refused", "bounced")
                 or (r["state"] == "draft" and (r.get("via") == "form" or not r.get("standard")))
                 or (overdue(r) and r.get("reminded") and clock.now() > r["reminded"] + 14 * clock.DAY))
@@ -143,6 +158,8 @@ def categorize(text, learned):
 def record(state, item):
     ref = item["ref"]
     r = state["requests"][ref]
+    if r["state"] == "cancelled":
+        return "cancelled"
     text = item.get("text", "")
     kind = item["kind"]
     if text:
@@ -202,10 +219,12 @@ def poll(cfg, state):
 def first_count(state, plan):
     now = datetime.fromtimestamp(clock.now(), ZoneInfo(plan["timezone"]))
     monday = (now - timedelta(days=now.weekday())).replace(hour=0, minute=0, second=0, microsecond=0)
+    minutes = plan.get("batch_minutes", 0)
+    cutoff = clock.now() - minutes * 60 if minutes else monday.timestamp() - 1
     used = 0
     for r in state["requests"].values():
         pending = r.get("pending", {})
-        if r.get("sent_at", 0) >= monday.timestamp() or (pending.get("label") == "request" and not r.get("sent_at")):
+        if (r.get("sent_at") and r["sent_at"] > cutoff) or (pending.get("label") == "request" and not r.get("sent_at")):
             used += 1
     return used
 
@@ -365,14 +384,14 @@ def deliver(server, cfg, state, r, label, body=None):
     broker = state["brokers"][r["broker"]]
     address = broker.get("email", "")
     sender = cfg["mail"]["address"]
-    if (r.get("pending") or not address or address != addresses.clean_email(address) or
+    if (r["state"] == "cancelled" or r.get("pending") or not address or address != addresses.clean_email(address) or
             not addresses.plain_domain(address) or broker.get("unseen") or r["broker"] in state.get("skip", [])
             or r.get("owner", sender) != sender or r["state"] in replies.SETTLED or records.form_waiting(r)):
         raise Problem("Empfänger oder Status ungeeignet. Bitte den Vorgang manuell prüfen.")
     if label == "request" and (r["state"] != "draft" or r.get("sent_at")):
         raise Problem("Diese Anfrage wurde bereits verschickt.")
     if label == "request" and first_count(state, plan) >= plan["weekly_limit"]:
-        raise Problem("Wochenlimit erreicht.")
+        raise Problem("Versandlimit erreicht.")
     if not re.fullmatch(r"req-[0-9a-f]{8}", r["ref"]):
         raise Problem("Unbekanntes Referenzformat. Bitte manuell prüfen.")
     if label == "request":
@@ -424,8 +443,10 @@ def deliver(server, cfg, state, r, label, body=None):
     return True
 
 
-def dispatch(cfg, state, label, limit=20):
+def dispatch(cfg, state, label, limit=None):
     plan = cfg["schedule"]
+    cap = plan["weekly_limit" if label == "request" else "reminder_limit"]
+    limit = cap if limit is None else min(limit, cap)
     if not plan["enabled"] or not plan["send_automatically"] or (label == "reminder" and not plan["reminders"]):
         return 0
     items = automatic_items(state, plan, label)

@@ -13,18 +13,27 @@
 | Situation | Verhalten im Webdienst |
 | --- | --- |
 | EU-Standardanfrage | Nur selbst erzeugte, unveränderte Standardvorlagen an Listenkontakte, deren Adresse auch im mitgelieferten Bestand steht. Deutsch und Englisch stehen zur Wahl. Standardmäßig ist jede Empfängeradresse einzeln freizugeben. Die breitere Auswahl teilt die Adresse auch potenziell unbekannten Firmen mit. |
-| Zusätzliche Angaben im Erstbrief | Unter **Datenbroker → Freigeben** einzeln auswählen und den genauen Text für den Wochenlauf bestätigen. Zusatzangaben werden im Modus für die gesamte Liste niemals automatisch verschickt. Ist bereits ein Entwurf vorhanden, diesen direkt öffnen. Eine geänderte Auswahl im bestehenden Entwurf braucht eine eigene Sendefreigabe. |
+| Zusätzliche Angaben im Erstbrief | Unter **Datenbroker → Freigeben** einzeln auswählen und den genauen Text für den Versandlauf bestätigen. Zusatzangaben werden im Modus für die gesamte Liste niemals automatisch verschickt. Ist bereits ein Entwurf vorhanden, diesen direkt öffnen. Eine geänderte Auswahl im bestehenden Entwurf braucht eine eigene Sendefreigabe. |
 | Frühere Adresse nachreichen | Den offenen Vorgang aufrufen, Angaben auswählen und als Ergänzung speichern. Erst **Freigeben & senden** nach erneuter Prüfung verschickt genau diese Fassung. Bei neuen Antworten wird der vorbereitete Zusatzentwurf verworfen. |
 | Manuelle Entwürfe, zusätzliche Plattformen, abweichende Empfänger, neue Quellen | Kein automatischer Versand. Empfänger und Text prüfen. |
 | Gmail-Abruf misslingt | Automatischer Versand des Laufs gesperrt. Wiederholungen mit Wartezeiten von 15 Minuten, 1, 4 und anschließend 12 Stunden. |
-| Frist abgelaufen | Höchstens eine automatische Erinnerung je geeigneter Standardanfrage, bis zu 20 pro Tageslauf. Die Erinnerung wiederholt keine früheren Adressen oder Namen. |
+| Frist abgelaufen | Höchstens eine automatische Erinnerung je geeigneter Standardanfrage, standardmäßig bis zu 20 pro Fristenprüfung. Die Erinnerung wiederholt keine früheren Adressen oder Namen. |
 | Formulare, Links, Identitätsnachweise, Ablehnung oder unklare Antworten | Fall öffnen und Original im Postfach prüfen. Keine automatische Linkverfolgung, keine Ausweiskopien, keine CAPTCHA-Bearbeitung. |
 | Verbindungsabbruch während der Zustellung | Vor SMTP liegt eine dauerhafte Versandmarkierung vor. Im Ordner „Gesendet“ nach der Message-ID suchen, dann den Versandstatus im Fall bestätigen. |
 | KI schlägt Text vor | Standardmäßig bleibt ein freier Entwurf lokal. Bei ausdrücklicher Aktivierung eigener Antworttexte bearbeiten, separat speichern und genau diesen Stand einzeln freigeben. Änderungen am Vorgang machen eine alte Freigabe ungültig. |
 
+## Anzahl und Abstände einstellen
+
+Unter **Einstellungen → Zeitplan → Bearbeiten** lassen sich die Werte ändern. **Zeitplan prüfen** führt direkt zur Zusammenfassung. Die bisherigen Werte bleiben beim Update erhalten.
+
+- **Neue E-Mails je Zeitraum** begrenzt Erstanfragen. **Abstand in Minuten** mit 0 verwendet den Wochentag und die Uhrzeit. Mit 120 und einer Anzahl von 5 sind bis zu fünf Erstanfragen in den zurückliegenden zwei Stunden erlaubt. Ein manueller Lauf startet das Zeitfenster nicht neu. Der nächste geplante Lauf folgt auf den letzten erfolgreichen Lauf oder eine neue Aktivierung. Es gibt keine garantierte Pause zwischen einzelnen Nachrichten im selben Lauf.
+- **Offene Formularentwürfe** ist ein Zielbestand. Bei 10 und drei offenen Formularentwürfen entstehen höchstens sieben weitere. 0 stoppt die Vorbereitung. Bereits vorhandene Fälle bleiben verfügbar. Antworten mit Formularhinweis können zusätzlich anfallen.
+- **Weitere Intervalle und Limits** enthält Postfach, Fristen, Erinnerungen je Prüfung, KI, Zurückstellen und Nachkontrolle. 0 Minuten bei Fristen verwendet die tägliche Uhrzeit. 0 Erinnerungen schaltet den automatischen Erinnerungsversand ab. Den Online-Check separat in ganzen Tagen einstellen.
+- Der Timer prüft minutengenau, laufende Arbeiten und Fehler können Termine verzögern. Kurze Abstände erhöhen die Zahl der Postfachabrufe. Bei eigenen Intervallen nutzt die geplante Verarbeitung einen weniger als einen Tag alten Katalog erneut. Eine manuelle Aktualisierung bleibt möglich. Anbieterlimits gelten unabhängig vom Zeitplan.
+
 Das Wochenlimit zählt ab Montag 00:00 in der eingestellten Zeitzone. Offene Versandmarkierungen zählen vorsorglich mit. Manuell in Privacy Desk verschickte Erstanfragen zählen ebenfalls. Externe Mailprogramme, CLI und MCP haben eigene Regeln und können die Sperren der Weboberfläche nicht garantieren. Den automatischen Versand deshalb nur an einer Stelle betreiben. Der generische Webaufruf von `fdb_send` ist durch Einzelfreigaben ersetzt.
 
-Der systemd-Zeitgeber prüft alle fünf Minuten. Versäumte Termine werden pro Aufgabe in einem Lauf zusammengefasst. Ein Neustart über einen Wochenwechsel hinweg verliert einen bereits fälligen Wochentermin nicht. Eine neue Aktivierung beginnt mit dem nächsten Termin. „Pausieren“ stoppt den nächsten automatischen Versand auch während eines Stapels. Eine bereits übertragene Mail lässt sich nicht zurückholen. Manuell gestartete Aufgaben funktionieren weiter. Eine ausdrücklich freigegebene Einzelmail kann auch bei Pause versendet werden.
+Der systemd-Zeitgeber prüft jede Minute. Versäumte Termine werden pro Aufgabe in einem Lauf zusammengefasst. Ein Neustart über einen Wochenwechsel hinweg verliert einen bereits fälligen Wochentermin nicht. Eine neue Aktivierung beginnt mit dem nächsten Termin. „Pausieren“ stoppt den nächsten automatischen Versand auch während eines Stapels. Eine bereits übertragene Mail lässt sich nicht zurückholen. Manuell gestartete Aufgaben funktionieren weiter. Eine ausdrücklich freigegebene Einzelmail kann auch bei Pause versendet werden.
 
 ## Zuordnung und Aufbewahrung
 
