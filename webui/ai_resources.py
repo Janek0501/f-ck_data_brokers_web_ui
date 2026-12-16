@@ -117,3 +117,15 @@ def inspect(settings):
                 reason = "CPU-Auslastung des PVE-Hosts zu hoch."
     return {"ready": not reason, "reason": reason, "local": local, "host": host,
             "host_error": host_error, "max_age": MAX_AGE, "mode": settings.guard}
+
+
+def ram_comparison(settings, report):
+    result = {}
+    if settings.guard == "off":
+        return result
+    for name, minimum in (("local", settings.min_local_mib), ("host", settings.min_host_mib)):
+        if name == "host" and settings.guard != "pve":
+            continue
+        sample = report.get(name) or {}
+        result[name] = {"available": sample.get("available_mib"), "minimum": minimum}
+    return result

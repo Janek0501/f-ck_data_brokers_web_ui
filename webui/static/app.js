@@ -699,6 +699,13 @@ async function action(key,v){
     case "suggest": if(!$("#draft").value || confirm(t("Aktuellen Entwurf durch Textvorlage ersetzen?","Replace the current draft with the template?"))) $("#draft").value=current.suggestion; break;
     case "auto-draft": $("#draft").value=current.ai_result.entwurf.replaceAll("[NAME]","");break;
     case "ai-resources": return showResources();
+    case "ai-cpu": {
+      const f=$("#wizard").elements;
+      f.context.value=Math.min(Number(f.context.value)||4096,4096);
+      f.timeout_seconds.value=Math.max(Number(f.timeout_seconds.value)||600,600);
+      toast(t("Zum Behalten die KI-Einstellungen speichern.","Save AI settings to keep these changes."));
+      return showResources();
+    }
     case "ai-test":
       toast(t("Test läuft. Der erste Modellstart kann etwas dauern.","Testing. The first model load can take some time."));
       await api("ai/test",aiForm($("#wizard").elements));

@@ -95,7 +95,11 @@ def exercise(test, app, auth):
                 test.assertEqual(js("return document.querySelector('[name=min_local_mib]').value"), "6656")
                 test.assertEqual(js("return document.querySelector('[name=fallback] option:last-child').value"), "qwen2.5:3b")
                 click("[name=night_only]")
-                js("document.querySelector('[name=timeout_seconds]').value=600")
+                js("document.querySelector('[name=context]').value=12000")
+                click("[data-action=ai-cpu]")
+                test.assertEqual(js("return document.querySelector('[name=timeout_seconds]').value"), "600")
+                test.assertEqual(js("return document.querySelector('[name=context]').value"), "4096")
+                test.assertEqual(js("return document.querySelector('[name=guard]').value"), "pve")
                 for width in (1360, 390):
                     post("/window/rect", width=width, height=890)
                     test.assertTrue(js("return document.body.scrollWidth <= window.innerWidth"), ("ai", width))

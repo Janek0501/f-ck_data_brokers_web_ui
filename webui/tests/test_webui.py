@@ -1515,6 +1515,21 @@ class LiveTests(Isolated):
             self.assertNotIn("private", str(publish.call_args_list))
             self.assertIn("writing", str(publish.call_args_list))
 
+    def test_comparison_probe_preserves_pve_but_uses_selected_model_budget(self):
+        from webui import ai_console
+        cfg = control.load()
+        cfg["ai"] = local_ai.Settings(enabled=True, model="qwen2.5:7b", guard="pve", context=12000,
+                                       min_host_mib=7936, min_local_mib=6656).model_dump()
+        control.save(cfg)
+        report = {"host": {"available_mib": 5500}, "local": {"available_mib": 7800}, "ready": True}
+        with patch.object(ai_resources, "inspect", return_value=report), patch("builtins.print"), \
+                patch.object(local_ai, "models", return_value=["qwen2.5:3b"]), patch.object(local_ai, "analyze") as run:
+            ai_console.check("qwen2.5:3b")
+            s = run.call_args.args[0]
+            self.assertEqual((s.guard, s.context, s.timeout_seconds, s.min_host_mib), ("pve", 4096, 600, 5120))
+            self.assertEqual(ai_resources.ram_comparison(s, report)["host"], {"minimum": 5120, "available": 5500})
+            self.assertEqual(control.load()["ai"], cfg["ai"])
+
     def test_feed_separate_process_and_cleanup(self):
         import asyncio
         from webui import ai_live

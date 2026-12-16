@@ -307,6 +307,7 @@ def analyze(settings, payload):
                 raise Deferred("Ollama-Dienstlimit zu niedrig. Kleineres Modell oder höheres Limit wählen.")
             if settings.guard != "off":
                 report = ai_resources.inspect(settings)
+                session.resources = ai_resources.ram_comparison(settings, report)
                 if not report["ready"]:
                     raise Deferred(report["reason"])
             session.publish("running")

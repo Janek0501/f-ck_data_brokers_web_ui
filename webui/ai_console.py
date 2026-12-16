@@ -5,17 +5,30 @@ import json
 import sys
 import time
 
-from . import ai_live, control, local_ai, ollama_manager
+from . import ai_live, ai_resources, control, local_ai, ollama_manager
 
 
 def safe(value):
     return "".join(c if c.isprintable() or c == "\n" else "?" for c in str(value))
 
 
+def memory(values):
+    for name, sample in values.items():
+        available, minimum = sample["available"], sample["minimum"]
+        label = "PVE" if name == "host" else "CT"
+        print(label, "RAM verfügbar", available if available is not None else "?", "MiB · Minimum", minimum, "MiB",
+              "· fehlen " + str(minimum - available) + " MiB" if available is not None and available < minimum else "")
+
+
 def check(model):
     if model:
         saved = local_ai.Settings.model_validate(control.load()["ai"])
+        if model not in ollama_manager.CATALOG:
+            raise control.Problem("Für den separaten Test ein installiertes Katalogmodell wählen.")
+        _, local_min, host_min = ollama_manager.CATALOG[model]
         settings = saved.model_copy(update={"enabled": True, "provider": "ollama", "model": model,
+                                            "min_local_mib": local_min, "min_host_mib": host_min,
+                                            "context": 4096, "timeout_seconds": max(600, saved.timeout_seconds),
                                             "endpoint": "http://127.0.0.1:11434", "fallback": "",
                                             "guard": "pve" if saved.guard == "pve" else "local"})
         print("Separater Test am lokalen Ollama-Standardport mit Ressourcenschutz.")
@@ -30,6 +43,8 @@ def check(model):
     if ollama_manager.managed(settings):
         cap = ollama_manager.limits()["limit_mib"]
         print("Ollama-Dienstlimit (MiB)", "unbekannt" if cap is None else cap or "unbegrenzt")
+    if settings.guard != "off":
+        memory(ai_resources.ram_comparison(settings, ai_resources.inspect(settings)))
     print("Modellliste wird geprüft …", flush=True)
     names = local_ai.models(settings)
     print("Modell vorhanden", "ja" if settings.model in names else "nein", flush=True)
@@ -65,6 +80,8 @@ async def watch(text):
             print("\n", time.strftime("%H:%M:%S"), safe(row["source"]), safe(row["model"]))
             if text and row.get("prompt"):
                 print("Anfrage", safe(row["prompt"]), "…" if row["truncated"] else "")
+        if stage in ("running", "deferred"):
+            memory(row["resources"])
         if stage == "writing" and text:
             partial = row["content"]
             print(safe(partial[len(previous):]), end="", flush=True)

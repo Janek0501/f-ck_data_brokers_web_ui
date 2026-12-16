@@ -71,6 +71,9 @@ class Session:
         self.model = settings.model
         self.prompt = str(payload.get("messages", [{}])[-1].get("content", ""))
         self.provider = settings.provider
+        self.resources = {}
+        self.timeout = settings.timeout_seconds
+        self.context = settings.context if settings.provider == "ollama" else None
         self.started = time.monotonic()
         self.last = -1
         self.id = secrets.token_hex(6)
@@ -81,7 +84,8 @@ class Session:
             return
         self.last = elapsed
         event = dict(id=self.id, state=state, source=source.get(), model=self.model,
-                     provider=self.provider, elapsed=round(elapsed, 1), chars=len(content), error=error)
+                     provider=self.provider, resources=self.resources, timeout=self.timeout, context=self.context,
+                     elapsed=round(elapsed, 1), chars=len(content), error=error)
         try:
             root = directory()
             packets = {}

@@ -104,11 +104,20 @@ async function showResources(){
   if(!node.isConnected||id!==measurement) return;
   currentReading={node,r};
   renderCatalog();
+  const budget=(key,min)=>{
+    const free=r[key]?.available_mib;
+    if(free==null||free>=min) return "";
+    const label=key==="host"?"PVE":t("Lokal","Local");
+    return line(label+t(" · fehlender RAM"," · RAM shortfall"),fmt(min-free)+" MiB");
+  };
   const data=(name,s)=>!s?line(name,t("Keine Messung","No reading")):
     line(name+" · RAM",fmt(s.available_mib)+(s.total_mib?" / "+fmt(s.total_mib):"")+" MiB")+
     line(name+" · CPU",fmt(s.cpu_percent)+" %");
   node.innerHTML=data(t("Lokal","Local"),r.local)+(r.host||r.mode==="pve"?data("PVE",r.host):"")+
+    (r.mode!=="off"?budget("local",form.min_local_mib):"")+(r.mode==="pve"?budget("host",form.min_host_mib):"")+
     (r.host?`<small>${t("Hostmessung vor ","Host reading ")}${r.host.age}${t(" s · gültig für "," s ago · valid for ")}${r.max_age} s</small>`:"")+
+    ($("#ai-fields")&&managed($("#wizard").elements)&&(form.context>4096||form.timeout_seconds<600)?
+      `<details><summary>${t("Langsame CPU oder Zeitüberschreitung?","Slow CPU or timeout?")}</summary><p>${t("4.096 Kontext-Tokens verringern bei großem Kontext den RAM-Bedarf. Mindestens 600 Sekunden geben dem Modell mehr Zeit. Modell und Lastprüfung bleiben unverändert.","A 4,096-token context can reduce memory use. At least 600 seconds allow more time. Model and resource checks stay unchanged.")}</p>${btn(t("CPU-Einstellungen übernehmen","Apply CPU settings"),"ai-cpu")}</details>`:"")+
     (r.mode==="off"&&r.ready?t("<p>Lastprüfung ausgeschaltet.</p>","<p>Resource check disabled.</p>"):r.ready?note(t("Genügend Ressourcen für die eingestellten Grenzwerte.","Enough resources at the current thresholds."),"check"):
       note(esc(systemText(r.reason))+t(" Die KI wartet."," The AI will wait."),"alert"))+
     (r.mode==="pve"&&!r.host?`<p>${r.reason===r.host_error?"":esc(systemText(r.host_error))}${t(" Der Hostdienst stellt die Werte schreibgeschützt im CT bereit."," The host provides read-only values to the container.")}</p>
@@ -294,6 +303,10 @@ function renderLive(feed,row){
   add("strong",labels[row.state]||"–");
   if(!row.id) return;
   add("p",`${source[row.source]} · ${row.model} · ${row.elapsed} s · ${row.chars} ${t("Zeichen","characters")}`);
+  for(const [key,value] of Object.entries(row.resources||{})){
+    const label=key==="host"?"PVE":t("Lokal","Local");
+    add("p",label+" · "+(value.available==null?"?":fmt(value.available))+t(" MiB verfügbar · benötigt "," MiB available · minimum ")+fmt(value.minimum)+" MiB");
+  }
   if(row.error) add("p",systemText(row.error));
   if(row.prompt){
     let question=row.prompt;
