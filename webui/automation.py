@@ -48,6 +48,8 @@ def slots(cfg, state, now):
 
 def configure(cfg, state, schedule, complete=False):
     plan = schedule.model_dump(include=set(control.Schedule.model_fields))
+    if plan["approval_only"]:
+        plan["send_automatically"] = False
     if plan["enabled"]:
         if not state.get("profile"):
             raise Problem("Zuerst das Datenschutzprofil speichern.")
@@ -128,7 +130,7 @@ def run_mail(task="scheduled", *, confirm_send=None):
             return {"ok": True, "results": []}
         if not state.get("profile") and task != "refresh":
             raise Problem("Bitte zuerst das Profil einrichten.")
-        auto = not paused(cfg) and plan["send_automatically"]
+        auto = not paused(cfg) and not plan["approval_only"] and plan["send_automatically"]
         may_send = auto and ("weekly" in todo or ("daily" in todo and plan["reminders"]))
         if may_send and confirm_send is False:
             raise Problem("Den manuellen Lauf mit Standardversand bitte bestätigen.")

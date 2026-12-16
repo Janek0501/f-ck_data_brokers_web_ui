@@ -11,8 +11,8 @@ from . import ai_live, cases, control, local_ai, ollama_manager
 
 def waiting(state):
     return sorted((r for r in local_ai.open_cases(state)
-                   if r.get("review") and r.get("category") and not r.get("pending")
-                   and not r.get("ai_result") and not r.get("draft_reply")),
+                   if r.get("review") and (r.get("category") or cases.overdue(r)) and not r.get("pending")
+                   and not cases.current_ai(state, r) and not r.get("draft_reply")),
                   key=lambda r: (r.get("due_at") or 2**48, r.get("sent_at") or 0, r["ref"]))
 
 
@@ -67,7 +67,8 @@ def process(*, scheduled=False):
         if kind == "done":
             current.pop("ai_retry", None)
             current["ai_result"] = {**answer, "at": now, "model": settings.model,
-                                    "with_excerpt": with_excerpt}
+                                    "with_excerpt": with_excerpt, "local": local_ai.on_device(settings),
+                                    "source": cases.ai_source(state, current)}
         elif kind == "error":
             # A broken response should not starve other cases.
             current["ai_retry"] = now + 900

@@ -145,6 +145,13 @@ def desk():
     for r in state["requests"].values():
         cases.adjust_due(r, plan)
     rows = [row(state, r) for r in state["requests"].values()]
+    approvals = []
+    if plan["mail_configured"]:
+        for r in state["requests"].values():
+            message = cases.approval_message(cfg, state, r)
+            if message:
+                approvals.append({k: message[k] for k in ("ref", "company", "kind", "to", "subject")})
+    approvals.sort(key=lambda m: (m["kind"] == "request", m["kind"] == "reminder", m["company"].casefold()))
     report = progress(state, plan, rows)
     queued = {item["ref"] for item in state.get("mail", [])}
     for item in rows:
@@ -167,7 +174,7 @@ def desk():
     return {"profile": state.get("profile") or {}, "setup": cfg.get("setup_complete", False),
             "schedule": plan, "mail": control.mail_view(cfg, state),
             "ai": local_ai.Settings(**(cfg["ai"] or {"guard": first_guard})).model_dump(),
-            "ai_queue": ai_queue.summary(cfg, state), "ai_catalog": ollama_manager.CATALOG,
+            "approvals": approvals, "ai_queue": ai_queue.summary(cfg, state), "ai_catalog": ollama_manager.CATALOG,
             "second_ai": bool(os.getenv("FDB_SECOND_AI_URL") and os.getenv("FDB_SECOND_AI_MODEL")),
             "ai_test": cfg.get("ai_test"), "counts": counts, "rows": rows, "system": system, "progress": report,
             "alias_coverage": disclosures.coverage(state),

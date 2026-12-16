@@ -24,7 +24,7 @@ function aiFields(a) {
       ${field("timeout_seconds",t("Zeitlimit pro Antwort (60–900 Sekunden)","Response timeout (60–900 seconds)"),a.timeout_seconds,"number",'min="60" max="900" required')}
       <h3>${t("Datenschutz und Freigabe","Privacy and approval")}</h3>
       ${toggle("excerpts",t("Textauszug bei manueller Prüfung","Include an excerpt for manual review"),a.excerpts,t("Vor dem Senden an das Modell siehst du die maskierten Daten.","You see the masked data before sending it to the model."))}
-      ${toggle("automatic",t("Sonderfälle automatisch vorprüfen","Review special cases automatically"),a.automatic,t("Nur mit aktiver Automatik. Standardmäßig erhält die KI Status, Kategorie und Erinnerungskennzeichen.","Requires automation. By default the AI gets only status, category and reminder information."))}
+      ${toggle("automatic",t("Sonderfälle automatisch prüfen und Antworten vorbereiten","Review special cases and prepare replies automatically"),a.automatic,t("Nur mit aktiver Automatik. Standardmäßig erhält die KI Status, Kategorie und Erinnerungskennzeichen.","Requires automation. By default the AI gets only status, category and reminder information."))}
       ${toggle("night_only",t("Automatische KI nur von 00 bis 06 Uhr","Automatic AI only from midnight to 6 am"),a.night_only,t("Zeitzone des Zeitplans. Manuelle Tests sind jederzeit möglich.","Schedule time zone. Manual tests remain available anytime."))}
       <label hidden>${t("Kleineres Ersatzmodell bei knappen Ressourcen","Smaller fallback when resources are low")}<select name="fallback" data-initial="${esc(a.fallback)}"></select></label>
       <small id="fallback-note"></small>

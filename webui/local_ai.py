@@ -16,7 +16,7 @@ from urllib.parse import urlsplit
 
 from pydantic import Field, PrivateAttr
 
-from fuck_data_brokers import storage
+from fuck_data_brokers import clock, storage
 
 from . import ai_live, ai_resources
 from .control import Input, Problem
@@ -46,7 +46,7 @@ INSTRUCTION = (
     "Kontaktangaben oder Drohungen. Antworte nur auf Deutsch. Unterscheide sichere Fakten und Unsicherheit. "
     "Prüfe Ablehnung, Einordnung, unnötige Angaben, Frist und mildere Alternative. Nenne nur passende Artikel "
     "der folgenden DSGVO-Notizen, keine erfundenen Quellen. Schlage einen kurzen, höflichen Entwurf vor, "
-    "ohne neue persönliche Angaben. Keine Unterschrift oder Platzhalter einfügen. "
+    "ohne neue persönliche Angaben. Keine Unterschrift oder Platzhalter einfügen. Wenn keine weitere E-Mail notwendig ist oder Fakten fehlen, lasse entwurf leer und erkläre die nächste Handlung in analyse. "
     "Gib ein JSON-Objekt mit genau zwei Zeichenketten zurück, analyse und entwurf. "
     "Bei einer Gesamtschau priorisiere die anonym nummerierten Fälle, entwurf bleibt leer. "
     "Rechtsnotizen " + json.dumps(RULES, ensure_ascii=False)
@@ -262,7 +262,8 @@ def preview(settings, state, request=None, draft="", *, background=False):
         if request["law"] != "gdpr":
             raise Problem("Die lokalen Rechtsnotizen decken nur die DSGVO ab.")
         facts = {"Status": request["state"], "Kategorie": request.get("category", "offen"),
-                 "Erinnerung": bool(request.get("reminded"))}
+                 "Erinnerung": bool(request.get("reminded")),
+                 "Antworttermin überschritten (geschätzt)": bool(request.get("sent_at") and request.get("due_at") and request["due_at"] < clock.now())}
         if background and settings.automatic_excerpt and on_device(settings):
             facts["Zitat"] = redact(request.get("excerpt", ""), state["profile"])
         elif settings.excerpts and not background and on_device(settings):
@@ -270,7 +271,7 @@ def preview(settings, state, request=None, draft="", *, background=False):
             facts["Entwurf"] = redact(draft or request.get("draft_reply", "") or request["body"], state["profile"])
     else:
         facts = {"Gesamtschau": [{"Fall": i, "Status": r["state"], "Kategorie": r.get("category", "offen"),
-                                 "Prüfen": bool(r.get("review") or r.get("pending")), "Frist": r.get("due_at", 0)}
+                                 "Prüfen": bool(r.get("review") or r.get("pending")), "Geschätzter Antworttermin": clock.day(r["due_at"]) if r.get("sent_at") and r.get("due_at") else None}
                                 for i, r in enumerate(open_cases(state), 1)]}
         if not facts["Gesamtschau"]:
             raise Problem("Keine offenen DSGVO-Fälle vorhanden.")

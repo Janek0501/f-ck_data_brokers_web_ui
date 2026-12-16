@@ -3,6 +3,7 @@ const $ = selector => document.querySelector(selector);
 const esc = value => String(value ?? "").replace(/[&<>"']/g, c =>
   ({"&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;"}[c]));
 const icons = {
+  approvals:"M3 5h18v14H3zM4 6l8 7 8-7M15 16l2 2 4-4",
   tasks:"M3 6l2 2 4-5M12 6h9M3 14l2 2 4-5M12 14h9M12 20h9",
   progress:"M3 3v18h18M7 17v-5m5 5V6m5 11V9",
   monitor:"M21 21l-5-5M18 10a8 8 0 1 1-16 0 8 8 0 0 1 16 0M7 10l2 2 4-4",
@@ -25,7 +26,7 @@ const icons = {
 };
 const icon = name => `<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor"
   stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${icons[name]}"/></svg>`;
-const routes = {overview:t("Übersicht","Overview"), tasks:t("Meine Aufgaben","My tasks"), progress:t("Fortschritt","Progress"), monitor:t("Online-Check","Exposure checks"), brokers:t("Datenbroker","Data brokers"), requests:t("Anfragen","Requests"), inbox:t("Posteingang","Inbox"),
+const routes = {overview:t("Übersicht","Overview"), tasks:t("Meine Aufgaben","My tasks"), approvals:t("E-Mails freigeben","Approve emails"), progress:t("Fortschritt","Progress"), monitor:t("Online-Check","Exposure checks"), brokers:t("Datenbroker","Data brokers"), requests:t("Anfragen","Requests"), inbox:t("Posteingang","Inbox"),
   review:t("KI & Sonderfälle","AI & case review"), activity:t("Aktivitätsprotokoll","Activity log"), settings:t("Einstellungen","Settings"), system:t("System & Wartung","System & maintenance")};
 const words = {cancelled:t("Beendet","Stopped"),retention:t("Aufbewahrungspflicht","Record retention"), draft:t("Entwurf","Draft"), sent:t("Wartet auf Antwort","Awaiting reply"), acknowledged:t("Eingang bestätigt","Receipt confirmed"), answered:t("Geantwortet","Replied"),
   refused:t("Abgelehnt","Refused"), bounced:t("Unzustellbar","Undeliverable"), done:t("Löschung gemeldet","Erasure reported"), no_record:t("Kein Eintrag","No record"), form:t("Formular","Form"),
@@ -99,7 +100,7 @@ function closeMenu(){
 function navigation() {
   $("#nav").innerHTML=Object.entries(routes).map(([id,title])=>
     (id==="overview"?t('<small>Arbeitsbereich</small>','<small>Workspace</small>'):id==="settings"?t('<small>Verwaltung</small>','<small>Administration</small>'):"")+
-    `<a href="#${id}" ${view===id?'aria-current="page"':""}>${icon(id)}${title}${id==="tasks" && D.tasks.active?`<b>${D.tasks.active}</b>`:""}</a>`).join("");
+    `<a href="#${id}" ${view===id?'aria-current="page"':""}>${icon(id)}${title}${id==="tasks" && D.tasks.active?`<b>${D.tasks.active}</b>`:id==="approvals"&&D.approvals.length?`<b>${D.approvals.length}</b>`:""}</a>`).join("");
   $("#section").textContent=routes[view] || t("Einrichtung","Setup");
   $("#status").innerHTML=pill(D.schedule.enabled?t("Automatik aktiv","Automation on"):t("Automatik pausiert","Automation paused"),D.schedule.enabled?"green":"");
   $("#server").innerHTML=`${icon("system")}<div>${t("Lokaler Betrieb","Local instance")}<small>${D.system.timer?t("Timer erreichbar","Timer online"):t("Timer prüfen","Check timer")}</small></div>`;
@@ -126,6 +127,7 @@ function overview(){
     (!D.system.timer && s.enabled?note(t("Kein aktuelles Signal vom Zeitgeber. ","No recent timer signal. ")+btn(t("System prüfen","Check system"),"go","system","","flat"),"alert"):"")+
     (s.last_result.ok===false?note(esc(systemText(s.last_result.summary))+" "+btn(t("Protokoll","Activity log"),"go","activity","","flat"),"alert"):"")+
     `<div class="stats">${stats.map(([label,n,i,to,f])=>`<button class="stat" data-action="go" data-value="${to}/${f}"><span>${icon(i)}${label}</span><strong>${fmt(n)}</strong></button>`).join("")}</div>
+    ${card(t("Versandfertige E-Mails","Emails ready to send"),`<p>${fmt(D.approvals.length)} ${t("Nachrichten warten auf deine Freigabe.","messages await your approval.")}</p>`,btn(t("E-Mails prüfen","Review emails"),"go","approvals","send","primary"))}
     <div class="columns"><div class="stack">
     ${card(t("Fortschritt","Progress"),`<div class="meter"><strong>${progress} %</strong><span>${fmt(resolved)} ${t("von","of")} ${fmt(all)}${t(" Vorgängen abgeschlossen"," cases closed")}</span></div>
       <progress max="100" value="${progress}"></progress><p>${fmt(c.deleted)}${t(" gemeldete Löschungen · "," reported erasures · ")}${fmt(c.empty)}${t(" ohne Eintrag"," with no record")}</p>
@@ -338,7 +340,7 @@ function wizard(){
     <div class="stack">${side}</div></div>`;
 }
 const extraNumbers=["batch_minutes","deadline_minutes","ai_minutes","form_limit","reminder_limit","defer_days"];
-const fields=[...extraNumbers,"weekly_limit","time","weekday","timezone","read_inbox","daily_time","inbox_minutes","send_automatically","reminders","custom_replies","scope","recheck_days"];
+const fields=[...extraNumbers,"approval_only","weekly_limit","time","weekday","timezone","read_inbox","daily_time","inbox_minutes","send_automatically","reminders","custom_replies","scope","recheck_days"];
 const scheduleData=s=>Object.fromEntries(fields.map(k=>[k,s[k]]));
 async function advance(form){
   const f=form.elements, data=Object.fromEntries(new FormData(form));
@@ -357,6 +359,7 @@ async function advance(form){
   }
   if(step===2) {
     const plan=scheduleData(data);
+    plan.approval_only=!!D.schedule.approval_only&&!f.send_automatically.checked;
     for(const k of [...extraNumbers,"weekly_limit","weekday","inbox_minutes","recheck_days"]) plan[k]=Number(data[k]);
     for(const k of ["send_automatically","read_inbox","reminders","custom_replies"]) plan[k]=f[k].checked;
     if(plan.send_automatically && (!plan.read_inbox || D.profile.place!=="eu" || (D.profile.reply_only&&plan.scope!=="approved") || !mailReady())) throw Error(t("Für den Automatikversand EU-Profil, Gmail-Test und Postfachabruf aktivieren.","Automatic delivery requires an EU profile, a Gmail sender address, a successful test and inbox checks."));
@@ -450,6 +453,7 @@ function caseDialog(r){
     line(t("Empfänger","Recipient"),esc(r.to||t("Kein E-Mail-Kontakt","No email contact")))+line(t("Antwort bis (geschätzt)","Estimated reply deadline"),date(r.due))+
     (r.theirs?line(t("Broker-Referenz","Broker reference"),esc(r.theirs)):"")+
     `<details ${!r.sent?"open":""}><summary>${esc(r.subject)}</summary><pre>${esc(r.body)}</pre></details>`;
+  if(D.approvals.some(m=>m.ref===r.ref)) html+=btnRow(btn(t("Versandfertige E-Mail prüfen","Review ready email"),"approval-preview",r.ref,"send","primary"));
   if(r.disclosure) html+=line(r.sent?t("Im Anschreiben mitgeteilt","Shared in first letter"):t("Für diesen Brief ausgewählt","Selected for this letter"),sharedDetails(r.disclosure));
   for(const entry of r.shared) html+=line(t("Ergänzung versendet","Supplement sent"),sharedDetails(entry));
   if(r.can_select) html+=btnRow(btn(r.sent?t("Frühere Adressen oder Namen nachreichen","Supply previous addresses or name"):t("Adressen und Namen auswählen","Choose addresses and name"),"letter-case","","person"));
@@ -489,7 +493,7 @@ function caseDialog(r){
       ${r.ai_result.at?`<small>${esc(r.ai_result.model)} · ${date(r.ai_result.at)} · ${t("Angaben und Rechtsgrundlagen prüfen","Verify details and legal references")}</small>`:""}<pre>${esc(r.ai_result.analyse)}</pre><pre>${esc(r.ai_result.entwurf)}</pre>${btn(t("Vorschlag übernehmen","Use suggestion"),"auto-draft")}`:"")+
       `<label>${t("Antwortentwurf","Reply draft")}<textarea maxlength="8000" rows="7" id="draft" placeholder="${t("Antwort prüfen, dann separat speichern …","Review the reply and save it separately …")}">${esc(r.draft)}</textarea></label>`+
       btnRow((r.suggestion?btn(t("Textvorlage einsetzen","Insert template"),"suggest"):"")+reviewBtn+decision(t("Entwurf speichern","Save draft"),"save")+(r.draft&&r.to&&mailReady()&&!r.skipped&&(D.schedule.custom_replies||r.draft===r.suggestion||r.supplement)?decision(t("Freigeben & senden","Approve and send"),"send","primary"):""))+
-      (!D.schedule.custom_replies?note(t("Schutz aktiv. Nur die unveränderte Textvorlage lässt sich nach dem Speichern freigeben. Eigene Entwürfe bleiben lokal.","Protection on. Only an unchanged template can be approved after saving. Custom drafts stay local.")):"")+
+      (!D.schedule.custom_replies?note(t("Schutz aktiv. Versandfertige KI-Antworten werden einzeln im Freigabebereich bestätigt. Eigene bearbeitete Texte bleiben ohne zusätzliche Freigabeeinstellung lokal.","Protection on. Ready AI replies are approved individually in the approval area. Edited custom text stays local unless custom replies are enabled.")):"")+
       t("<small>Nur der gespeicherte Text wird nach deiner Freigabe übermittelt. Keine Anhänge. Platzhalter und Rechtsgrundlagen vor dem Senden prüfen.</small>","<small>Only saved text will be sent after approval. No attachments. Review placeholders and legal references.</small>");
   }
   html+=`<details><summary>${t("Verlauf","History")}</summary>${r.log.map(entry=>`<p>${esc(systemText(entry))}</p>`).join("")}</details>`;
@@ -552,7 +556,7 @@ async function analyze(){
     `<h3>${t("Einschätzung","Assessment")}</h3><pre>${esc(answer.analyse)}</pre>`+
     (data.refs?`<details open><summary>${t("Fallnummern · nur lokal","Case references · local only")}</summary>${data.refs.map((ref,i)=>btn((i+1)+" · "+ref,"case",ref,"","flat")).join(" ")}</details>`:
     `<h3>${t("Entwurf","Draft")}</h3><pre>${esc(answer.entwurf)}</pre>`+
-      btnRow(btn(t("Zurück","Back"),"return")+(current.sent&&answer.entwurf?btn(t("Als Entwurf übernehmen","Use as draft"),"adopt","","","primary"):"")))+laws());
+      btnRow(btn(t("Zurück","Back"),"return")+(answer.prepared?btn(t("E-Mail prüfen und freigeben","Review and approve email"),"approval-preview",input.ref,"send","primary"):current.sent&&answer.entwurf?btn(t("Als Entwurf übernehmen","Use as draft"),"adopt","","","primary"):"")))+laws());
 }
 function openTool(name,ref=""){
   const spec=tools.find(spec=>spec.name===name);
@@ -594,10 +598,38 @@ async function run(task){
   await reload();
   dialog(t("Lauf abgeschlossen","Run complete"), result.results.map(r=>line(words[r.task],pill(r.ok?"OK":t("Fehler","Error"),r.ok?"green":"amber"))+`<p>${esc(systemText(r.summary))}</p>`).join(""));
 }
+const approvalKinds=()=>({request:t("Erstanfrage","Initial request"),reminder:t("Erinnerung","Reminder"),reply:t("Antwort","Reply"),ai:t("KI-Antwort","AI reply")});
+let approvalPreview;
+function approvalsPage(){
+  const q=D.ai_queue, items=D.approvals, mode=D.schedule.approval_only&&!D.schedule.send_automatically&&q.running&&D.schedule.read_inbox;
+  const rows=items.map(m=>`<div class="result">${line(esc(m.company),pill(approvalKinds()[m.kind],m.kind==="ai"?"green":""))}<p>${esc(m.to)} · ${esc(m.subject)}</p>${btnRow(btn(t("E-Mail prüfen","Review email"),"approval-preview",m.ref,"send","primary"),btn(t("Vorgang öffnen","Open case"),"case",m.ref,"right","flat"))}</div>`).join("");
+  return heading(routes.approvals,t("Privacy Desk bereitet Nachrichten vor. Du prüfst den fertigen Text und bestätigst jede E-Mail einzeln.","Privacy Desk prepares messages. Review the final text and approve each email individually."),btn(t("Aktualisieren","Refresh"),"go","approvals","reload"))+
+    `<div class="columns"><div class="stack">${card(t("Versandfertig","Ready to send"),rows||empty(t("Noch keine E-Mail zur Freigabe. Die Automatik prüft dein Postfach und bereitet die nächsten Vorgänge vor.","No email ready yet. Automation checks your inbox and prepares the next cases.")),pill(fmt(items.length),items.length?"amber":"green"))}</div>
+    <div class="stack">${card(t("Automatische Vorbereitung","Automatic preparation"),note(mode?t("Aktiv. Jede E-Mail benötigt deine persönliche Freigabe.","Active. Every email requires your approval."):t("Aktiviere die Vorbereitung mit Einzelfreigabe. Standardversand wird ausgeschaltet, das Postfach bleibt aktiv, und die lokale KI erhält maskierte Antwortauszüge. Persönliche Angaben können in Auszügen verbleiben.","Enable preparation with individual approval. Automatic sending is disabled, inbox checks stay on, and masked reply excerpts go to the local AI. Personal details may remain."))+
+    (mode?"":btn(t("Vorbereitung aktivieren","Enable preparation"),"approval-mode","","play","primary"))+
+    btnRow(btn(t("Vorbereitung jetzt starten","Prepare now"),"approval-run","","reload")))}
+    ${aiQueueCard()}${card(t("Weitere Entscheidungen","Other decisions"),note(t("Formulare, unklare Zustellungen und Fälle ohne sicheren E-Mail-Entwurf bleiben unter Meine Aufgaben.","Forms, uncertain deliveries and cases without a safe email draft remain under My tasks."))+btn(t("Meine Aufgaben","My tasks"),"go","tasks","right","flat"))}</div></div>`;
+}
+async function openApproval(ref){
+  const m=await api("approvals/"+encodeURIComponent(ref));
+  approvalPreview=m;
+  dialog(m.company, line(t("Von","From"),esc(m.from))+line(t("An","To"),esc(m.to))+line(t("Betreff","Subject"),esc(m.subject))+
+    (m.kind==="ai"?note(t("KI-Vorschlag. Bitte prüfe Rechtsgrundlagen und persönliche Angaben vor dem Versand.","AI suggestion. Check legal references and personal details before sending."),"alert"):"")+
+    `<pre>${esc(m.body)}</pre>`+(m.assessment?`<details><summary>${t("Warum diese E-Mail?","Why this email?")}</summary><pre>${esc(m.assessment)}</pre></details>`:"")+btnRow(btn(t("Bestätigen & senden","Approve & send"),"approval-send",m.ref,"send","primary"),btn(t("Vorgang öffnen","Open case"),"case",m.ref,"right","flat")));
+}
+async function sendApproval(ref){
+  const m=approvalPreview;
+  if(!m||m.ref!==ref) return;
+  await api("approvals/"+encodeURIComponent(ref),{digest:m.digest,confirm:true});
+  approvalPreview=null;
+  $("#modal").close();
+  await reload();
+  toast(t("Von Gmail angenommen.","Accepted by Gmail."));
+}
 function draw(){
   stopLive();
   navigation();
-  $("#page").innerHTML= view==="setup"?wizard():view==="overview"?overview():view==="tasks"?tasksPage():view==="progress"?progressPage():view==="monitor"?monitorPage():view==="settings"?settings():view==="system"?system():listPage();
+  $("#page").innerHTML= view==="setup"?wizard():view==="overview"?overview():view==="tasks"?tasksPage():view==="approvals"?approvalsPage():view==="progress"?progressPage():view==="monitor"?monitorPage():view==="settings"?settings():view==="system"?system():listPage();
   if($("#rows")) listRows();
   initAI();
 }
@@ -625,6 +657,10 @@ async function go(target,refresh=false){
 async function action(key,v){
   switch(key){
     case "go": return go(v,true);
+    case "approval-preview": return openApproval(v);
+    case "approval-send": return sendApproval(v);
+    case "approval-mode": await api("approvals/mode",{confirm:true}); await reload(); return;
+    case "approval-run": if(!D.schedule.approval_only||D.schedule.send_automatically) throw Error(t("Bitte zuerst die Vorbereitung mit Einzelfreigabe aktivieren.","Enable individual approval preparation first.")); return run("all");
     case "export-counts": return exportCounts();
     case "approve":{
       const b=brokerList.find(x=>x.key===v), allow=!b.approved;
@@ -654,7 +690,7 @@ async function action(key,v){
     case "setup": step=Number(v||0); view="setup"; selectedPlan=null; draw(); window.scrollTo(0,0); break;
     case "back": step=step===4&&selectedPlan&&D.setup?2:step-1; draw(); break;
     case "no-mail":
-      selectedPlan={...D.schedule,send_automatically:false,read_inbox:false,reminders:false};
+      selectedPlan={...D.schedule,approval_only:false,send_automatically:false,read_inbox:false,reminders:false};
       step=2; draw(); break;
     case "pause":
       await api("automation/pause",{}); await reload(); toast(t("Automatik pausiert. Laufende Übertragungen können noch abgeschlossen werden.","Automation paused. Transmissions already in progress may still complete.")); break;

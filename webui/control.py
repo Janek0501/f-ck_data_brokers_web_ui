@@ -33,6 +33,7 @@ class Schedule(Input):
     enabled: bool = False
     scope: Literal["approved", "catalog"] = "approved"
     custom_replies: bool = False
+    approval_only: bool = False
     recheck_days: int = Field(default=90, ge=1, le=2000000)
     defer_days: int = Field(default=7, ge=1, le=2000000)
     batch_minutes: int = Field(default=0, ge=0, le=2147483647)

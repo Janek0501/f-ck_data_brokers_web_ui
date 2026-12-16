@@ -111,7 +111,7 @@ def exercise(test, app, auth):
                 test.assertTrue(js("return document.querySelector('#page').textContent.includes('37 Min.')"))
                 for width in (1360, 390):
                     post("/window/rect", width=width, height=890)
-                    for view in ("tasks", "progress", "monitor", "brokers", "requests", "inbox", "review", "activity", "settings", "system", "overview"):
+                    for view in ("tasks", "approvals", "progress", "monitor", "brokers", "requests", "inbox", "review", "activity", "settings", "system", "overview"):
                         if width < 980:
                             click("#menu")
                         link = f'nav a[href="#{view}"]'
@@ -151,6 +151,9 @@ def exercise(test, app, auth):
                             wait(lambda: js("return document.querySelector('#live-output').textContent.includes('Verbunden')"))
                             click("[data-action=live][data-value=off]")
                             wait(lambda: js("return document.querySelector('#live-output').hidden"))
+                        if view == "approvals":
+                            visible("[data-action=approval-mode]")
+                            test.assertTrue(js("return !!document.querySelector('[data-action=approval-run]')"))
                         if view == "progress":
                             visible("[data-action=export-counts]")
                             test.assertEqual(js("return document.querySelectorAll('.history-row:not(.legend)').length"), 8)
@@ -201,7 +204,7 @@ def exercise(test, app, auth):
                 click("#language")
                 wait(lambda: js("return document.documentElement.lang==='en' && !!document.querySelector('.stats')"))
                 test.assertIn("Data brokers", js("return document.querySelector('nav').textContent"))
-                for view, title in (("tasks", "My tasks"), ("progress", "Progress"), ("monitor", "Exposure checks"), ("settings", "Settings")):
+                for view, title in (("tasks", "My tasks"), ("approvals", "Approve emails"), ("progress", "Progress"), ("monitor", "Exposure checks"), ("settings", "Settings")):
                     click("#menu")
                     click(f'nav a[href="#{view}"]')
                     wait(lambda: js("return document.querySelector('h1')?.textContent===arguments[0]", title))

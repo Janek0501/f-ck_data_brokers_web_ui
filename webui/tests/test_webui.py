@@ -393,6 +393,103 @@ class DeskTests(Isolated):
             automation.run("weekly")
         self.server.send_message.assert_not_called()
 
+    def enable_approval_mode(self):
+        cfg = control.load()
+        cfg["ai"] = local_ai.Settings(enabled=True, model="local", guard="off").model_dump()
+        control.save(cfg)
+        response = client.post("/api/approvals/mode", auth=AUTH, json={"confirm": True})
+        self.assertEqual(response.status_code, 200, response.text)
+        cfg = control.load()
+        self.assertTrue(cfg["schedule"]["approval_only"])
+        self.assertFalse(cfg["schedule"]["send_automatically"])
+        self.assertTrue(cfg["ai"]["automatic_excerpt"])
+
+    def approve(self, ref, digest, confirm=True):
+        return client.post("/api/approvals/" + ref, auth=AUTH, json={"digest": digest, "confirm": confirm})
+
+    def test_approval_mode_prepares_initial_and_reminder_without_sending(self):
+        self.schedule(weekly_limit=1)
+        self.enable_approval_mode()
+        result = automation.run("weekly")
+        self.assertTrue(result["ok"], result)
+        self.server.send_message.assert_not_called()
+        ready = views.desk()["approvals"]
+        self.assertEqual(len(ready), 1)
+        ref = ready[0]["ref"]
+        path = "/api/approvals/" + ref
+        mail = client.get(path, auth=AUTH).json()
+        self.assertEqual(mail["kind"], "request")
+        self.assertEqual(self.approve(ref, mail["digest"], False).status_code, 409)
+        self.assertEqual(self.approve(ref, mail["digest"]).status_code, 200)
+        self.assertEqual(self.server.send_message.call_count, 1)
+        self.assertEqual(self.approve(ref, mail["digest"]).status_code, 409)
+        r = storage.load()["requests"][ref]
+        self.now = r["due_at"] + 1
+        self.assertTrue(automation.run("daily")["ok"])
+        self.assertEqual(self.server.send_message.call_count, 1)
+        reminder = client.get(path, auth=AUTH).json()
+        self.assertEqual(reminder["kind"], "reminder")
+        self.assertEqual(self.approve(ref, reminder["digest"]).status_code, 200)
+        self.assertEqual(self.server.send_message.call_count, 2)
+        self.assertTrue(storage.load()["requests"][ref]["reminded"])
+
+    def test_approval_ai_reply_is_exact_and_requires_confirmation(self):
+        ref = self.send_one()
+        self.now += 120
+        self.enable_approval_mode()
+        self.poll.return_value = [{"ref": ref, "kind": "review", "text": "Please specify more details."}]
+        answer = {"analyse": "Bitte klären.", "entwurf": "Please explain which further information is necessary."}
+        with patch.object(local_ai, "analyze", return_value=answer):
+            automation.run("inbox")
+        self.assertEqual(self.server.send_message.call_count, 1)
+        self.assertFalse(control.load()["schedule"]["custom_replies"])
+        mail = client.get("/api/approvals/" + ref, auth=AUTH).json()
+        self.assertEqual(mail["kind"], "ai")
+        self.assertEqual(mail["body"], answer["entwurf"])
+        self.assertEqual(self.approve(ref, "0" * 64).status_code, 409)
+        self.assertEqual(self.approve(ref, mail["digest"], False).status_code, 409)
+        self.assertEqual(self.server.send_message.call_count, 1)
+        self.assertEqual(self.approve(ref, mail["digest"]).status_code, 200)
+        self.assertEqual(self.server.send_message.call_count, 2)
+        message = self.server.send_message.call_args.args[0]
+        self.assertEqual(message["To"], mail["to"])
+        self.assertEqual(message["Subject"], mail["subject"])
+        self.assertEqual(message.get_content().strip(), answer["entwurf"])
+        self.assertNotIn("ai_result", storage.load()["requests"][ref])
+        self.assertEqual(self.approve(ref, mail["digest"]).status_code, 409)
+
+    def test_approval_invalidated_by_new_reply_and_unsafe_ai_hidden(self):
+        ref = self.send_one()
+        self.now += 120
+        self.enable_approval_mode()
+        self.poll.return_value = [{"ref": ref, "kind": "review", "text": "Please specify more details."}]
+        with patch.object(local_ai, "analyze", return_value={"analyse": "Review", "entwurf": "Please explain the requirements."}):
+            automation.run("inbox")
+        old = client.get("/api/approvals/" + ref, auth=AUTH).json()
+        state = storage.load()
+        cases.record(state, {"ref": ref, "kind": "review", "text": "Please send proof of identity."})
+        storage.save(state)
+        self.assertEqual(self.approve(ref, old["digest"]).status_code, 409)
+        with patch.object(local_ai, "analyze", return_value={"analyse": "Review", "entwurf": "Name: [NAME]"}):
+            ai_queue.process()
+        self.assertEqual(client.get("/api/approvals/" + ref, auth=AUTH).status_code, 409)
+        self.assertFalse(views.desk()["approvals"])
+        self.assertEqual(self.server.send_message.call_count, 1)
+
+    def test_approval_ambiguous_delivery_is_not_retried(self):
+        ref = self.send_one()
+        self.now += 120
+        self.enable_approval_mode()
+        self.poll.return_value = [{"ref": ref, "kind": "review", "text": "Please specify more details."}]
+        with patch.object(local_ai, "analyze", return_value={"analyse": "Review", "entwurf": "Please clarify."}):
+            automation.run("inbox")
+        mail = client.get("/api/approvals/" + ref, auth=AUTH).json()
+        self.server.send_message.side_effect = OSError("uncertain")
+        self.assertEqual(self.approve(ref, mail["digest"]).status_code, 409)
+        self.assertTrue(storage.load()["requests"][ref]["pending"])
+        self.assertEqual(self.approve(ref, mail["digest"]).status_code, 409)
+        self.assertEqual(self.server.send_message.call_count, 2)
+
     def test_ai_preview_cannot_be_substituted_and_never_sends(self):
         ref = self.send_one()
         models = {"models": [{"name": "local"}, {"name": "hidden:cloud"}]}

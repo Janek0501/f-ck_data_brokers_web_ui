@@ -263,7 +263,7 @@ def unsafe_reply(body, profile):
     """Block common accidental disclosures, even after a machine suggestion was edited."""
     flat = unicodedata.normalize("NFKC", body).casefold()
     flat = re.sub(r"req-[0-9a-f]{8}\b", "", flat)
-    if re.search(r"@|https?://|www\.|\[name\]|\[kennung\]|\[adresse\]|\[zahl\]|\[vertraulich\]|"
+    if re.search(r"@|https?://|www\.|\[(?:name|kennung|adresse|zahl|vertraulich|ort|email|e-mail|datum|signature|unterschrift|address|number)\]|"
                  r"\b(?:iban|passwort|password|api[_ -]?key|bearer)\b|(?:\d[ ./()+-]*){5,}", flat):
         return True
     for field in ("name", "city", "region", "country", "alias_domain"):
@@ -315,11 +315,12 @@ def prepare(cfg, state):
     plan = cfg["schedule"]
     profile = person.need_profile(state)
     room = max(0, plan["weekly_limit"] - first_count(state, plan))
-    waiting = len(automatic_items(state, plan, "request"))
+    waiting = (sum(r["state"] == "draft" and not r.get("via") for r in state["requests"].values())
+               if plan.get("approval_only") else len(automatic_items(state, plan, "request")))
     limit = max(0, room - waiting)
     if not limit:
         return 0
-    if profile["place"] != "eu" or profile.get("alias_domain") or not plan["send_automatically"]:
+    if profile["place"] != "eu" or profile.get("alias_domain") or not (plan["send_automatically"] or plan.get("approval_only")):
         existing = sum(r["state"] == "draft" and not r.get("via") for r in state["requests"].values())
         return len(tracker.prepare(state, max(0, room - existing)))
     candidates = new_recipients(state, plan, limit)
@@ -361,6 +362,59 @@ def revision(state, r):
     return hashlib.sha256(raw.encode()).hexdigest()
 
 
+
+def ai_source(state, r):
+    # A proposal is tied to the exact case, current profile and recipient.
+    snapshot = {k: v for k, v in r.items() if k not in ("ai_result", "ai_retry")}
+    return revision(state, snapshot)
+
+
+def current_ai(state, r):
+    result = r.get("ai_result") or {}
+    return bool(result.get("source") and result["source"] == ai_source(state, r))
+
+
+def prepared_ai(state, r):
+    if (not r.get("sent_at") or not r.get("review") or r.get("draft_reply") or r.get("supplement")
+            or r.get("pending") or not current_ai(state, r)
+            or r.get("category") in ("bounced", "stranger", "unconfirmed", "moved", "unreadable", "delayed")):
+        return ""
+    result = r["ai_result"]
+    body = result.get("entwurf", "").strip()
+    if not result.get("local") or not body or unsafe_reply(body, state["profile"]):
+        return ""
+    return body
+
+
+def approval_message(cfg, state, r):
+    """Offer one exact, independently validated email per case, without sending."""
+    if (not control.mail_view(cfg, state)["sender_matches"] or not cfg["mail"].get("verified")
+            or cfg["mail"].get("error") or r.get("pending") or r.get("followup")
+            or r.get("last_delivery", 0) > clock.now() - 60):
+        return None
+    if r.get("category") in ("bounced", "stranger", "unconfirmed", "moved", "unreadable", "delayed"):
+        return None
+    if r["state"] == "draft" and not r.get("sent_at"):
+        kind, label, body = "request", "request", r["body"]
+    elif r.get("draft_reply"):
+        kind, label, body = "reply", "reply", r["draft_reply"]
+    elif prepared_ai(state, r):
+        kind, label, body = "ai", "reply", prepared_ai(state, r)
+    elif cfg["schedule"]["reminders"] and cfg["schedule"]["reminder_limit"] and eligible(state, r, "reminder"):
+        kind, label, body = "reminder", "reminder", None
+    else:
+        return None
+    try:
+        message = delivery_content(cfg, state, r, label, body, approve_ai=kind == "ai")
+    except Problem:
+        return None
+    message.update(kind=kind, label=label, ref=r["ref"], company=state["brokers"][r["broker"]]["name"])
+    if kind == "ai":
+        message["assessment"] = r["ai_result"]["analyse"]
+    message["digest"] = hashlib.sha256(json.dumps([revision(state, r), message], sort_keys=True).encode()).hexdigest()
+    return message
+
+
 def finish(state, r, plan):
     item = r.pop("pending")
     label = item["label"]
@@ -369,6 +423,11 @@ def finish(state, r, plan):
         tracker.mark_sent(state, [r["ref"]])
         r["sent_at"] = item["at"]
         adjust_due(r, plan)
+        if plan.get("approval_only") and not item.get("new_reply"):
+            r["review"] = False
+            if (not r.get("disclosure") and minimal_case(state, r) and allowed(state, r["broker"], plan)
+                    and (r["subject"], r["body"]) == templates.minimal(r["ref"], state["profile"].get("letter_language"))):
+                r.update(standard=state["brokers"][r["broker"]]["email"], owner=state["profile"]["email"].lower())
     elif label == "reminder":
         r["reminded"] = item["at"]
     else:
@@ -385,13 +444,13 @@ def finish(state, r, plan):
     persist(state)
 
 
-def deliver(server, cfg, state, r, label, body=None):
-    """Persist the in-flight marker BEFORE SMTP DATA. Never retry an ambiguous handoff."""
+def delivery_content(cfg, state, r, label, body=None, *, approve_ai=False):
+    """Validate and render the exact message without contacting SMTP."""
     plan = cfg["schedule"]
     broker = state["brokers"][r["broker"]]
     address = broker.get("email", "")
-    sender = cfg["mail"]["address"]
-    if (r["state"] == "cancelled" or r.get("pending") or not address or address != addresses.clean_email(address) or
+    sender = cfg["mail"].get("address", "")
+    if (not sender or r["state"] == "cancelled" or r.get("pending") or not address or address != addresses.clean_email(address) or
             not addresses.plain_domain(address) or broker.get("unseen") or r["broker"] in state.get("skip", [])
             or r.get("owner", sender) != sender or r["state"] in replies.SETTLED or records.form_waiting(r)):
         raise Problem("Empfänger oder Status ungeeignet. Bitte den Vorgang manuell prüfen.")
@@ -414,18 +473,29 @@ def deliver(server, cfg, state, r, label, body=None):
             raise Problem("Empfänger oder Status ungeeignet. Bitte den Vorgang manuell prüfen.")
         subject, body = templates.minimal(r["ref"], state["profile"].get("letter_language"), True)
     if label == "reply":
+        if not r.get("sent_at"):
+            raise Problem("Antwort nur für bereits versendete Anfragen möglich.")
         canned = suggestion(r, state["profile"].get("letter_language"))
         supplement = (r.get("supplement") and disclosures.can_select(state, r) and
                       disclosures.valid(state, r, reply=True) and body == r.get("draft_reply"))
         if r.get("supplement") and not supplement:
             raise Problem(disclosures.STALE)
-        if not supplement and not plan["custom_replies"] and (not canned or body != canned):
+        ai_approved = approve_ai and bool(body) and body == prepared_ai(state, r)
+        if not supplement and not ai_approved and not plan["custom_replies"] and (not canned or body != canned):
             raise Problem("Freie Antworten sind gesperrt. Unveränderte Textvorlage verwenden.")
         if not body or (not supplement and body != canned and unsafe_reply(body, state["profile"])):
             raise Problem("Mögliche private Angaben oder Platzhalter im Text. Vor dem Versand entfernen.")
         subject = (disclosures.render(r["ref"], r["supplement"], True)[0] if supplement
                    else "Re: Privacy request [" + r["ref"] + "]")
-    message = outbound.make_email({"email": sender}, address, subject, body or r["body"])
+    return {"from": sender, "to": address, "subject": subject, "body": body or r["body"]}
+
+
+def deliver(server, cfg, state, r, label, body=None, *, approve_ai=False):
+    """Persist the in-flight marker BEFORE SMTP DATA. Never retry an ambiguous handoff."""
+    plan = cfg["schedule"]
+    content = delivery_content(cfg, state, r, label, body, approve_ai=approve_ai)
+    sender, address = content["from"], content["to"]
+    message = outbound.make_email({"email": sender}, address, content["subject"], content["body"])
     message["Date"] = formatdate()
     message["Message-ID"] = "<" + secrets.token_hex(18) + "@" + sender.split("@")[1] + ">"
     r["pending"] = {"label": label, "at": clock.now(), "id": str(message["Message-ID"])}
@@ -454,7 +524,7 @@ def dispatch(cfg, state, label, limit=None):
     plan = cfg["schedule"]
     cap = plan["weekly_limit" if label == "request" else "reminder_limit"]
     limit = cap if limit is None else min(limit, cap)
-    if not plan["enabled"] or not plan["send_automatically"] or (label == "reminder" and not plan["reminders"]):
+    if not plan["enabled"] or plan.get("approval_only") or not plan["send_automatically"] or (label == "reminder" and not plan["reminders"]):
         return 0
     items = automatic_items(state, plan, label)
     if label == "request":

@@ -23,6 +23,12 @@ Der Befehl verwendet den Entwicklungszweig von PR #1. Nach Übernahme der Änder
 4. Den Assistenten vollständig durchlaufen. „Automatik aktivieren“ erst nach Prüfung der Daten wählen. **Ohne Gmail fortfahren** erlaubt den manuellen Betrieb. Vor dem ersten Versand kann man die Liste im Bereich Datenbroker aktualisieren, nach Firmen suchen und geeignete Adressen einzeln freigeben. [Datenschutz, Online-Check und Fortschritt](docs/privacy-check.md)
 5. Unter **System & Wartung** das Timersignal kontrollieren. Es kann bis zum nächsten Fünfminutentakt dauern.
 
+## E-Mails einzeln freigeben
+
+Im Bereich **E-Mails freigeben** lässt sich die automatische Vorbereitung mit Einzelfreigabe aktivieren. Der Zeitplan prüft das Gmail-Postfach, bereitet Standardanfragen und fällige Erinnerungen vor und lässt Sonderfälle durch das lokale CT-Modell prüfen. Dazu erhält das Modell maskierte Antwortauszüge, in denen persönliche Angaben verbleiben können. Unveränderte Ressourcenlimits und der bestehende Zeitplan gelten weiterhin. Der automatische E-Mail-Versand wird dabei deaktiviert.
+
+In der Liste erscheinen versandfertige E-Mails. Nach dem Öffnen sind Absender, Empfänger, Betreff und vollständiger Text sichtbar. **Bestätigen & senden** verschickt genau diese Nachricht. Eine geänderte Fallinformation macht die Freigabe ungültig. Eine leere oder durch den Datenschutzfilter blockierte KI-Antwort bleibt zur Prüfung am Vorgang. Formulare, Identitätsnachweise und unklare Zustellungen benötigen weiterhin eine persönliche Entscheidung. Individuelle KI-Entwürfe sind Vorschläge und müssen vor dem Versand inhaltlich und rechtlich geprüft werden.
+
 ## Updates
 
 Für einen eigenen öffentlichen GitHub-Fork beim Installieren und Klonen dieselbe Quelle verwenden. Der Installer übernimmt `FDB_REPOSITORY` im Format `Besitzer/Repository` sowie `FDB_BRANCH` und merkt sich beide für Updates und Versionsprüfung. Ohne eigene Quelle bleibt dieses Repository voreingestellt. Beim Wechsel von einer älteren Installation auf einen eigenen Fork einmal dessen neuen Installer direkt aus dem geprüften Klon ausführen.

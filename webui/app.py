@@ -600,14 +600,87 @@ def review(form: Review, request: Request):
         return data
     if not form.digest or not hmac.compare_digest(form.digest.encode(), data["digest"].encode()):
         raise Problem("Daten oder Einstellungen geändert. Bitte Vorschau neu öffnen.")
+    before = cases.revision(state, case) if case else ""
     with ai_live.origin("second" if form.second else "manual"):
-        return local_ai.analyze(settings, data["payload"])
+        answer = local_ai.analyze(settings, data["payload"])
+    if (case and case.get("sent_at") and case.get("review") and not case.get("pending")
+            and not case.get("draft_reply") and not form.second and local_ai.on_device(settings)):
+        with control.exclusive():
+            latest, fresh = control.load(), storage.load()
+            current = fresh["requests"].get(form.ref)
+            if (current and cases.revision(fresh, current) == before and latest["ai"] == cfg["ai"]):
+                current.pop("ai_retry", None)
+                current["ai_result"] = {**answer, "at": clock.now(), "model": settings.model,
+                                        "with_excerpt": bool(settings.excerpts and case.get("excerpt")),
+                                        "local": True, "source": cases.ai_source(fresh, current)}
+                storage.save(fresh)
+                answer = {**answer, "prepared": bool(cases.approval_message(latest, fresh, current))}
+    return answer
 
 
 @api.get("/cases/{ref}")
 def detail(ref: str):
     state = storage.load()
     return views.case(state, lookup(state, ref))
+
+
+class ApprovalMode(Input):
+    confirm: bool = False
+
+
+@api.post("/approvals/mode")
+def approval_mode(form: ApprovalMode):
+    if not form.confirm:
+        raise Problem("Bitte die automatische Vorbereitung bestätigen.")
+    with control.exclusive():
+        cfg, state = control.load(), storage.load()
+        settings = local_ai.Settings.model_validate(cfg["ai"])
+        if not settings.enabled or not settings.model or not local_ai.on_device(settings):
+            raise Problem("Bitte zuerst ein KI-Modell im CT einrichten.")
+        # Explicit opt-in; keep all existing resource thresholds, model and cadence.
+        cfg["ai"] = settings.model_copy(update={"automatic": True, "automatic_excerpt": True}).model_dump()
+        plan = control.Schedule.model_validate({**cfg["schedule"], "enabled": True,
+                                                "approval_only": True, "send_automatically": False,
+                                                "read_inbox": True})
+        return automation.configure(cfg, state, plan)
+
+
+class Approval(Input):
+    digest: str = Field(min_length=64, max_length=64)
+    confirm: bool = False
+
+
+@api.get("/approvals/{ref}")
+def approval_preview(ref: str):
+    cfg, state = control.load(), storage.load()
+    message = cases.approval_message(cfg, state, lookup(state, ref))
+    if not message:
+        raise Problem("Für diesen Vorgang liegt keine versandfertige E-Mail vor.")
+    return message
+
+
+@api.post("/approvals/{ref}")
+def approve_mail(ref: str, form: Approval):
+    if not form.confirm:
+        raise Problem("Bitte den Versand dieser E-Mail bestätigen.")
+    with control.exclusive():
+        cfg, state = control.load(), storage.load()
+        r = lookup(state, ref)
+        message = cases.approval_message(cfg, state, r)
+        if not message or not hmac.compare_digest(form.digest, message["digest"]):
+            raise Problem("E-Mail oder Vorgang wurde geändert. Bitte erneut prüfen.")
+        try:
+            credentials = control.credentials(cfg, state)
+            with control.smtp(*credentials) as server:
+                delivered = cases.deliver(server, cfg, state, r, message["label"], message["body"],
+                                          approve_ai=message["kind"] == "ai")
+        except Problem:
+            raise
+        except Exception:
+            raise Problem("Gmail-Versand unterbrochen. Status im Vorgang prüfen.") from None
+        if not delivered:
+            raise Problem("Adresse abgelehnt. Bitte Empfänger prüfen.")
+        return {"ok": True}
 
 
 @api.post("/forms/prepare")
