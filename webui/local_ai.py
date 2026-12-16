@@ -283,6 +283,16 @@ def preview(settings, state, request=None, draft="", *, background=False):
             payload["think"] = False
         payload.update(format="json", options={"temperature": 0.1, "num_predict": 900})
         if on_device(settings):
+            payload["format"] = {
+                "type": "object",
+                "properties": {
+                    "analyse": {"type": "string", "minLength": 1, "maxLength": 5000},
+                    "entwurf": {"type": "string", "maxLength": 5000},
+                },
+                "required": ["analyse", "entwurf"],
+                "additionalProperties": False,
+            }
+            payload["options"]["temperature"] = 0
             payload["options"]["num_ctx"] = settings.context
             payload["keep_alive"] = 0 if settings.unload else "5m"
     else:
