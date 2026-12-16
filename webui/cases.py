@@ -58,6 +58,13 @@ def overdue(r):
                 and r["due_at"] < clock.now())
 
 
+def require_id(r):
+    r.update(state="acknowledged" if r.get("sent_at") else "id_wall",
+             review=True, category="wants_id", standard="")
+    r.pop("ai_result", None)
+    records.log(r, "Ausweis im Formular verlangt")
+
+
 def form_ready(state, r):
     # A reply may suggest a form, but can never supply the destination.
     if records.form_waiting(r):

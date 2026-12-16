@@ -121,9 +121,12 @@ function tasksPage(){
   const tabs=[["",t("Alle","All")],["case",t("Vorgänge","Cases")],["finding",t("Hinweise","Findings")],["monitor",t("Prüffehler","Check failures")],
     ["catalog",t("Kontakte","Contacts")],["note",t("Eigene","Personal")]];
   const rows=items.filter(i=>!i.until&&(!filter||i.source===filter));
+  const forms=rows.filter(i=>i.kind==="form"&&i.source==="case");
+  const others=rows.filter(i=>i.kind!=="form"||i.source!=="case");
+  const group=forms.length?`<details><summary>${t("Vorbereitete Formulare","Prepared forms")} · ${fmt(forms.length)}</summary>${forms.map(taskEntry).join("")}</details>`:"";
   const controls=tabs.filter(([key])=>!key||key===filter||items.some(i=>!i.until&&i.source===key)).map(([key,title])=>btn(title+" · "+fmt(items.filter(i=>!i.until&&(!key||i.source===key)).length),"task-filter",key,"",key===filter?"primary":"flat")).join("");
   return heading(routes.tasks,t("Zurückstellen blendet eine Aufgabe vorübergehend aus. Beenden stoppt den Vorgang.","Defer hides a task temporarily. Stop ends the case."),formButton())+
-    `<div class="columns"><div class="stack">${card(t("Jetzt bearbeiten","To do"),btnRow(controls)+(rows.map(taskEntry).join("")||empty(t("Hier ist gerade alles erledigt.","Nothing to do here."))),pill(fmt(active),active?"amber":"green"))}
+    `<div class="columns"><div class="stack">${card(t("Jetzt bearbeiten","To do"),btnRow(controls)+group+(rows.length?others.map(taskEntry).join(""):empty(t("Hier ist gerade alles erledigt.","Nothing to do here."))),pill(fmt(active),active?"amber":"green"))}
       <details><summary>${t("Zurückgestellt","Deferred")} (${later.length})</summary>${later.map(taskEntry).join("")}</details></div>
       <div class="stack">${card(t("Selbst vormerken","Add a task"),`<form id="own-task">
         ${select("kind",t("Thema","Topic"),Object.entries(manualKinds),"general")}

@@ -188,10 +188,7 @@ def run_tool(name: str, request: ToolRequest, _: str = Depends(require_auth)):
             if not cases.form_ready(state, r):
                 raise Problem("Aktion für diese Anfrage nicht möglich.")
             if r["law"] == "gdpr":
-                r.update(state="acknowledged" if r.get("sent_at") else "id_wall",
-                         review=True, category="wants_id", standard="")
-                r.pop("ai_result", None)
-                records.log(r, "Ausweis im Formular verlangt")
+                cases.require_id(r)
                 storage.save(state)
                 return {"ok": True, "result": {"ref": r["ref"], "kind": "wants_id",
                         "body": cases.suggestion(r, state["profile"].get("letter_language"))}}
@@ -613,7 +610,7 @@ def prepare_forms():
 
 class Decision(Input):
     action: Literal["save", "send", "done", "no_record", "wait", "extend", "deadline", "sent", "not_sent", "mark",
-                    "verified", "reappeared", "minimal", "resume_form", "cancel", "restore"]
+                    "verified", "reappeared", "minimal", "resume_form", "cancel", "restore", "needs_id"]
     revision: str
     body: str = Field(default="", max_length=8000)
     confirm: bool = False
@@ -646,7 +643,10 @@ def decide(ref: str, form: Decision):
             r.update(state=r.pop("prior_state"), review=True, standard="", disputed=r.pop("prior_disputed", False))
             r.pop("cancelled_at", None)
             if r["state"] == "draft" and not r.get("sent_at"):
-                tracker.redraft(dict(state, requests={ref: r}))
+                subset = dict(state, requests={ref: r})
+                tracker.redraft(subset)
+                if ref not in subset["requests"]:
+                    raise Problem("Aktion für diese Anfrage nicht möglich.")
                 r["owner"] = state["profile"]["email"].lower()
         elif r["state"] == "cancelled":
             raise Problem("Aktion für diese Anfrage nicht möglich.")
@@ -660,6 +660,10 @@ def decide(ref: str, form: Decision):
             if not r.get("sent_at") and r.pop("disclosure", None):
                 from fuck_data_brokers import templates
                 r["subject"], r["body"] = templates.minimal(ref, state["profile"].get("letter_language"))
+        elif action == "needs_id" and r["law"] == "gdpr" and cases.form_ready(state, r):
+            cases.require_id(r)
+            storage.save(state)
+            return {"ok": True}
         elif action == "resume_form" and r["state"] == "id_wall" and not r.get("sent_at"):
             r.update(state="draft", via="form", review=True, standard="")
             r.pop("category", None)

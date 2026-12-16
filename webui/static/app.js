@@ -117,8 +117,8 @@ function overview(){
   const c=D.counts,s=D.schedule, resolved=c.deleted+c.empty, all=D.rows.filter(r=>!r.followup&&r.state!=="cancelled").length;
   const stats=[[t("Bekannte Broker","Catalog entries"),c.known,"brokers","brokers",""],[t("Kontaktiert","Contacted"),c.contacted,"send","requests","contacted"],
     [t("Löschung gemeldet","Erasure reported"),c.deleted,"check","requests","done"],[t("Offene Anfragen","Open requests"),c.open,"requests","requests","open"]];
-  const needs=D.tasks.items.filter(i=>i.source==="case"&&!i.until).slice(0,5).map(i=>D.rows.find(r=>r.ref===i.ref));
-  const next=needs.slice(0,5).map(r=>caseButton(r)).join("") || empty(t("Derzeit keine offenen Vorgangsentscheidungen.","No case decisions due right now."));
+  const needs=D.tasks.items.filter(i=>i.source==="case"&&!i.until&&i.kind!=="form").slice(0,5).map(i=>D.rows.find(r=>r.ref===i.ref));
+  const next=needs.map(r=>caseButton(r)).join("")+(formTasks().length?btnRow(formButton()):"") || empty(t("Derzeit keine offenen Vorgangsentscheidungen.","No case decisions due right now."));
   const progress=all?Math.round(resolved*100/all):0;
   return heading(t("Übersicht","Overview"),t("Deine Anfragen und die nächsten Schritte auf einen Blick.","Your requests and next steps at a glance."),
     btnRow((s.enabled?btn(t("Pausieren","Pause"),"pause","","pause"):btn(t("Einrichten","Set up"),"setup","","settings"))+btn(t("Lauf starten","Start run"),"run","all","play","primary")))+
@@ -377,7 +377,7 @@ async function advance(form){
   step++; await reload(); window.scrollTo(0,0);
 }
 const formTasks=()=>D.tasks.items.filter(i=>i.kind==="form"&&i.source==="case"&&!i.until);
-const formButton=()=>btn(t("Formulare bearbeiten","Process forms"),"forms","","right");
+const formButton=()=>btn(t("Formulare bearbeiten","Process forms")+(formTasks().length?" · "+fmt(formTasks().length):""),"forms","","right");
 async function nextForm(){
   const item=formTasks()[0];
   if(item) return openCase(item.ref);
@@ -400,7 +400,7 @@ function formDialog(r,stop){
     (!approved&&host?note(t("Adresse nicht im aktuellen Katalog bestätigt. Prüfe die Domain vor dem Öffnen.","Address not confirmed in the current catalog. Verify the domain before opening."),"alert"):"")+
     `<p>${t("Füge den Antrag auf der Anbieterseite ein. Prüfe die Pflichtfelder und sende dort selbst ab.","Paste the request on the provider’s page. Check required fields and submit there yourself.")}</p>
     <textarea id="form-text" readonly rows="6" aria-label="${t("Antrag","Request")}">${esc(r.form_body)}</textarea>`+
-    btnRow(shortcut+btn(copy,"copy-form")+open)+
+    (shortcut?btnRow(shortcut)+`<details><summary>${t("Kopieren oder Öffnen einzeln","Copy or open separately")}</summary>${btnRow(btn(copy,"copy-form")+open)}</details>`:btnRow(btn(copy,"copy-form")+open))+
     (approved?btn(t("Pflichtfelder vorab prüfen","Check required fields"),"inspect-form","","","flat"):"")+
     '<div id="field-report" role="status"></div>'+
     `<h3>${t("Wie ist es ausgegangen?","What happened?")}</h3>`+
@@ -513,7 +513,7 @@ async function decide(action){
   if(action!=="save"&&!confirm(prompt[action])) return;
   await api("cases/"+encodeURIComponent(r.ref),{action,revision:r.revision,body,until,confirm:action!=="save"});
   await reload();
-  if(r.form&&["mark","cancel"].includes(action)&&$("#form-text")) return nextForm();
+  if(r.form&&["mark","cancel"].includes(action)&&$("#modal").open&&$("#form-text")) return nextForm();
   if(action==="restore"||action==="resume_form"||action==="save"||action==="minimal"||action==="reappeared") await openCase(r.ref);
   else $("#modal").close();
   toast(action==="send"?t("Von Gmail angenommen.","Accepted by Gmail."):t("Entscheidung gespeichert.","Decision saved."));
@@ -657,7 +657,8 @@ async function action(key,v){
     case "inspect-form": return inspectForm();
     case "form-later": await changeTask("defer",v);return nextForm();
     case "form-id":
-      await api("tools/fdb_form_demands_id",{arguments:{ref:current.ref}});
+      if(current.law==="gdpr") await api("cases/"+encodeURIComponent(current.ref),{action:"needs_id",revision:current.revision,confirm:true});
+      else await api("tools/fdb_form_demands_id",{arguments:{ref:current.ref}});
       await reload();return nextForm();
     case "stop-case": {
       const row=await api("cases/"+encodeURIComponent(v));
