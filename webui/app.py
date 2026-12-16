@@ -512,7 +512,12 @@ def ai_models(form: local_ai.Settings):
 
 @api.post("/ai/resources")
 def ai_resources_view(form: local_ai.Settings):
-    return ai_resources.inspect(form)
+    report = ai_resources.inspect(form)
+    if ollama_manager.managed(form):
+        report.update(ollama_manager.limits())
+        if ollama_manager.service_blocked(form, report["limit_mib"]):
+            report.update(ready=False, reason="Ollama-Dienstlimit zu niedrig. Kleineres Modell oder höheres Limit wählen.")
+    return report
 
 
 @api.get("/ai/ollama")

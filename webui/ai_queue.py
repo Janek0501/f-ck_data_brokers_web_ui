@@ -1,9 +1,12 @@
 """One suggestion per timer tick. The case is the durable job, never a copy of the mail."""
 from __future__ import annotations
 
+from datetime import datetime
+from zoneinfo import ZoneInfo
+
 from fuck_data_brokers import clock, storage
 
-from . import cases, control, local_ai
+from . import cases, control, local_ai, ollama_manager
 
 
 def waiting(state):
@@ -38,6 +41,9 @@ def process():
     settings = local_ai.Settings.model_validate(cfg["ai"])
     # Do not keep the global mail lock while waiting for the model.
     try:
+        if settings.night_only and datetime.fromtimestamp(clock.now(), ZoneInfo(cfg["schedule"]["timezone"])).hour >= 6:
+            raise local_ai.Deferred("KI-Nachtbetrieb wartet auf 00:00 Uhr.")
+        settings = ollama_manager.choose(settings)
         payload = local_ai.preview(settings, state, case, background=True)["payload"]
         answer = local_ai.analyze(settings, payload)
         with_excerpt = bool(settings.automatic_excerpt and case.get("excerpt"))

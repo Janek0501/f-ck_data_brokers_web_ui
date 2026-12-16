@@ -42,6 +42,10 @@ const englishRules={
   77:"You may lodge a complaint with a supervisory authority, including where you live or work or where the alleged violation occurred."
 };
 const messages = new Map([
+  ["Für die Ausweichwahl zwei installierte Katalogmodelle und aktive Lastprüfung verwenden.","Select two installed catalog models and enable resource checks for fallback."],
+  ["Keines der freigegebenen Modelle hat ausreichend Ressourcen.","Insufficient resources for either approved model."],
+  ["Ollama-Dienstlimit zu niedrig. Kleineres Modell oder höheres Limit wählen.","The Ollama service cap is too low. Choose a smaller model or raise the cap."],
+  ["KI-Nachtbetrieb wartet auf 00:00 Uhr.","Night mode waits until midnight."],
   ["Ausweis im Formular verlangt","Form requested ID"],
   ["Formular erneut geöffnet","Form reopened"],
   ["Bis zu 20 weitere gültige Adressen ohne die Absenderadresse eintragen.", "Enter up to 20 valid additional addresses, excluding the sender."],

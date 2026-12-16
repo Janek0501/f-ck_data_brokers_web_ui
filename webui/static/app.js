@@ -643,9 +643,10 @@ document.addEventListener("change",e=>{
     if(!isLocal(f)) f.guard.value="off";
     else if(f.guard.value==="off") f.guard.value="local";
   }
+  if(e.target.name==="model"&&managed(f)&&Object.hasOwn(D.ai_catalog,f.model.value)) return applyModel(f.model.value);
   syncAI();
   if(["enabled","provider","endpoint"].includes(e.target.name)) initAI();
-  else if(["guard","min_local_mib","min_host_mib","max_cpu"].includes(e.target.name))
+  else if(["guard","min_local_mib","min_host_mib","max_cpu","model"].includes(e.target.name))
     showResources().catch(e=>toast(e.message,true));
 });
 for(const k of ["menu","close","reload"]) $("#"+k).innerHTML=icon(k);

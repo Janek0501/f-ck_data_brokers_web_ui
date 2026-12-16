@@ -21,9 +21,13 @@ function aiFields(a) {
           ${toggle("unload",t("Nach jeder Antwort entladen","Unload after each response"),a.unload,t("Sonst bleibt das Modell bis zu fünf Minuten geladen. Das kann die nächste Lastprüfung verzögern.","Otherwise, the model remains loaded for up to five minutes. This can delay the next check."))}
         </div>
       </details>
+      ${field("timeout_seconds",t("Zeitlimit pro Antwort (60–900 Sekunden)","Response timeout (60–900 seconds)"),a.timeout_seconds,"number",'min="60" max="900" required')}
       <h3>${t("Datenschutz und Freigabe","Privacy and approval")}</h3>
       ${toggle("excerpts",t("Textauszug bei manueller Prüfung","Include an excerpt for manual review"),a.excerpts,t("Vor dem Senden an das Modell siehst du die maskierten Daten.","You see the masked data before sending it to the model."))}
       ${toggle("automatic",t("Sonderfälle automatisch vorprüfen","Review special cases automatically"),a.automatic,t("Nur mit aktiver Automatik. Standardmäßig erhält die KI Status, Kategorie und Erinnerungskennzeichen.","Requires automation. By default the AI gets only status, category and reminder information."))}
+      ${toggle("night_only",t("Automatische KI nur von 00 bis 06 Uhr","Automatic AI only from midnight to 6 am"),a.night_only,t("Zeitzone des Zeitplans. Manuelle Tests sind jederzeit möglich.","Schedule time zone. Manual tests remain available anytime."))}
+      <label hidden>${t("Kleineres Ersatzmodell bei knappen Ressourcen","Smaller fallback when resources are low")}<select name="fallback" data-initial="${esc(a.fallback)}"></select></label>
+      <small id="fallback-note"></small>
       ${toggle("automatic_excerpt",t("Auch automatisch einen Auszug verwenden","Include an excerpt automatically"),a.automatic_excerpt,t("Nur auf diesem Gerät. Bis zu 1.600 maskierte Zeichen ohne Einzelvorschau. Personenbezogene Angaben können verbleiben.","This device only. Up to 1,600 masked characters without individual preview. Personal data may remain."))}
       </fieldset>`;
 }
@@ -54,6 +58,8 @@ function aiQueueCard(){
 
 function aiForm(f){
   return {language,enabled:f.enabled.checked,provider:f.provider.value,endpoint:f.endpoint.value.trim(),
+    timeout_seconds:Number(f.timeout_seconds.value),night_only:f.automatic.checked&&f.night_only.checked,
+    fallback:managed(f)&&f.automatic.checked&&f.guard.value!=="off"?f.fallback.value:"",
     model:f.model.value,excerpts:f.excerpts.checked,automatic:f.automatic.checked,
     automatic_excerpt:f.automatic.checked&&f.automatic_excerpt.checked,guard:f.guard.value,
     min_local_mib:Number(f.min_local_mib.value),min_host_mib:Number(f.min_host_mib.value),
@@ -80,6 +86,8 @@ function syncAI(){
   if(!local) f.excerpts.checked=false;
   f.automatic_excerpt.parentElement.hidden=!local||!f.automatic.checked;
   if(!local||!f.automatic.checked) f.automatic_excerpt.checked=false;
+  f.night_only.parentElement.hidden=!f.automatic.checked;
+  updateFallback(f);
   if(!managed(f)||!on) {
     $("#ai-catalog").innerHTML="";
     $("#ai-install").hidden=true;
@@ -93,12 +101,14 @@ async function showResources(){
   const form=$("#ai-fields")?aiForm($("#wizard").elements):D.ai;
   const r=await api("ai/resources",form);
   if(!node.isConnected||id!==measurement) return;
+  currentReading={node,r};
+  renderCatalog();
   const data=(name,s)=>!s?line(name,t("Keine Messung","No reading")):
     line(name+" · RAM",fmt(s.available_mib)+(s.total_mib?" / "+fmt(s.total_mib):"")+" MiB")+
     line(name+" · CPU",fmt(s.cpu_percent)+" %");
   node.innerHTML=data(t("Lokal","Local"),r.local)+(r.host||r.mode==="pve"?data("PVE",r.host):"")+
     (r.host?`<small>${t("Hostmessung vor ","Host reading ")}${r.host.age}${t(" s · gültig für "," s ago · valid for ")}${r.max_age} s</small>`:"")+
-    (r.mode==="off"?t("<p>Lastprüfung ausgeschaltet.</p>","<p>Resource check disabled.</p>"):r.ready?note(t("Genügend Ressourcen für die eingestellten Grenzwerte.","Enough resources at the current thresholds."),"check"):
+    (r.mode==="off"&&r.ready?t("<p>Lastprüfung ausgeschaltet.</p>","<p>Resource check disabled.</p>"):r.ready?note(t("Genügend Ressourcen für die eingestellten Grenzwerte.","Enough resources at the current thresholds."),"check"):
       note(esc(systemText(r.reason))+t(" Die KI wartet."," The AI will wait."),"alert"))+
     (r.mode==="pve"&&!r.host?`<p>${r.reason===r.host_error?"":esc(systemText(r.host_error))}${t(" Der Hostdienst stellt die Werte schreibgeschützt im CT bereit."," The host provides read-only values to the container.")}</p>
       <code class="block">/mnt/privacy-desk-host/status.json</code><small>${t("Einrichtung auf dem Host siehe docs/lokale-ki.md im Repository.","See docs/lokale-ki.md in the repository for host setup.")}</small>`:"");
@@ -107,7 +117,7 @@ async function showResources(){
 function chooseModels(f,models,selected){
   const next=selected||f.model.value;
   f.model.innerHTML=option("",t("Modell wählen","Choose model"),next)+models.map(m=>option(m,m,next)).join("");
-  if(!models.includes(next)&&models.length===1) f.model.value=models[0];
+  updateFallback(f);
 }
 
 let pollDownload;
@@ -127,18 +137,23 @@ async function detectAI(selected=""){
   }
   chooseModels(f,data.models,selected);
   const loaded=data.loaded_mib===null?t("Unbekannt","Unknown"):data.loaded_mib?fmt(data.loaded_mib)+" MiB":t("Kein Modell geladen","No model loaded");
-  const choices=Object.entries(D.ai_catalog).map(([m,[size,ram,host]])=>
-    `<div class="model-choice"><div><strong>${esc(m)}</strong><small>ca. ${fmt(size)}${t(" MiB Download · RAM-Grenzwerte"," MiB download · RAM thresholds")}${t("<br>Lokal ","<br>Local ")}${fmt(ram)} MiB · PVE ${fmt(host)} MiB</small></div>
-    ${data.models.includes(m)?btn(t("Auswählen","Select"),"ai-select",m,"","flat"):btn(t("Laden","Download"),"ai-load",m)}</div>`).join("");
+  const lastFilter=$("#catalog-filter")?.value||"all";
+  const choices=catalogControls();
   el.innerHTML=card(t("Ollama vor Ort","Local Ollama"),line(t("Modellspeicher","Model memory"),loaded)+choices+
-    t('<div id="ai-download" role="status"></div><small>Nur die Modellbezeichnung geht beim Download an die Registry. Es werden keine Falldaten benötigt.</small>','<div id="ai-download" role="status"></div><small>The registry receives the model name. No case data is needed.</small>'),pill(t("Erreichbar","Reachable"),"green"));
+    t('<div id="ai-download" role="status"></div><small>Die Registry sieht Modell und Verbindungsdaten. Der Download übermittelt keine Falldaten.</small>','<div id="ai-download" role="status"></div><small>The registry receives the model name. No case data is needed.</small>'),pill(t("Erreichbar","Reachable"),"green"));
+  $("#catalog-filter").value=lastFilter;
+  renderCatalog();
   if(data.download.state==="running") monitorDownload(data.download);
   else if(data.download.state==="error") $("#ai-download").textContent=systemText(data.download.message);
 }
 
 function applyModel(model){
   const f=$("#wizard").elements;
+  if(!managed(f)||!Object.hasOwn(D.ai_catalog,model)||![...f.model.options].some(o=>o.value===model)) return;
   f.model.value=model;
+  f.fallback.dataset.initial="";
+  updateFallback(f);
+  renderCatalog();
   f.min_local_mib.value=D.ai_catalog[model][1];
   f.min_host_mib.value=D.ai_catalog[model][2];
   showResources().catch(e=>toast(e.message,true));
@@ -156,8 +171,13 @@ function monitorDownload(progress){
       if(!at.isConnected) return;
       if(data.state==="running") monitorDownload(data);
       else if(data.state==="done"){
-        await detectAI(data.model);
-        if($("#ai-download")) applyModel(data.model);
+        await detectAI();
+        if($("#ai-download")){
+          $("#catalog-filter").value="installed";
+          renderCatalog();
+          await showResources();
+          toast(t("Download abgeschlossen. Gewünschtes Modell auswählen.","Download complete. Select your preferred model."));
+        }
       }else at.textContent=systemText(data.message)||t("Status unbekannt. Modellliste erneut abrufen.","Status unknown. Refresh models.");
     }catch(e){at.textContent=e.message;}
   },1500);
@@ -170,3 +190,64 @@ function initAI(){
   }
   if($("#resources")) showResources().catch(e=>toast(e.message,true));
 }
+let currentReading;
+function updateFallback(f){
+  const pool=f.fallback;
+  const enabled=managed(f)&&f.automatic.checked&&f.guard.value!=="off";
+  const ram=D.ai_catalog[f.model.value]?.[1]||0;
+  const choices=[...f.model.options].map(o=>o.value).filter(m=>D.ai_catalog[m]?.[1]<ram);
+  const old=pool.value||pool.dataset.initial;
+  pool.parentElement.hidden=!enabled||!ram;
+  pool.innerHTML=option("",t("Bei Engpass warten","Wait when busy"),!old)+choices.map(m=>option(m,m,old)).join("");
+  if(choices.length) pool.dataset.initial="";
+  const entry=D.ai_catalog[pool.value];
+  $("#fallback-note").textContent=enabled&&entry?
+    t("Nur für automatische Prüfungen. Bei Engpässen gelten für das Ersatzmodell die niedrigeren Schwellen von ","For automated reviews only. When resources are low the fallback uses lower thresholds of ")+
+    fmt(entry[1])+" MiB "+t("lokal","local")+(f.guard.value==="pve"?" · "+fmt(entry[2])+" MiB PVE":"")+".":"";
+}
+function renderCatalog(){
+  const target=$("#catalog-results"),f=$("#wizard")?.elements;
+  if(!target||!f||!managed(f)) return;
+  const scope=$("#catalog-filter").value;
+  const r=currentReading?.node===$("#resources")?currentReading.r:null;
+  const cap=r?.limit_mib;
+  $("#catalog-limit").innerHTML=line(t("Ollama-Dienstlimit","Ollama service cap"),cap==null?t("Unbekannt","Unknown"):cap?fmt(cap)+" MiB":t("Kein eigenes Limit","No separate limit"))+
+    (r?.free_mib!=null?line(t("Freier Speicherplatz","Free disk space"),fmt(r.free_mib)+" MiB"):"");
+  let count=0;
+  const content=Object.entries(D.ai_catalog).map(([m,[size,ram,host]])=>{
+    const installed=[...f.model.options].some(o=>o.value===m);
+    const issues=[];
+    const disk=!installed&&r?.free_mib!=null&&size+768>r.free_mib;
+    const tooBig=r?.local?.total_mib&&r.local.total_mib<ram;
+    const lowCap=cap&&cap<ram;
+    if(disk) issues.push(t("Platte zu knapp","Low disk space"));
+    if(tooBig) issues.push(t("CT zu klein","CT too small"));
+    else if(r?.local?.available_mib<ram) issues.push(t("RAM knapp","Low RAM"));
+    if(lowCap) issues.push(t("Dienstlimit zu niedrig","Service cap too low"));
+    if(!r?.local||cap==null) issues.push(t("Messung unvollständig","Incomplete readings"));
+    if(f.guard.value==="pve"&&(!r?.host||r.host.available_mib<host)) issues.push(r?.host?t("PVE-RAM knapp","Low PVE RAM"):t("PVE fehlt","No PVE reading"));
+    if(f.guard.value!=="off"&&(r?.local?.cpu_percent>Number(f.max_cpu.value)||(f.guard.value==="pve"&&r?.host?.cpu_percent>Number(f.max_cpu.value)))) issues.push(t("CPU belegt","CPU busy"));
+    if(scope==="fit"&&issues.length||scope==="installed"&&!installed||
+       !["fit","installed","all",m.split(":")[0]].includes(scope)) return "";
+    count++;
+    const help=lowCap&&!tooBig&&r.local?.total_mib>=ram+768?
+      `<details><summary>${t("Limit im CT anpassen","Adjust cap in CT")}</summary><small>${t("Als root nach dem Download ausführen. Startet den Ollama-Dienst neu. Ersetzt die Datei zz-privacy-desk-memory.conf.","Run as root after downloading. This restarts Ollama and replaces zz-privacy-desk-memory.conf.")}</small>
+      <code class="block">mkdir -p /etc/systemd/system/privacy-desk-ollama.service.d &amp;&amp; printf '[Service]\\nMemoryMax=${ram}M\\n' &gt; /etc/systemd/system/privacy-desk-ollama.service.d/zz-privacy-desk-memory.conf &amp;&amp; systemctl daemon-reload &amp;&amp; systemctl restart privacy-desk-ollama.service</code></details>`:"";
+    const active=f.model.value===m;
+    return `<div class="catalog-row"><div class="model-choice"><div><strong>${esc(m)}</strong>
+      <small>${installed?t("Installiert","Installed"):"≈ "+fmt(size)+" MiB"} · ${t("Lokal","Local")} ${fmt(ram)} MiB · PVE ${fmt(host)} MiB</small></div>
+      ${active?pill(t("Ausgewählt","Selected"),"green"):installed?btn(t("Auswählen","Select"),"ai-select",m,"","flat"):disk?"":btn(t("Laden","Download"),"ai-load",m)}</div>
+      <small class="${issues.length?"caution":""}">${issues.join(" · ")||t("Passt zur Messung","Fits current readings")}</small>${help}</div>`;
+  }).join("");
+  target.innerHTML=content||empty(t("Keine Modelle für diesen Filter.","No matching models."));
+  $("#catalog-count").textContent=fmt(count)+" / "+fmt(Object.keys(D.ai_catalog).length);
+}
+function catalogControls(){
+  const families=[...new Set(Object.keys(D.ai_catalog).map(m=>m.split(":")[0]))];
+  return `<div id="catalog-limit"></div>
+    <p>${t("Download und empfohlene RAM-Schwellen bei 4.096 Tokens. Größerer Kontext kann mehr RAM erfordern. Die Momentaufnahme ist keine Startgarantie.","Download and suggested RAM thresholds at 4,096 tokens. Larger contexts may need more memory. Current readings cannot guarantee startup.")}</p>
+    <label>${t("Modellfilter","Filter models")} <span id="catalog-count"></span><select id="catalog-filter">
+    ${[["all",t("Alle Modelle","All models")],["fit",t("Passt zur Messung","Fits current readings")],["installed",t("Installiert","Installed")],...families.map(x=>[x,x])].map(([k,v])=>option(k,v,"all")).join("")}</select></label>
+    <div id="catalog-results"></div>`;
+}
+document.addEventListener("change",e=>{if(e.target.id==="catalog-filter") renderCatalog();});

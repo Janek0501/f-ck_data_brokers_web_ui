@@ -83,6 +83,15 @@ def exercise(test, app, auth):
                 wait(lambda: js("return document.querySelector('#resources').textContent.includes('PVE-Messdatei')"))
                 click("#wizard [name=automatic]")
                 test.assertTrue(js("return !!document.querySelector('[name=automatic_excerpt]').offsetWidth"))
+                test.assertEqual(js("return document.querySelectorAll('.catalog-row').length"), 17)
+                js("const f=document.querySelector('#catalog-filter');f.value='installed';"
+                   "f.dispatchEvent(new Event('change',{bubbles:true}))")
+                test.assertEqual(js("return document.querySelectorAll('.catalog-row').length"), 2)
+                click("[data-action=ai-select][data-value='qwen2.5:7b']")
+                test.assertEqual(js("return document.querySelector('[name=min_local_mib]').value"), "6656")
+                test.assertEqual(js("return document.querySelector('[name=fallback] option:last-child').value"), "qwen2.5:3b")
+                click("[name=night_only]")
+                js("document.querySelector('[name=timeout_seconds]').value=600")
                 for width in (1360, 390):
                     post("/window/rect", width=width, height=890)
                     test.assertTrue(js("return document.body.scrollWidth <= window.innerWidth"), ("ai", width))

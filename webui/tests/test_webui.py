@@ -451,6 +451,24 @@ class DeskTests(Isolated):
             os.environ["FDB_SECOND_AI_URL"] = PRIVATE_ENDPOINT
             self.assertEqual(client.post("/api/ai/preview", auth=AUTH, json=form).status_code, 409)
 
+    def test_night_mode_only_delays_background_work(self):
+        ref = self.send_one()
+        self.now = stamp("2026-03-29T14:00")
+        cfg = control.load()
+        cfg["ai"] = local_ai.Settings(enabled=True, automatic=True, night_only=True, model="demo").model_dump()
+        control.save(cfg)
+        state = storage.load()
+        state["requests"][ref].update(review=True, category="unclear")
+        storage.save(state)
+        with patch.object(local_ai, "analyze", return_value={"analyse": "Test", "entwurf": ""}) as run:
+            ai_queue.process()
+            run.assert_not_called()
+            self.assertEqual(storage.load()["ai_status"]["kind"], "waiting")
+            self.now = stamp("2026-03-30T02:00")
+            ai_queue.process()
+            run.assert_called_once()
+            self.assertEqual(storage.load()["ai_status"]["kind"], "done")
+
     def test_wait_for_pve_then_retry_on_idle_tick_without_mail_lock(self):
         ref = self.send_one()
         cfg = control.load()
@@ -1433,6 +1451,74 @@ class ResourceTests(Isolated):
             with local_ai.single_model():
                 self.fail("Concurrent inference")
 
+    def test_large_models_are_guarded_by_real_service_cap(self):
+        path = storage.home() / "memory.max"
+        settings = local_ai.Settings(enabled=True, model="qwen2.5:7b", guard="off")
+        with patch.object(ollama_manager, "LIMIT_FILE", path), patch.object(local_ai, "models", return_value=[settings.model]):
+            self.assertIsNone(ollama_manager.limits()["limit_mib"])
+            path.write_text(str(3584 * 2**20))
+            data = client.post("/api/ai/resources", auth=AUTH, json=settings.model_dump()).json()
+            self.assertEqual(data["limit_mib"], 3584)
+            self.assertFalse(data["ready"])
+            with patch.object(local_ai, "transport") as http:
+                self.assertEqual(client.post("/api/ai/test", auth=AUTH, json=settings.model_dump()).status_code, 409)
+                http.assert_not_called()
+            path.write_text("max")
+            self.assertEqual(ollama_manager.limits()["limit_mib"], 0)
+
+    def test_fallback_is_local_opt_in_and_respects_pve(self):
+        self.settings.model = "qwen2.5:7b"
+        self.settings.automatic = True
+        self.settings.fallback = "qwen2.5:3b"
+        installed = [self.settings.model, self.settings.fallback]
+        local = {"available_mib": 8112, "cpu_percent": 23}
+        host = dict(self.host, available_mib=8193)
+        with patch.object(local_ai, "models", return_value=installed), patch.object(ai_resources, "local_sample", return_value=local), \
+             patch.object(ollama_manager, "limits", return_value={"limit_mib": 6656}) as limits:
+            with self.assertRaises(local_ai.Deferred):
+                ollama_manager.choose(self.settings)
+            self.file.write_text(json.dumps(host))
+            self.assertEqual(ollama_manager.choose(self.settings).model, installed[0])
+            limits.return_value["limit_mib"] = 3584
+            self.assertEqual(ollama_manager.choose(self.settings).model, installed[1])
+            limits.return_value["limit_mib"] = 6656
+            self.file.write_text(json.dumps(dict(host, available_mib=6000)))
+            backup = ollama_manager.choose(self.settings)
+            self.assertEqual(backup.model, installed[1])
+            self.assertEqual(backup.guard, "pve")
+            self.assertEqual(backup.min_host_mib, 5120)
+            self.assertEqual(self.settings.model, installed[0])
+            local["cpu_percent"] = 100
+            with self.assertRaises(local_ai.Deferred):
+                ollama_manager.choose(self.settings)
+            for change in (dict(guard="off"), dict(endpoint=PRIVATE_ENDPOINT), dict(fallback="unknown"),
+                           dict(automatic=False), dict(provider="openai"), dict(fallback=installed[0])):
+                with self.assertRaises(control.Problem):
+                    local_ai.validate(self.settings.model_copy(update=change))
+
+    def test_catalog_and_slow_cpu_inference(self):
+        catalog = views.desk()["ai_catalog"]
+        self.assertIn("qwen2.5:32b", catalog)
+        self.assertIn("qwen2.5:14b", catalog)
+        for tag, (size, local, host) in catalog.items():
+            self.assertLess(size, local)
+            self.assertGreater(host, local)
+            self.assertNotIn("cloud", tag)
+        settings = local_ai.Settings(enabled=True, model="qwen3:4b", timeout_seconds=900)
+        payload = local_ai.preview(settings, {"profile": {}}, dict(law="gdpr", state="sent", body=""))["payload"]
+        self.assertFalse(payload["think"])
+        with patch.object(local_ai.http.client, "HTTPConnection") as conn:
+            response = conn.return_value.getresponse.return_value
+            response.status = 200
+            response.read.return_value = b"{}"
+            local_ai.transport(settings, payload)
+            conn.assert_called_once_with("127.0.0.1", 11434, timeout=900)
+        with patch.object(ollama_manager, "limits", return_value={"free_mib": 5000}):
+            with self.assertRaises(control.Problem):
+                ollama_manager.start(ollama_manager.Pull(model="qwen2.5:7b", confirm=True))
+        self.assertEqual(client.post("/api/ai/settings", auth=AUTH, json={"timeout_seconds": 901}).status_code, 422)
+
+
     def test_protected_download_catalog_and_status(self):
         for url in ("ollama", "pull"):
             self.assertEqual(client.get("/api/ai/" + url).status_code, 401)
@@ -1505,7 +1591,7 @@ class DeploymentTest(Isolated):
 class BrowserTest(Isolated):
     def test_setup_and_navigation_in_chrome(self):
         from webui.tests.browser_smoke import exercise
-        ollama = {"online": True, "models": ["qwen2.5:3b"], "loaded_mib": 0}
+        ollama = {"online": True, "models": ["qwen2.5:3b", "qwen2.5:7b"], "loaded_mib": 0}
         with patch.object(ollama_manager, "detect", return_value=ollama), \
                 patch.object(ai_resources, "HOST_FILE", storage.home() / "missing.json"), \
                 patch.object(ai_resources, "local_sample", return_value={"available_mib": 4096, "cpu_percent": 20}):

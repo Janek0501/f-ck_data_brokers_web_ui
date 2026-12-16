@@ -58,7 +58,7 @@ Es müssen aktuelle Messwerte und ein schreibgeschützter Mount sichtbar sein. `
 ## 3. Im Assistenten testen und aktivieren
 
 1. **Einstellungen → Lokale KI → Bearbeiten** öffnen und die lokale KI einschalten. Für Ollama im CT die voreingestellte Adresse beibehalten. Die Weboberfläche erkennt den Dienst und zeigt geladene Modelle und deren gemeldeten Speicherbedarf.
-2. Unter **Ollama vor Ort** eines der beiden Textmodelle ausdrücklich laden oder auswählen. Der Download benötigt Internet, die Prüfung mit dem installierten Modell läuft lokal. Der Downloadstatus zeigt den Fortschritt der größten Modelldatei. Nach einem Neustart erneut die Modellliste abrufen. Für andere Modelle die bestehende Modellverwaltung des eigenen Servers verwenden.
+2. Unter **Ollama vor Ort** ein Modell ausdrücklich laden und nach dem Download auswählen. Der Download ändert kein gespeichertes Modell. Der Download benötigt Internet, die Prüfung mit dem installierten Modell läuft lokal. Der Downloadstatus zeigt den Fortschritt der größten Modelldatei. Nach einem Neustart erneut die Modellliste abrufen. Für andere Modelle die bestehende Modellverwaltung des eigenen Servers verwenden.
 3. Unter **Vor jeder KI-Anfrage** den gewünschten Modus wählen. Über **Grenzwerte und Modellbetrieb** anpassen und rechts **Prüfen** anklicken. Die Katalogschaltflächen übernehmen die RAM-Grenzwerte der Tabelle. Eine reine Auswahl aus der allgemeinen Modellliste behält deine Grenzen bei.
 4. **Test ohne Falldaten** sendet einen erfundenen Fall und prüft das JSON-Format. Die inhaltliche Qualität mit unkritischen eigenen Beispielen beurteilen.
 5. Nach Wunsch **Sonderfälle automatisch vorprüfen** einschalten. Mit **Weiter** die KI-Einstellungen speichern. Zum Schluss die Automatik prüfen und die Einrichtung abschließen. Für manuelle Prüfungen darf die Automatik pausiert bleiben.
@@ -69,6 +69,30 @@ Es müssen aktuelle Messwerte und ein schreibgeschützter Mount sichtbar sein. `
 | [Qwen2.5 1.5B](https://ollama.com/library/qwen2.5:1.5b) | 986 MB | 2.304 MiB | 4.096 MiB |
 
 Die Werte sind konservative Startschwellen vor dem Laden. Der tatsächliche Spitzenverbrauch hängt vom Modell, Kontext und der Ollama-Version ab. Beide Prüfungen müssen einzeln bestehen. Lokaler und Hostwert können denselben physischen Speicher beschreiben und werden deshalb nicht addiert. Standardmäßig liegt die CPU-Grenze bei 70 %. Auf einem Server mit wechselnden 4–6 GiB verfügbarem RAM zuerst 3B in einer ruhigen Phase testen. Bei häufigen Wartezeiten das kleinere Modell mit seinen Grenzen wählen.
+
+## Katalog, größere Modelle und Nachtbetrieb
+
+**Einstellungen → Lokale KI → Bearbeiten** zeigt für Ollama unter `http://127.0.0.1:11434` einen Katalog mit 17 Modellen. Filtere nach Familie, installierten Modellen oder **Passt zur Messung**. Mit **Prüfen** aktualisierst du die Momentaufnahme. Weitere bereits installierte lokale Modellnamen bleiben über **Modelle abrufen** wählbar.
+
+| Familie | Größen |
+| --- | --- |
+| [Qwen2.5](https://ollama.com/library/qwen2.5) | 1.5B, 3B, 7B, 14B, 32B, 72B |
+| [Qwen3](https://ollama.com/library/qwen3) | 1.7B, 4B, 8B, 14B, 30B, 32B |
+| [Gemma 3](https://ollama.com/library/gemma3) | 4B, 12B, 27B |
+| [Llama 3.1](https://ollama.com/library/llama3.1) | 8B |
+| [Mistral Small 3.2](https://ollama.com/library/mistral-small3.2) | 24B |
+
+Die Weboberfläche prüft den Platz auf dem Datenträger des verwalteten Dienstes mit 768 MiB Reserve. Bei eigenen Modellverzeichnissen den tatsächlichen Speicher separat prüfen. Die angezeigten Modellgrößen sind Schätzungen. Ein Download nutzt die externe Registry. Die Modellauswahl setzt die empfohlenen Startschwellen. Die Liste enthält auch Varianten für größere Server. Über **Test ohne Falldaten** das Antwortformat prüfen. Für Qwen3 setzt der lokale Ollama-Aufruf `think=false`.
+
+Ein CT mit 8.192 MiB und nur 3.584 MiB Ollama-Limit kann trotz freiem RAM an der Dienstgrenze scheitern. Die Anwendung liest bei laufendem Projekt-Dienst dessen cgroup-v2-Datei `memory.max`. Ein unbekanntes Limit muss selbst geprüft werden. Der Katalog zeigt bei zu niedrigem Limit und ausreichend großem CT unter **Limit im CT anpassen** einen Befehl für root. Vor dem Ausführen den Download abwarten. Der Befehl ersetzt ausschließlich die dafür vorgesehene Datei `zz-privacy-desk-memory.conf` und startet Ollama neu. Anschließend die Ressourcen erneut prüfen. Für Qwen2.5 7B sind 6.656 MiB lokal und 7.936 MiB auf dem Host Startwerte. Ein ausgelasteter Host kann nach dem Start weniger Speicher zur Verfügung haben.
+
+Für langsame CPUs ist das Antwortzeitlimit von 60 bis 900 Sekunden einstellbar. Standard sind 180 Sekunden. **Automatische KI nur von 00 bis 06 Uhr** verwendet die Zeitzone des Zeitplans. Manuelle Prüfungen bleiben möglich. Der Nachtbetrieb betrifft ausschließlich KI-Aufträge.
+
+Ein **kleineres Ersatzmodell** ist freiwillig und nur bei eingeschalteter Lastprüfung für die automatische Vorprüfung auf demselben lokalen Ollama-Dienst verfügbar. Beide Modelle müssen installiert sein. Für den Ersatz gelten die angezeigten niedrigeren RAM-Schwellen, die CPU-Grenze und der Prüfmodus bleiben erhalten. Bei fehlender PVE-Messung im Hostmodus wartet auch das Ersatzmodell. Die Wahl erfolgt vor der Anfrage. Fehlerhafte Antworten lösen keine zweite Übermittlung aus. Der Fall zeigt das tatsächlich verwendete Modell.
+
+### English quick guide
+
+In **Settings → Local AI → Edit**, use the default local Ollama endpoint. Filter the catalog by family, installed models or current readings. Downloading and selecting a model are separate actions. Check the service memory cap and available disk space first. For the dedicated service, **Adjust cap in CT** shows a command for the CT administrator when the container is large enough. This overwrites the dedicated memory override and restarts Ollama. Recheck resources and run **Test without case data** before saving. For slow CPUs set a response timeout up to 900 seconds. Optional night mode runs automatic reviews from midnight to 6 am in the schedule time zone. Only explicit opt-in permits a smaller installed model on the same local service to use lower RAM thresholds. Manual requests keep the selected primary model.
 
 ## Was bei wenig Speicher passiert
 
@@ -81,7 +105,7 @@ Die Werte sind konservative Startschwellen vor dem Laden. Der tatsächliche Spit
 
 ## Optionale Zweitmeinung auf einem anderen Gerät
 
-Für einen einzelnen Fall kann zusätzlich ein OpenAI-kompatibler Server wie [Lemonade](https://lemonade-server.ai/docs/dev/specs/http-server/) genutzt werden. Die automatische Warteschlange bleibt beim primären Modell. Der zweite Server darf ausgeschaltet sein. Es gibt keine automatische Weiterleitung. Die Lastprüfung für Privacy Desk bleibt auch bei manuellen Anfragen aktiv.
+Für einen einzelnen Fall kann zusätzlich ein OpenAI-kompatibler Server wie [Lemonade](https://lemonade-server.ai/docs/dev/specs/http-server/) genutzt werden. Die automatische Warteschlange nutzt nur das Hauptmodell oder das ausdrücklich freigegebene lokale Ersatzmodell. Der zweite Server darf ausgeschaltet sein. Es gibt keine automatische Weiterleitung. Die Lastprüfung für Privacy Desk bleibt auch bei manuellen Anfragen aktiv.
 
 Im CT kann der Administrator in der geschützten Datei `/etc/privacy-desk.env` die folgenden Variablen ergänzen. Das Beispiel setzt eine bereits eingerichtete lokale Weiterleitung vom CT zum Modellserver voraus. Die private GAIA-Instanz ist kein allgemein erreichbarer Netzwerkdienst. Die [GAIA-Einstellungen für einen gemeinsamen Modellserver](https://github.com/amd/gaia/blob/main/docs/guides/install.mdx) und die Modell-ID unter `/v1/models` prüfen.
 

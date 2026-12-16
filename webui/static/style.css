@@ -238,3 +238,12 @@ pre{font:inherit;font-size:.93rem}
 #watch details{margin:12px 0}
 #watch .line strong{white-space:normal}
 #watch details a{color:var(--mint)}
+
+#catalog-results{max-height:34rem;overflow:auto;scrollbar-gutter:stable;margin:10px 0}
+.catalog-row{padding:10px 8px 14px 0;border-bottom:1px solid var(--line);overflow-wrap:anywhere}
+.catalog-row .model-choice{padding:4px 0;border:none;gap:8px}
+.catalog-row .caution{color:var(--amber)}
+.catalog-row details{padding:10px;margin-top:8px}
+.catalog-row code{white-space:pre-wrap;overflow-wrap:anywhere}
+#catalog-count{color:var(--soft);float:right}
+#ai-download{color:var(--mint);overflow-wrap:anywhere}

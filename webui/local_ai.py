@@ -69,6 +69,9 @@ class Settings(Input):
     max_cpu: int = Field(default=70, ge=10, le=100)
     context: int = Field(default=4096, ge=2048, le=32768)
     unload: bool = True
+    timeout_seconds: int = Field(default=180, ge=60, le=900)
+    fallback: str = Field(default="", max_length=160)
+    night_only: bool = False
 
 
 def endpoint(settings):
@@ -133,7 +136,7 @@ def transport(settings, payload=None, *, running=False):
     if running:
         path = "/api/ps"
     cls = http.client.HTTPSConnection if scheme == "https" else http.client.HTTPConnection
-    conn = cls(host, port, timeout=180 if chat else 8)
+    conn = cls(host, port, timeout=settings.timeout_seconds if chat else 8)
     try:
         raw = json.dumps(payload, ensure_ascii=False).encode() if chat else None
         headers = {"Content-Type": "application/json"}
@@ -175,8 +178,12 @@ def models(settings):
 def validate(settings):
     if settings.automatic_excerpt and (not settings.automatic or not on_device(settings)):
         raise Problem("Automatische Textauszüge setzen die Vorprüfung auf demselben Gerät voraus.")
-    if not settings.enabled or not settings.model or settings.model not in models(settings):
+    installed = models(settings) if settings.enabled and settings.model else []
+    if not settings.model or settings.model not in installed:
         raise Problem("Bitte ein verfügbares lokales Modell auswählen.")
+    if settings.fallback:
+        from . import ollama_manager
+        ollama_manager.validate_fallback(settings, installed)
 
 
 def redact(text, profile):
@@ -220,6 +227,8 @@ def preview(settings, state, request=None, draft="", *, background=False):
                               INSTRUCTION.replace("Antworte nur auf Deutsch.", "Reply in English only. Keep JSON keys analyse and entwurf.")},
                             {"role": "user", "content": json.dumps(facts, ensure_ascii=False)}]}
     if settings.provider == "ollama":
+        if settings.model.startswith("qwen3:"):
+            payload["think"] = False
         payload.update(format="json", options={"temperature": 0.1, "num_predict": 900})
         if on_device(settings):
             payload["options"]["num_ctx"] = settings.context
@@ -237,6 +246,9 @@ def open_cases(state):
 def analyze(settings, payload):
     with single_model():
         validate(settings)
+        from . import ollama_manager
+        if ollama_manager.managed(settings) and ollama_manager.service_blocked(settings, ollama_manager.limits()["limit_mib"]):
+            raise Deferred("Ollama-Dienstlimit zu niedrig. Kleineres Modell oder höheres Limit wählen.")
         if settings.guard != "off":
             report = ai_resources.inspect(settings)
             if not report["ready"]:
