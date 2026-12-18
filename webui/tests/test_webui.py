@@ -237,7 +237,7 @@ class MailDiscoveryTests(Isolated):
                 f"Authentication-Results: mx.google.com; dmarc={'pass' if authenticated else 'fail'} header.from={domain}\r\n"
                 f"Content-Type: text/plain; charset=utf-8\r\n\r\n{body}").encode()
 
-    def poll(self, *messages):
+    def poll(self, *messages, **options):
         mailbox = MagicMock()
         box = mailbox.return_value.__enter__.return_value
         box.select.return_value = ("OK", [])
@@ -249,7 +249,7 @@ class MailDiscoveryTests(Isolated):
                               for number in ids.split(b",")]
             return "OK", [(ids + b" (BODY[])", numbers[ids])]
         box.fetch.side_effect = fetch
-        result = inbound.inbox(self.state, gmail=mailbox, password="x")
+        result = inbound.inbox(self.state, gmail=mailbox, password="x", **options)
         box.select.assert_called_with("INBOX", readonly=True)
         return result, box
 
@@ -285,6 +285,122 @@ class MailDiscoveryTests(Isolated):
         self.assertEqual(set(self.r["their_refs"]), {"EXA123ABC", "EXB456DEF"})
         self.assertEqual(len(self.state["inbox"]), 2)
         self.assertFalse(cases.candidate_blocks(self.state, self.r))
+
+    def form_reply(self, ident, domain="example.org", authenticated=True):
+        self.r["sent_ids"] = ["<letter@example.org>"]
+        # The provider changes the subject but retains the original thread
+        # and the desk reference only in the quoted request.
+        body = ("Thank you for contacting Example Broker. Please use one of the methods below.\n"
+                "Online Form: https://example.org/public/optout\n"
+                "To access or correct your information, use our online form.\n\n"
+                "From: avery@example.com\nSubject: Privacy Request [" + self.r["ref"] + "]\n"
+                + self.r["body"] + "\nCAUTION: do not click on links from unknown senders.")
+        raw = self.mail("How to Submit your Privacy Request", body, ident, domain, authenticated)
+        return raw.replace(b"Content-Type: text/plain", b"In-Reply-To: <letter@example.org>\r\nContent-Type: text/plain")
+
+    def test_recover_previously_read_thread_with_empty_history(self):
+        ref = self.r["ref"]
+        raw = self.form_reply("old-form")
+        self.state["read"] = ["<old-form@example.org>"]
+        self.state["inbox"] = [{"ref": ref, "kind": "unconfirmed", "at": clock.now(), "excerpt": ""}]
+        before = json.dumps(self.r, sort_keys=True)
+        found, _ = self.poll(raw)
+        self.assertEqual(len(found), 1)
+        self.assertEqual(found[0]["kind"], "candidate")
+        self.assertTrue(found[0]["recovered"])
+        self.assertEqual(found[0]["suggested_ref"], ref)
+        cases.store_candidate(self.state, found[0])
+        entry = self.state["unmatched_mail"][0]
+        self.assertEqual(entry["kind"], "use_form")
+        self.assertEqual(entry["suggested_ref"], ref)
+        self.assertIn("Online Form:", entry["local_text"])
+        self.assertNotIn("https://example.org/public/optout", str(entry))
+        self.assertEqual(json.dumps(self.r, sort_keys=True), before)
+        self.assertEqual(self.poll(raw)[0], [])
+        cases.decide_candidate(self.state, entry["id"], "assign", ref)
+        self.assertEqual(self.r["category"], "use_form")
+        self.assertTrue(self.r["review"])
+        self.assertEqual(self.r["state"], "sent")
+        self.assertEqual(self.poll(raw)[0], [])
+
+    def test_new_correlated_reply_is_visible_even_if_sender_not_trusted(self):
+        ref = self.r["ref"]
+        raw = self.form_reply("new-portal", domain="portal.example.net")
+        found, _ = self.poll(raw)
+        self.assertEqual(len(found), 1)
+        self.assertEqual(found[0]["kind"], "candidate")
+        self.assertEqual(found[0]["suggested_ref"], ref)
+        cases.store_candidate(self.state, found[0])
+        self.assertEqual(self.state["unmatched_mail"][0]["kind"], "use_form")
+        self.assertEqual(self.r["state"], "sent")
+        self.assertNotIn("category", self.r)
+        self.assertTrue(cases.candidate_blocks(self.state, self.r))
+        self.assertEqual(self.poll(raw)[0], [])
+
+    def test_fresh_authenticated_form_reply_is_recorded_directly(self):
+        raw = self.form_reply("new-form")
+        found, _ = self.poll(raw)
+        self.assertEqual(found[0]["kind"], "review")
+        self.assertEqual(cases.record(self.state, found[0]), "use_form")
+        self.assertTrue(self.r["review"])
+        self.assertIn("Online Form", self.r["local_text"])
+        self.assertEqual(self.r["reply_subject"], "How to Submit your Privacy Request")
+        self.assertEqual(self.state["inbox"][0]["local_subject"], "How to Submit your Privacy Request")
+        self.assertTrue(self.r["source_key"])
+        self.assertEqual(self.poll(raw)[0], [])
+        # A legacy ledger may no longer cover this message, but its source
+        # identity still prevents duplicate history/case actions.
+        self.state["privacy_mail_seen"] = []
+        recovered, _ = self.poll(raw)
+        self.assertEqual(recovered[0]["kind"], "candidate")
+        cases.store_candidate(self.state, recovered[0])
+        self.assertFalse(self.state["unmatched_mail"])
+        self.assertEqual(len(self.state["inbox"]), 1)
+
+    def test_recovery_does_not_duplicate_a_visible_legacy_reply(self):
+        raw = self.form_reply("already-visible")
+        found, _ = self.poll(raw)
+        cases.record(self.state, found[0])
+        self.state["privacy_mail_seen"] = []
+        self.r.pop("source_key")
+        self.state["inbox"][0].pop("source_key")
+        before = json.dumps(self.r, sort_keys=True)
+        recovered, _ = self.poll(raw)
+        self.assertEqual(recovered[0]["kind"], "candidate")
+        cases.store_candidate(self.state, recovered[0])
+        self.assertFalse(self.state["unmatched_mail"])
+        self.assertEqual(len(self.state["inbox"]), 1)
+        self.assertEqual(json.dumps(self.r, sort_keys=True), before)
+
+    def test_discovery_ledger_keeps_dismissed_thread_hidden(self):
+        raw = self.form_reply("dismissed", domain="portal.example.net")
+        found, _ = self.poll(raw)
+        cases.store_candidate(self.state, found[0])
+        cases.decide_candidate(self.state, found[0]["id"], "dismiss")
+        self.assertEqual(self.poll(raw)[0], [])
+        self.assertFalse(self.state["unmatched_mail"])
+
+    def test_explicit_recovery_can_find_dismissed_thread_but_not_unrelated_same_subject(self):
+        ref = self.r["ref"]
+        raw = self.form_reply("dismissed-target", domain="portal.example.net").replace(b"In-Reply-To: <letter@example.org>\r\n", b"")
+        unrelated = self.mail("How to Submit your Privacy Request", "Unrelated privacy mail",
+                              "unrelated-release", domain="unrelated.example.net")
+        found, _ = self.poll(raw)
+        cases.store_candidate(self.state, found[0])
+        entry = self.state["unmatched_mail"][0]
+        cases.decide_candidate(self.state, entry["id"], "dismiss")
+        self.assertEqual(self.poll(raw)[0], [])
+        before = json.dumps(self.r, sort_keys=True)
+        recovered, _ = self.poll(raw, unrelated, recover_ref=ref, recover_subject="How to Submit your Privacy Request")
+        self.assertEqual(len(recovered), 1)
+        self.assertEqual(recovered[0]["id"], entry["id"])
+        self.assertTrue(recovered[0]["recovered"])
+        cases.store_candidate(self.state, recovered[0])
+        self.assertEqual(json.dumps(self.r, sort_keys=True), before)
+        self.assertEqual(len(self.state["unmatched_mail"]), 1)
+        self.assertEqual(self.poll(raw, recover_ref=ref)[0], [])
+        cases.decide_candidate(self.state, entry["id"], "assign", ref)
+        self.assertEqual(self.poll(raw, recover_ref=ref)[0], [])
 
     def test_html_privacy_message_and_pending_legacy_refresh(self):
         css = "/* Client-specific Styles */ #outlook a { padding: 0; width: 100%; } "
@@ -1006,10 +1122,41 @@ class DeskTests(Isolated):
         detail = client.get("/api/cases/" + ref, auth=AUTH).json()
         self.assertIn("20:30 UTC", detail["display_excerpt"])
         self.assertIn("Dear Test Person", detail["display_excerpt"])
+        self.assertIn("EXA123ABC", detail["display_subject"])
+        inbox = client.get("/api/desk", auth=AUTH).json()["inbox"]
+        self.assertEqual(inbox[0]["source_key"], "a" * 64)
+        self.assertIn("EXA123ABC", inbox[0]["display_subject"])
+        message_path = "/api/inbox/message/" + "a" * 64
+        self.assertEqual(client.get(message_path).status_code, 401)
+        message = client.get(message_path, auth=AUTH)
+        self.assertEqual(message.status_code, 200)
+        self.assertEqual(message.headers["cache-control"], "no-store")
+        self.assertIn("20:30 UTC", message.json()["display_excerpt"])
+        self.assertIn("EXA123ABC", message.json()["display_subject"])
         self.assertNotIn("Dear Test Person", detail["excerpt"])
         self.assertEqual(client.get(path, auth=AUTH).status_code, 404)
         self.assertEqual(client.post(path, auth=AUTH, json={"action": "assign", "ref": ref, "confirm": True}).status_code, 409)
         self.server.send_message.assert_called_once()
+
+    def test_targeted_mail_search_is_read_only_authenticated_and_returns_candidate(self):
+        ref = self.send_one()
+        self.poll.return_value = [{"kind": "candidate", "id": "c" * 64, "at": self.now,
+                                  "domain": "example.org", "subject": "How to Submit your Privacy Request",
+                                  "text": "Please use our online form.", "body": "Please use our online form.",
+                                  "authenticated": False, "recovered": True, "suggested_ref": ref,
+                                  "attachments": 0, "candidates": [ref]}]
+        before = storage.load()["requests"][ref]
+        path = "/api/inbox/recover"
+        form = {"ref": ref, "subject": "How to Submit your Privacy Request"}
+        self.assertEqual(client.post(path, json=form).status_code, 401)
+        reply = client.post(path, auth=AUTH, json=form)
+        self.assertEqual(reply.status_code, 200, reply.text)
+        self.assertEqual(reply.json()["ids"], ["c" * 64])
+        self.assertEqual(self.poll.call_args.kwargs["recover_ref"], ref)
+        self.assertEqual(self.poll.call_args.kwargs["recover_subject"], form["subject"])
+        self.assertEqual(storage.load()["requests"][ref], before)
+        self.server.send_message.assert_called_once()
+        self.assertEqual(client.get("/api/inbox/unmatched/" + "c" * 64, auth=AUTH).json()["kind"], "use_form")
 
     def test_imap_review_does_not_allow_address_changes_or_unauthenticated_closures(self):
         ref = self.send_one()

@@ -174,16 +174,16 @@ def external_matches(state, sent, sender, identifier):
             and identifier.casefold() in {str(x).casefold() for x in [r.get("their_ref", ""), *r.get("their_refs", [])]}]
 
 
-def candidate_message(state, profile, sent, mine, seen, raw, head, key, arrived, *, refresh=False):
+def candidate_message(state, profile, sent, mine, seen, raw, head, key, arrived, *, refresh=False, recovered=False, hint_ref=None, manual=False):
     """Discover first; only exact, independently authenticated correlations may
-    change a case. Unmatched text is transient and masked by the web worker."""
+    change a case. The web worker stores a separate local display and masked AI excerpt."""
     sender = addresses.sender(head["From"])
     domain = addresses.plain_domain(sender)
     subject = str(head.get("Subject") or "")[:300]
     identifier = replies.their_ref(subject)
     item = {"kind": "candidate", "id": key, "subject": subject, "domain": domain,
             "external_id": identifier, "authenticated": False, "text": "", "attachments": 0,
-            "at": int(time.mktime(arrived)) if arrived else clock.now(), "refresh": refresh,
+            "at": int(time.mktime(arrived)) if arrived else clock.now(), "refresh": refresh, "recovered": recovered,
             "candidates": [ref for ref, r in sent.items()
                            if domain and domain not in SHARED_MAIL and
                            under(domain, addresses.email_domain(state["brokers"][r["broker"]].get("email")))
@@ -193,9 +193,11 @@ def candidate_message(state, profile, sent, mine, seen, raw, head, key, arrived,
         return item
     try:
         message = email.message_from_bytes(raw, policy=email.policy.default)
-        if addresses.sender(message["From"]) != sender:
+        if addresses.sender(message["From"]) != sender or message_key(message, arrived) != key:
             item["unreadable"] = True
             return item
+        if any(piece.get_content_type() == "message/delivery-status" for piece in message.walk()):
+            return None  # delivery reports have separate, stricter handling
         item["authenticated"] = gmail_authenticated(message, sender)
         body, unreadable = mailtext.visible_body(message)
         text = subject + "\n" + body
@@ -211,7 +213,18 @@ def candidate_message(state, profile, sent, mine, seen, raw, head, key, arrived,
         if not refs:
             matched = external_matches(state, sent, sender, item["external_id"])
             how = "external"
-        if not refresh and not unreadable and item["authenticated"] and ident not in seen and len(matched) == 1 and (not refs or refs == {matched[0]}):
+        # References in the quoted original or the thread are useful suggestions,
+        # not proof that a different sender may change the case.
+        hints = set(r for r in refs if r in sent)
+        if hint_ref in sent:
+            hints.add(hint_ref)
+        hints = {r for r in hints if not arrived or time.mktime(arrived) >= sent[r]["sent_at"] - clock.DAY}
+        if not refs and not hints:
+            hints.update(external_matches(state, sent, sender, item["external_id"]))
+        if len(hints) == 1 and (not refs or refs == hints):
+            item["suggested_ref"] = next(iter(hints))
+        item["candidates"] = sorted(set(item["candidates"]) | hints)
+        if not refresh and not recovered and not manual and not unreadable and item["authenticated"] and ident not in seen and len(matched) == 1 and (not refs or refs == {matched[0]}):
             ref = matched[0]
             if domain == addresses.email_domain(state["brokers"][sent[ref]["broker"]].get("email")):
                 if not arrived or time.mktime(arrived) >= sent[ref]["sent_at"] - clock.DAY:
@@ -286,7 +299,7 @@ def read_message(state, profile, sent, mine, seen, ref, how, raw, fallback=None,
                            or how == "external" and external_matches(state, sent, sender, known_id) == [ref]))))
             item = {'ref': ref, 'kind': 'review' if trusted else 'unconfirmed',
                     'text': text if trusted and not body_unreadable else '',
-                    'body': body if trusted else ''}
+                    'body': body if trusted else '', 'subject': str(message['Subject'] or '')[:300]}
             if trusted and body_unreadable and not any(message.iter_attachments()):
                 return {'ref': ref, 'kind': 'unreadable'}
             if trusted:
@@ -394,7 +407,7 @@ def sent_handoffs(state, password, gmail):
 
 
 
-def inbox(state, password=None, connect=imaplib.IMAP4_SSL, missing=None, gmail=None):
+def inbox(state, password=None, connect=imaplib.IMAP4_SSL, missing=None, gmail=None, *, recover_ref="", recover_subject=""):
     """Read the brokers' replies straight from your own mailbox, the way a mail app does: this computer to your
     provider, nobody in between. It only looks, it changes nothing there, and it asks only for mail about your requests:
     mail whose subject carries one of your references, bounces, whose copy of your letter carries one, and mail from the
@@ -407,6 +420,11 @@ def inbox(state, password=None, connect=imaplib.IMAP4_SSL, missing=None, gmail=N
     profile, out, seen = person.need_profile(state), [], set(state.get('read', []))
     host, mine = (None if gmail else imap_host(profile)), {address.lower() for address in person.own_emails(profile)}
     sent = {ref: r for ref, r in state['requests'].items() if r['sent_at'] and r['state'] not in ('draft', 'cancelled')}
+    if recover_ref and (not gmail or recover_ref not in sent):
+        raise errors.Oops("Only a previously sent case can be recovered from Gmail.")
+    target_subject = " ".join(recover_subject.casefold().split())
+    recorded_keys = ({row.get("source_key") for row in state.get("inbox", [])} |
+                     {r.get("source_key") for r in state["requests"].values()}) if recover_ref else set()
     discovery_seen = set(state.get("privacy_mail_seen", [])) if gmail else set()
     discovery_added = []
     # Re-read pending legacy previews independently of the discovery cap.
@@ -444,11 +462,15 @@ def inbox(state, password=None, connect=imaplib.IMAP4_SSL, missing=None, gmail=N
                     recent = clock.now() - DISCOVERY_DAYS * clock.DAY
                     first = min(first, recent) if sent else recent
                     first = min([first] + [m["at"] for m in repairs.values() if m.get("at")])
+                if recover_ref:
+                    first = max(sent[recover_ref]["sent_at"] - clock.DAY, clock.now() - DISCOVERY_DAYS * clock.DAY)
                 status, found_ids = box.search(None, 'SINCE', imap_day(first)) if sent or gmail else ('OK', [b''])
                 if gmail and (status != 'OK' or not found_ids):
                     raise errors.Oops('IMAP search failed.')
                 numbers = (found_ids[0] or b'').split() if status == 'OK' and found_ids else []
                 wanted = []
+                targeted = []
+                headers_by_number = {}
                 header_query = ('(INTERNALDATE BODY.PEEK[HEADER.FIELDS (FROM SUBJECT MESSAGE-ID IN-REPLY-TO REFERENCES DATE)])'
                                 if gmail else '(INTERNALDATE BODY.PEEK[HEADER.FIELDS (FROM SUBJECT MESSAGE-ID)])')
                 for start in range(0, len(numbers), 500):
@@ -464,10 +486,11 @@ def inbox(state, password=None, connect=imaplib.IMAP4_SSL, missing=None, gmail=N
                             already_read = (head['Message-ID'] or '').strip() in seen
                             if yours(profile, mine, sender) or (already_read and not gmail):
                                 continue
-                            if gmail and pending_ids:
+                            if gmail:
                                 key = message_key(head, arrived)
+                                # An already handled or dismissed finding stays handled.
                                 if key in pending_ids:
-                                    if key in repairs and key not in repair_scheduled and repair_budget:
+                                    if not recover_ref and key in repairs and key not in repair_scheduled and repair_budget:
                                         wanted.append((None, number, "candidate-refresh", (head, key, arrived)))
                                         repair_scheduled.add(key)
                                         repair_budget -= 1
@@ -484,29 +507,54 @@ def inbox(state, password=None, connect=imaplib.IMAP4_SSL, missing=None, gmail=N
                             refs = [r for r in domains.get(addresses.plain_domain(sender), []) if not arrived or time.mktime(arrived) >= sent[r]['sent_at'] - clock.DAY]
                         except Exception:
                             continue
-                        if gmail and not ref and sender.split('@')[0] not in DAEMONS:
+                        if recover_ref:
+                            if sender.split('@')[0] in DAEMONS or key in recorded_keys:
+                                continue
+                            subject = str(head.get("Subject") or "")[:300]
+                            exact = bool(target_subject and " ".join(subject.casefold().split()) == target_subject)
+                            ticket = external_matches(state, sent, sender, replies.their_ref(subject))
+                            privacy = privacy_subject(subject, str(head.get("From") or ""))
+                            if ref == recover_ref or exact or recover_ref in ticket or privacy:
+                                priority = 0 if ref == recover_ref else 1 if exact or recover_ref in ticket else 2 if recover_ref in refs else 3
+                                targeted.append((priority, -int(number), (ref, number, "candidate-targeted", (head, key, arrived))))
+                            continue
+                        if gmail and sender.split('@')[0] not in DAEMONS:
                             subject = str(head.get("Subject") or "")[:300]
                             external = replies.their_ref(subject)
-                            potential = privacy_subject(subject, str(head.get("From") or "")) or bool(external_matches(state, sent, sender, external))
+                            potential = bool(ref) or privacy_subject(subject, str(head.get("From") or "")) or bool(external_matches(state, sent, sender, external))
                             recent = not arrived or time.mktime(arrived) >= clock.now() - DISCOVERY_DAYS * clock.DAY
-                            if potential and recent:
-                                key = message_key(head, arrived)
-                                # Do not lose older candidates already marked read, or
-                                # silently fall through when the pending list is full.
-                                if capacity and key not in discovery_seen:
-                                    wanted.append((None, number, "candidate", (head, key, arrived)))
+                            if key in discovery_seen:
+                                continue
+                            # Older releases could mark a tracked thread read without
+                            # preserving the actual reply. Recover it as a finding,
+                            # never replay a transition. Fresh exact matches still go
+                            # through the strict direct-reply checks.
+                            if potential and recent and (already_read or not ref):
+                                if capacity:
+                                    wanted.append((ref, number, "candidate-recovered" if already_read else "candidate", (head, key, arrived)))
                                     discovery_seen.add(key)
                                     capacity -= 1
                                 continue
                         if already_read:
                             continue
+                        if gmail:
+                            headers_by_number[number] = (head, key, arrived)
                         if ref:
                             wanted.append((ref, number, 'subject', None))
                         elif sender.split('@')[0] in DAEMONS:
                             wanted.append((None, number, 'bounce', refs[0] if len(refs) == 1 else None))
                         elif len(refs) == 1:
                             wanted.append((refs[0], number, 'domain', None))
+                if recover_ref:
+                    # Explicit searches are bounded and prioritize the exact
+                    # case/thread or typed subject, then recent privacy replies.
+                    wanted = [entry for _, _, entry in sorted(targeted, key=lambda x: x[:2])[:DISCOVERY_BATCH]]
+                targeted_keys = set()
                 for ref, number, how, fallback in wanted:
+                    if recover_ref and (capacity <= 0 or fallback[1] in targeted_keys):
+                        continue
+                    if recover_ref:
+                        targeted_keys.add(fallback[1])
                     query = '(BODY.PEEK[]<0.2097152>)' if gmail else '(BODY.PEEK[])'
                     status, parts = box.fetch(number, query)
                     raw = next((item[1] for item in parts if isinstance(item, tuple)), None)
@@ -514,20 +562,87 @@ def inbox(state, password=None, connect=imaplib.IMAP4_SSL, missing=None, gmail=N
                         raise errors.Oops('IMAP body unavailable.')
                     if raw is None:  # a server may send no body: try again next time
                         continue
-                    if how in ("candidate", "candidate-refresh"):
+                    if how in ("candidate", "candidate-refresh", "candidate-recovered", "candidate-targeted"):
                         head, key, arrived = fallback
-                        found = candidate_message(state, profile, sent, mine, seen, raw, head, key, arrived, refresh=how == "candidate-refresh")
-                        if how == "candidate" or key not in discovery_seen:
+                        try:
+                            actual = email.message_from_bytes(raw, policy=email.policy.default)
+                            if message_key(actual, arrived) != key or addresses.sender(actual["From"]) != addresses.sender(head["From"]):
+                                continue
+                        except Exception:
+                            continue
+                        found = candidate_message(state, profile, sent, mine, seen, raw, head, key, arrived,
+                                                  refresh=how == "candidate-refresh", recovered=how in ("candidate-recovered", "candidate-targeted"),
+                                                  hint_ref=ref, manual=how == "candidate-targeted")
+                        if how == "candidate-targeted":
+                            if not found or found["kind"] != "candidate" or recover_ref not in found.get("candidates", []):
+                                continue
+                            exact = bool(target_subject and " ".join(found["subject"].casefold().split()) == target_subject)
+                            if found.get("suggested_ref") != recover_ref and ref != recover_ref and not exact:
+                                continue
+                            if key not in discovery_seen:
+                                discovery_added.append(key)
+                                discovery_seen.add(key)
+                            capacity -= 1
+                            out.append(found)
+                            continue
+                        if how != "candidate-refresh" or key not in discovery_seen:
                             discovery_added.append(key)
-                        out.append(found)
+                        if found:
+                            if found["kind"] == "review":
+                                found["source_key"] = key
+                            out.append(found)
                         continue
+                    if gmail:
+                        head, key, arrived = headers_by_number[number]
+                        # IMAP sequence numbers can move if another client deletes
+                        # a message during the fetch. Never correlate the wrong body.
+                        try:
+                            actual = email.message_from_bytes(raw, policy=email.policy.default)
+                            if message_key(actual, arrived) != key or addresses.sender(actual["From"]) != addresses.sender(head["From"]):
+                                continue
+                        except Exception:
+                            continue
                     try:
                         found = read_message(state, profile, sent, mine, seen, ref, how, raw, fallback, review=bool(gmail))
                     except Exception as problem:  # one odd message never stops the rest, nor every run after it
                         found = unreadable(state, sent, seen, ref, raw, problem)
+                    if not found and gmail and how == "subject" and capacity and key not in discovery_seen:
+                        # Some senders omit Message-ID, so header-only seen
+                        # checks cannot detect a legacy content-hash entry.
+                        if not any(piece.get_content_type() == "message/delivery-status" for piece in actual.walk()):
+                            candidate = candidate_message(state, profile, sent, mine, seen, raw, head, key, arrived,
+                                                          hint_ref=ref, recovered=True)
+                            if candidate:
+                                out.append(candidate)
+                                discovery_added.append(key)
+                                discovery_seen.add(key)
+                                capacity -= 1
+                        continue
                     if found:
                         if gmail and len(raw) >= 2097152:
                             found = {'ref': found['ref'], 'kind': 'unreadable'}
+                        if gmail:
+                            # A new exact/thread reply whose trust checks fail must
+                            # still be readable to the owner, but not change a case.
+                            report = how == "bounce" or any(piece.get_content_type() == "message/delivery-status" for piece in actual.walk())
+                            if (not report and how == "subject" and
+                                    found["kind"] in ("unconfirmed", "stranger", "unreadable")):
+                                if capacity:
+                                    candidate = candidate_message(state, profile, sent, mine, seen, raw, head, key, arrived,
+                                                                  hint_ref=ref, manual=True)
+                                    if candidate:
+                                        out.append(candidate)
+                                        discovery_added.append(key)
+                                        discovery_seen.add(key)
+                                        capacity -= 1
+                                        continue
+                                # At capacity, leave the ID out of the discovery
+                                # ledger so a later run can recover the original.
+                            else:
+                                found["source_key"] = key
+                                if key not in discovery_seen:
+                                    discovery_added.append(key)
+                                    discovery_seen.add(key)
                         out.append(found)
     except imaplib.IMAP4.error as problem:
         raise errors.Oops('Your mailbox said no (' + str(problem)[:120] + '). It wants an app password, and mail-app access (IMAP) switched on in your email settings.')

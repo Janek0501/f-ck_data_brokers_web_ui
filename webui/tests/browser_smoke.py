@@ -170,6 +170,10 @@ def exercise(test, app, auth):
                                 js("delete window.confirm")
                                 click("#close")
                         if view == "inbox" and width == 1360:
+                            visible('[data-action="recover-mail"]')
+                            click('[data-action="recover-mail"]')
+                            visible('#recover-mail [name="subject"]')
+                            click("#close")
                             visible('.unmatched-mail [data-action="unmatched"]')
                             click('.unmatched-mail [data-action="unmatched"]')
                             visible("#match-mail")
@@ -182,6 +186,12 @@ def exercise(test, app, auth):
                             click('#match-mail [name=confirm]')
                             click('#match-mail [type=submit]')
                             wait(lambda: js("return !document.querySelector('.unmatched-mail') && !document.querySelector('#modal').open"))
+                            visible('[data-action="inbox-message"]')
+                            click('[data-action="inbox-message"]')
+                            visible('#modal pre')
+                            test.assertIn("Dear Example Person", js("return document.querySelector('#modal pre').textContent"))
+                            test.assertIn("EXP123ABC", js("return document.querySelector('#modal').textContent"))
+                            click("#close")
                         if view == "review":
                             click("[data-action=live][data-value=status]")
                             wait(lambda: js("return document.querySelector('#live-output').textContent.includes('Verbunden')"))

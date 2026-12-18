@@ -141,7 +141,7 @@ def categorize(text, learned):
         (r"not (?:yet )?(?:been )?(?:removed|deleted|erased)|no deletion|never deleted|nicht (?:vollständig )?gelöscht|nicht entfernt|teilweise gelöscht|partially deleted|unable to (?:delete|remove)", "unclear"),
         (r"personalausweis|ausweiskopie|identit[äa]tsnachweis|reisepass|\bpassport\b|photo id|identity document", "wants_id"),
         (r"geburtsdatum|anschrift|date of birth|further personal|weitere (angaben|daten)", "wants_details"),
-        (r"captcha|webform|formular|online portal", "use_form"),
+        (r"captcha|web[ -]?form|online[ -]+form|formular|online portal|(?:submit|complete|fill out|use).{0,80}(?:privacy|request|opt[- ]?out) form", "use_form"),
         (r"fristverlänger|monate länger|extend (the |our )?(time|deadline)|extension", "extension"),
         (r"ablehn|abgelehnt|nicht löschen|verweigern|declin(e|ed)|cannot delete", "refused"),
         (r"klicken|bestätigungslink|click (here|the link)|one more step is required|confirm (?:your|the) (?:e-?mail|request)|verify your e-?mail", "click_link"),
@@ -173,6 +173,9 @@ def record(state, item):
     display = text
     kind = item["kind"]
     prior_kind = r.get("category")
+    source_key = str(item.get("source_key") or "")
+    if not re.fullmatch(r"[a-f0-9]{64}", source_key):
+        source_key = ""
     number = ""
     if text:
         original_text = text
@@ -202,6 +205,7 @@ def record(state, item):
     # Only the encrypted desk state keeps this display text. The masked
     # excerpt below remains the sole mail-content input to the AI.
     local_text = mailtext.display_text(item.get("local_text", item.get("body", display)))
+    local_subject = mailtext.display_text(item.get("local_subject", item.get("subject", "")), 300)
     document = item.get("document")
     if document:
         # Files may contain a data copy. Never treat attachment content as proof of deletion.
@@ -230,7 +234,7 @@ def record(state, item):
         r.pop("ai_attempts", None)
         records.log(r, "Weitere Eingangsbestätigung erfasst; offene Prüfung bleibt erhalten.")
         inbox = state.setdefault("inbox", [])
-        inbox.insert(0, {"ref": ref, "kind": kind, "at": clock.now(), "excerpt": excerpt, "local_text": local_text})
+        inbox.insert(0, {"ref": ref, "kind": kind, "at": clock.now(), "excerpt": excerpt, "local_text": local_text, "local_subject": local_subject, "source_key": source_key})
         del inbox[500:]
         return kind
     if r.get("pending"):
@@ -241,7 +245,7 @@ def record(state, item):
             r["review"] = True
         r.pop("draft_reply", None)
         records.clear_mail(state, lambda m: m["ref"] == ref, sent=False)
-    r.update(category=kind, excerpt=excerpt, local_text=local_text)
+    r.update(category=kind, excerpt=excerpt, local_text=local_text, reply_subject=local_subject, source_key=source_key)
     r.pop("ai_result", None)
     r.pop("ai_retry", None)
     r.pop("ai_attempts", None)
@@ -263,7 +267,7 @@ def record(state, item):
         r["review"] = True
     records.log(r, "Antwort erfasst (" + kind + ").")
     inbox = state.setdefault("inbox", [])
-    inbox.insert(0, {"ref": ref, "kind": kind, "at": clock.now(), "excerpt": excerpt, "local_text": local_text})
+    inbox.insert(0, {"ref": ref, "kind": kind, "at": clock.now(), "excerpt": excerpt, "local_text": local_text, "local_subject": local_subject, "source_key": source_key})
     del inbox[500:]
     return kind
 
@@ -303,7 +307,42 @@ def store_candidate(state, item):
     elif previous is not None:
         return
     text = item.get("text", "")
-    kind = "unreadable" if item.get("unreadable") else "document" if item.get("attachments") else categorize(text, ())
+    body = item.get("body", text)
+    local_text = mailtext.display_text(body)
+    refs = [ref for ref in item.get("candidates", []) if ref in state["requests"]][:100]
+    suggested = item.get("suggested_ref") if item.get("suggested_ref") in refs else ""
+    if not item.get("refresh"):
+        rows = state.get("inbox", [])
+        if any(row.get("source_key") == item["id"] for row in rows):
+            return
+        if any(r.get("source_key") == item["id"] for r in state["requests"].values()):
+            return
+        # Older records lack a message identity. Only deduplicate a recovered
+        # reply if the exact readable body is already present for its unique
+        # suggested case. A blank, CSS-only or merely masked history cannot
+        # establish that the reply was shown.
+        if item.get("recovered") and local_text and suggested:
+            visible = [row for row in rows if row["ref"] == suggested and not row.get("source_key")
+                       and row.get("local_text") == local_text]
+            if visible:
+                if len(visible) == 1:  # only enrich an unambiguous old history row
+                    visible[0].update(source_key=item["id"], local_subject=mailtext.display_text(item.get("subject", ""), 300))
+                return
+            r = state["requests"][suggested]
+            if not r.get("source_key") and r.get("local_text") == local_text:
+                return
+    analysis_text = text
+    ai_text = body
+    # When a quote identifies our original letter, don't classify that letter
+    # as a new demand or give it back to the model as the broker's reply.
+    quote_ref = suggested or (refs[0] if len(refs) == 1 else "")
+    if quote_ref:
+        letters = replies.our_letters(state, state["requests"][quote_ref])
+        analysis_text = replies.without_our_words(text, letters)
+        filtered = replies.without_our_words(body, letters)
+        if filtered != " ".join(body.lower().replace("’", "'").split()):
+            ai_text = filtered
+    kind = "unreadable" if item.get("unreadable") else "document" if item.get("attachments") else categorize(analysis_text, ())
     if kind in replies.SETTLED:
         kind = "unclear"
     identifier = item.get("external_id") or ""
@@ -313,12 +352,13 @@ def store_candidate(state, item):
     # an AI request. Do not retain HTML, attachment data or verification URLs.
     entry = {"id": item["id"], "at": previous["at"] if previous else item["at"], "domain": item["domain"],
                    "text_version": mailtext.VERSION,
-                   "local_text": mailtext.display_text(item.get("body", text)),
+                   "local_text": local_text,
                    "local_subject": mailtext.display_text(item.get("subject", ""), 300),
                    "subject": local_ai.redact(item.get("subject", ""), state["profile"])[:250],
                    "external_id": identifier, "kind": kind, "authenticated": bool(item["authenticated"]),
-                   "excerpt": local_ai.redact(item.get("body", text), state["profile"]), "attachments": item.get("attachments", 0),
-                   "candidates": [ref for ref in item.get("candidates", []) if ref in state["requests"]][:100]}
+                   "excerpt": local_ai.redact(ai_text, state["profile"]), "attachments": item.get("attachments", 0),
+                   "candidates": refs, "suggested_ref": suggested,
+                   "recovered": bool(item.get("recovered") or previous and previous.get("recovered"))}
     if previous:
         queued.remove(previous)
     queued.append(entry)
@@ -346,7 +386,7 @@ def decide_candidate(state, ident, action, ref=""):
             raise Problem("Nur einem bestehenden, versendeten Vorgang zuordnen.")
         assigned = {"ref": ref, "kind": "manual", "text": item["excerpt"],
                     "candidate_kind": item["kind"], "external_id": item["external_id"],
-                    "local_text": item.get("local_text", "")}
+                    "local_text": item.get("local_text", ""), "local_subject": item.get("local_subject", ""), "source_key": item["id"]}
         if item.get("attachments"):
             assigned["document"] = {"count": item["attachments"], "status": "manual"}
         record(state, assigned)

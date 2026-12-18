@@ -147,8 +147,20 @@ Ticketnummern; die separate KI-Fassung bleibt maskiert und auf 1.600 Zeichen
 begrenzt. HTML, Tracking- und Bestätigungs-URLs werden nicht übernommen.
 Über „Original in Gmail suchen“ kann man bewusst anhand des Ticketcodes im
 Postfach suchen. Ein erneuter Abruf aktualisiert ältere, noch nicht zugeordnete
-Nachrichten ohne erneute Fallaktionen. Historische bereits zugeordnete Auszüge
-ohne Zuordnung zum Original bleiben als maskiert gekennzeichnet.
+Nachrichten ohne erneute Fallaktionen. Historische bereits zugeordnete Auszüge ohne eindeutige Verbindung zum
+Original bleiben als maskiert gekennzeichnet. Bei älteren, bereits als gelesen
+markierten Datenschutzantworten werden erkannte Thread- und Fallreferenzen
+innerhalb von 90 Tagen erneut berücksichtigt; fehlt der lesbare Inhalt,
+erscheint die Antwort als zu bestätigende Zuordnung, ohne alte Fallaktionen
+zu wiederholen. Bereits ausgeblendete Hinweise werden nicht neu geöffnet.
+Über „Fehlende Antwort suchen“ kann der Nutzer nach einem ausgewählten
+versendeten Vorgang und optional seinem Originalbetreff gezielt im Gmail-Postfach
+suchen. Dies berücksichtigt ausdrücklich auch vorher ausgeblendete Hinweise,
+aber nur bei passender Fallreferenz, Zuordnung oder Absenderdomain und Betreff;
+es wird nichts versendet und kein Fall automatisch geändert.
+Bei neuen Echtheits- oder Zuordnungszweifeln erscheint der Originaltext
+ebenfalls als Hinweis statt als leerer Vorgang. Neue erfasste Nachrichten
+sind unter ihrem lesbaren Betreff einzeln im Posteingang zu öffnen.
 Nur wenn ein bereits bekannter Ticketcode eindeutig zu einem Vorgang gehört
 und die Absenderdomain samt Gmail-DMARC-Prüfung übereinstimmt, darf die Antwort
 ohne erneute Zuordnung weiterverarbeitet werden. Eine bloße Anbieterbezeichnung,

@@ -157,7 +157,7 @@ function statePill(r){
 function listPage(){
   const broker=view==="brokers", inbox=view==="inbox", review=view==="review", activity=view==="activity";
   const actions=broker?btn(t("Broker hinzufügen","Add broker"),"tool","fdb_add_broker")+btn(t("Liste aktualisieren","Refresh list"),"run","refresh","reload","primary"):
-    inbox?btn(t("Antwort einfügen","Paste reply"),"tool","fdb_read_reply")+btn(t("Jetzt abrufen","Fetch now"),"run","inbox","reload","primary"):
+    inbox?btn(t("Antwort einfügen","Paste reply"),"tool","fdb_read_reply")+btn(t("Fehlende Antwort suchen","Find missing reply"),"recover-mail","")+" "+btn(t("Jetzt abrufen","Fetch now"),"run","inbox","reload","primary"):
     review?D.ai.enabled?btn(t("Alle offenen Fälle prüfen","Review all open cases"),"ai","all","review","primary"):"":
     activity?"":formButton()+btn(t("Briefe entwerfen","Draft letters"),"tool","fdb_write_letters","requests","primary");
   const descriptions={requests:t("Entwürfe, Fristen und der Verlauf jeder Anfrage.","Drafts, deadlines and the history of each request."),brokers:t("Suche nach Anbietern und entscheide, wen du kontaktieren möchtest.","Find providers and choose whom to contact."),
@@ -207,15 +207,16 @@ async function unmatchedDialog(id){
   if(!D.unmatched_mail.some(x=>x.id===id)) return;
   const m=await api("inbox/unmatched/"+encodeURIComponent(id));
   const rows=D.rows.filter(r=>r.sent&&r.state!=="cancelled").sort((a,b)=>Number(m.candidates.includes(b.ref))-Number(m.candidates.includes(a.ref))||a.company.localeCompare(b.company));
-  const options=[["",t("Vorgang auswählen","Select a case")],...rows.map(r=>[r.ref,r.company+" · "+r.ref+(m.candidates.includes(r.ref)?t(" · passend zum Absender"," · sender matches"):"")])];
+  const options=[["",t("Vorgang auswählen","Select a case")],...rows.map(r=>[r.ref,r.company+" · "+r.ref+(m.suggested_ref===r.ref?t(" · Referenz gefunden"," · reference found"):m.candidates.includes(r.ref)?t(" · möglicher Absender"," · possible sender"):"")])];
   dialog(t("Antwort einem Vorgang zuordnen","Match a reply to a case"),
     line(t("Absenderdomain","Sender domain"),esc(m.domain||"–"))+line(t("Betreff","Subject"),esc(m.display_subject||m.subject))+
     (m.external_id?line(t("Externe Request-ID","External request ID"),esc(m.external_id)):"")+
     line(t("Domain-Prüfung","Domain authentication"),m.authenticated?pill(t("DMARC bestätigt","DMARC passed"),"green"):pill(t("Nicht bestätigt","Not confirmed"),"amber"))+
-    `<pre class="block">${esc(mailExcerpt(m))}</pre>`+mailDisplayNote(m,true)+(m.external_id?btnRow(gmailSearch(m.external_id)):"")+
+    `<pre class="block">${esc(mailExcerpt(m))}</pre>`+mailDisplayNote(m,true)+((m.external_id||m.suggested_ref)?btnRow(gmailSearch(m.external_id||m.suggested_ref)):"")+
+    (m.recovered?note(t("Diese Antwort wurde erneut gefunden. Prüfe die Zuordnung; frühere Fallaktionen werden nicht automatisch wiederholt.","This reply was recovered. Confirm the match; previous case actions are not replayed automatically.")):"")+
     (m.attachments?note(t("Die Nachricht hat Anhänge. Original im Postfach prüfen.","The message has attachments. Review the original in your mailbox."),"alert"):"")+
     note(t("Falls der ursprüngliche Vorgang fehlt: zuerst die bereits versendete Anfrage erfassen. Der Hinweis bleibt bis dahin erhalten.","If the original case is missing, record the request already sent first. This finding will remain available."))+
-    `<form id="match-mail" data-id="${esc(m.id)}">${select("ref",t("Versendeter Vorgang","Sent case"),options,m.candidates.length===1&&rows.some(r=>r.ref===m.candidates[0])?m.candidates[0]:"")}
+    `<form id="match-mail" data-id="${esc(m.id)}">${select("ref",t("Versendeter Vorgang","Sent case"),options,rows.some(r=>r.ref===m.suggested_ref)?m.suggested_ref:m.candidates.length===1&&rows.some(r=>r.ref===m.candidates[0])?m.candidates[0]:"")}
       <label class="toggle"><input type="checkbox" name="confirm" required><span>${t("Ich habe das Original geprüft. Die Nachricht gehört zu diesem Vorgang.","I checked the original. This message belongs to the selected case.")}</span></label>
       <div class="buttons"><button type="submit" class="primary" ${m.legacy_format||m.kind==="unreadable"&&!m.attachments?"disabled":""}>${t("Zuordnen & erfassen","Match and record")}</button>${btn(t("Nicht relevant","Not relevant"),"unmatched-dismiss",m.id,"","flat")}</div></form>`);
 }
@@ -224,6 +225,30 @@ async function matchMail(form){
   await api("inbox/unmatched/"+form.dataset.id,{action:"assign",ref:form.elements.ref.value,confirm:true});
   $("#modal").close();await reload();
   toast(t("Antwort zugeordnet. Kein Versand.","Reply matched. No email sent."));
+}
+function recoverMailDialog(ref=""){
+  const rows=D.rows.filter(r=>r.sent&&r.state!=="cancelled");
+  dialog(t("Fehlende Antwort suchen","Find a missing reply"),
+    note(t("Durchsucht die letzten 90 Tage nach diesem Vorgang. Auch zuvor ausgeblendete oder schon gelesene Antworten können wiedergefunden werden. Kein Versand und keine automatischen Falländerungen.","Search the last 90 days for this case. Previously dismissed or read replies may be recovered. No messages are sent and cases are not changed automatically."))+
+    `<form id="recover-mail">${select("ref",t("Versendeter Vorgang","Sent case"),[["",t("Vorgang auswählen","Select a case")],...rows.map(r=>[r.ref,r.company+" · "+r.ref])],ref)}
+    <label>${t("Originalbetreff (optional)","Original subject (optional)")}<input name="subject" maxlength="300" placeholder="${t("Betreff aus Gmail","Subject from Gmail")}" /></label>
+    <div class="buttons"><button type="submit" class="primary">${t("Im Postfach suchen","Search mailbox")}</button></div></form>`);
+}
+async function recoverMail(form){
+  if(!form.elements.ref.value) throw Error(t("Vorgang auswählen.","Select a case."));
+  const result=await api("inbox/recover",{ref:form.elements.ref.value,subject:form.elements.subject.value.trim()});
+  $("#modal").close();await reload();
+  if(result.ids.length===1){await go("inbox",true);await unmatchedDialog(result.ids[0]);}
+  else {await go("inbox",true);toast(result.added?t("Antworten erneut gefunden.","Replies recovered."):t("Keine zusätzliche Antwort gefunden. Betreff oder vorhandene Postfachnachrichten prüfen.","No additional reply found. Check the original subject or existing mailbox messages."));}
+}
+async function inboxMessage(id){
+  const m=await api("inbox/message/"+encodeURIComponent(id));
+  const company=D.rows.find(r=>r.ref===m.ref)?.company;
+  dialog(m.display_subject||company||t("Postfachantwort","Mailbox reply"),
+    line(t("Vorgang","Case"),esc(company||m.ref)+" · "+esc(m.ref))+
+    line(t("Erfasst","Recorded"),date(m.at))+
+    `<pre class="block">${esc(mailExcerpt(m))}</pre>`+mailDisplayNote(m)+
+    btnRow(gmailSearch(m.ref)+btn(t("Vorgang öffnen","Open case"),"case",m.ref,"right","primary")));
 }
 function listRows(){
   const broker=view==="brokers", inbox=view==="inbox", activity=view==="activity";
@@ -236,7 +261,7 @@ function listRows(){
       check:r.check_due,reminded:r.reminded,pending:r.pending,returned:r.followup,
       fail:!r.ok,ok:r.ok,review:r.review||r.r?.review,done:inbox?r.kind==="done":r.state==="done"&&!r.followup&&!r.disputed,draft:r.state==="draft",held:r.held,credit:r.channel==="credit",
       contacted:r.sent,cancelled:r.state==="cancelled",open:!r.held&&r.state!=="cancelled"&&(!r.settled||r.disputed),waiting:["sent","acknowledged","answered"].includes(r.state),late:r.overdue};
-    const text=[r.ref,r.name,r.email,r.url,r.company,r.r?.company,r.summary,r.action,r.theirs,r.display_excerpt,r.excerpt,words[r.kind]].join(" ");
+    const text=[r.ref,r.name,r.email,r.url,r.company,r.r?.company,r.summary,r.action,r.theirs,r.display_subject,r.display_excerpt,r.excerpt,words[r.kind]].join(" ");
     return (!filter||f[filter]||broker&&r.channel===filter)&&text.toLowerCase().includes(query.toLowerCase().trim());
   });
   const pages=Math.max(1,Math.ceil(selected.length/18));
@@ -249,8 +274,9 @@ function listRows(){
       r.refs.map(refLink).join("")||"–",`<small>${groups[r.channel]||""}</small>`+btnRow((r.catalog_email&&r.catalog_email!==r.email?btn(t("Aktuellen Kontakt prüfen","Review updated contact"),"catalog-contact",r.key,"","flat"):"")+(r.approved||((D.schedule.scope==="approved"||D.schedule.approval_only)&&["available","approved"].includes(r.channel))?
       btn(r.approved?t("Widerrufen","Revoke"):t("Freigeben","Approve"),"approve",r.key,"","flat"):"")+btn(r.skip?t("Aufnehmen","Include"):t("Auslassen","Skip"),"skip",r.key,"",r.skip?"warn":"flat"))];
     if (activity) return [date(r.at),esc(systemText(r.action)),esc(systemText(r.summary))+" "+(r.ref?refLink(r.ref):""),pill(r.ok?"OK":t("Fehler","Error"),r.ok?"green":"amber")];
-    if (inbox) return [date(r.at),esc(r.r?.company||"–"),pill(words[r.kind]||r.kind,r.r?.review?"amber":"")+
-      `<small>${esc(mailExcerpt(r).slice(0,150))}</small>`,refLink(r.ref)];
+    if (inbox) return [date(r.at),esc(r.r?.company||"–")+
+      (r.display_subject?`<small>${esc(r.display_subject)}</small>`:""),pill(words[r.kind]||r.kind,r.r?.review?"amber":"")+
+      `<small>${esc(mailExcerpt(r).slice(0,150))}</small>`,(r.source_key?btn(t("Nachricht lesen","Read message"),"inbox-message",r.source_key,"","flat"):"")+refLink(r.ref)];
     const ai=r.has_ai?t("<small>KI-Vorschlag vorhanden</small>","<small>AI suggestion available</small>"):pendingAI.has(r.ref)?t("<small>KI-Prüfung vorgemerkt</small>","<small>AI review queued</small>"):"";
     return [btn(r.company,"case",r.ref,"","flat company")+`<small>${esc(r.ref)} ${esc(r.theirs)}</small>`,statePill(r)+ai,date(r.sent,true),r.settled?"–":date(r.due,true)];
   }
@@ -514,7 +540,7 @@ function caseDialog(r){
   for(const entry of r.shared) html+=line(t("Ergänzung versendet","Supplement sent"),sharedDetails(entry));
   if(r.can_select) html+=btnRow(btn(r.sent?t("Frühere Adressen oder Namen nachreichen","Supply previous addresses or name"):t("Adressen und Namen auswählen","Choose addresses and name"),"letter-case","","person"));
   if(r.settled&&((r.shared||[]).length||r.disclosure?.aliases.length)) html+=note(t("Eine allgemeine Bestätigung sagt nicht, welche früheren Adressen geprüft wurden. Prüfe die Antwort vor dem Abschluss deiner Nachkontrolle.","A general confirmation does not tell you which previous addresses were checked. Read the reply before recording your own review."),"alert");
-  if(r.kind) html+=`<h3>${esc(words[r.kind]||r.kind)}</h3><pre>${esc(mailExcerpt(r))}</pre>`+mailDisplayNote(r)+(r.kind==="click_link"?btnRow(gmailSearch(r.theirs)||link(t("Gmail öffnen","Open Gmail"),"https://mail.google.com/")):"");
+  if(r.kind) html+=`<h3>${esc(words[r.kind]||r.kind)}</h3>${r.display_subject?`<p><b>${esc(r.display_subject)}</b></p>`:""}<pre>${esc(mailExcerpt(r))}</pre>`+mailDisplayNote(r)+(["click_link","use_form","unconfirmed","stranger","unreadable"].includes(r.kind)?btnRow(gmailSearch(r.theirs)||gmailSearch(r.ref)):"");
   if(r.pending){
     html+=note(t("Zustellung unklar. Vor der Entscheidung im Gmail-Ordner „Gesendet“ nachsehen. Keine automatische Wiederholung.","Delivery uncertain. Check Sent in Gmail before deciding. There is no automatic retry."),"alert")+
       line(t("Versandversuch","Delivery attempt"),date(r.pending.at))+line(t("Message-ID","Message ID"),esc(r.pending.id))+
@@ -734,6 +760,8 @@ async function accountDialog(){
 async function action(key,v){
   switch(key){
     case "unmatched": return unmatchedDialog(v);
+    case "inbox-message": return inboxMessage(v);
+    case "recover-mail": return recoverMailDialog(v);
     case "unmatched-dismiss":
       if(confirm(t("Nur den lokalen Hinweis ausblenden? Die Nachricht bleibt in Gmail.","Dismiss the local finding only? The message stays in Gmail."))){
         await api("inbox/unmatched/"+v,{action:"dismiss",confirm:true}); $("#modal").close(); await reload();
@@ -870,7 +898,7 @@ document.addEventListener("input",({target})=>{
 });
 document.addEventListener("submit",e=>{
   e.preventDefault();
-  busy(e.submitter,()=>e.target.id==="match-mail"?matchMail(e.target):e.target.id==="password-form"?changePassword(e.target):e.target.id==="letter"?reviewLetter(e.target):e.target.id==="own-task"?ownTask(e.target):e.target.id==="wizard"?advance(e.target):["finding","watch"].includes(e.target.id)?saveWatch(e.target):executeTool(e.target));
+  busy(e.submitter,()=>e.target.id==="match-mail"?matchMail(e.target):e.target.id==="recover-mail"?recoverMail(e.target):e.target.id==="password-form"?changePassword(e.target):e.target.id==="letter"?reviewLetter(e.target):e.target.id==="own-task"?ownTask(e.target):e.target.id==="wizard"?advance(e.target):["finding","watch"].includes(e.target.id)?saveWatch(e.target):executeTool(e.target));
 });
 document.addEventListener("click",e=>{
   if(e.target.closest("[data-copy-form]")){void copyForm();return;}

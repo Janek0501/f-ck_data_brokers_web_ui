@@ -16,7 +16,7 @@ from fastapi.exceptions import RequestValidationError
 from pydantic import BaseModel, ConfigDict, Field
 from starlette.staticfiles import StaticFiles
 
-from fuck_data_brokers import addresses, clock, errors, formcheck, laws, mailtext, mcp_server, person, records, replies, roster, storage, tracker
+from fuck_data_brokers import addresses, clock, errors, formcheck, inbound, laws, mailtext, mcp_server, person, records, replies, roster, storage, tracker
 from . import ai_live, ai_resources, automation, cases, control, disclosures, local_ai, monitor, ollama_manager, tasks, views, web_auth
 from .control import AutomationRequest, Input, Problem
 
@@ -311,6 +311,45 @@ class UnmatchedDecision(Input):
     action: Literal["assign", "dismiss"]
     ref: str = Field(default="", max_length=32)
     confirm: bool = False
+
+
+class RecoverMail(Input):
+    ref: str = Field(max_length=32)
+    subject: str = Field(default="", max_length=300)
+
+
+@api.post("/inbox/recover")
+def recover_mail(form: RecoverMail):
+    with control.exclusive():
+        cfg, state = control.load(), storage.load()
+        request = state["requests"].get(form.ref)
+        if not request or not request.get("sent_at") or request["state"] == "cancelled":
+            raise Problem("Nur nach Antworten auf einen versendeten Vorgang suchen.")
+        if len(state.get("unmatched_mail", [])) >= inbound.DISCOVERY_CAP:
+            raise Problem("Zuerst offene Postfachhinweise bearbeiten.")
+        _, value = control.credentials(cfg, state)
+        before = {m["id"] for m in state.get("unmatched_mail", [])}
+        missing = []
+        found = inbound.inbox(state, password=value, gmail=control.imap, missing=missing,
+                              recover_ref=form.ref, recover_subject=form.subject)
+        if missing:
+            raise Problem("Gmail-Posteingang nicht erreichbar.")
+        for item in found:
+            if item["kind"] == "candidate":
+                cases.store_candidate(state, item)
+        storage.save(state)
+        new = [m["id"] for m in state.get("unmatched_mail", []) if m["id"] not in before]
+        return {"ok": True, "found": len(found), "added": len(new), "ids": new}
+
+
+@api.get("/inbox/message/{ident}")
+def inbox_message(ident: str):
+    if not re.fullmatch(r"[a-f0-9]{64}", ident):
+        raise HTTPException(404, "Nachricht nicht gefunden.")
+    entry = next((m for m in storage.load().get("inbox", []) if m.get("source_key") == ident), None)
+    if entry is None:
+        raise HTTPException(404, "Nachricht nicht gefunden.")
+    return mailtext.preview_fields(entry, full=True)
 
 
 @api.get("/inbox/unmatched/{ident}")
