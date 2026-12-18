@@ -3,8 +3,9 @@
 import re
 from html.parser import HTMLParser
 
-VERSION = 1
+VERSION = 2
 LIMIT = 100000
+DISPLAY_LIMIT = 12000
 MAX_HTML = 2097152
 HIDDEN = frozenset(("head", "style", "script", "title", "template", "noscript", "svg", "iframe", "object", "canvas", "xml"))
 VOID = frozenset(("area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "param", "source", "track", "wbr"))
@@ -101,8 +102,34 @@ def visible_body(message):
     return "", True
 
 
-def preview_fields(entry):
-    """Do not show legacy CSS dumps while waiting for the original to be read."""
+def display_text(text, limit=DISPLAY_LIMIT):
+    """Readable local text, not an AI excerpt. Keep names, dates, email and
+    ticket IDs. Never retain usable verification URLs or obvious credentials.
+    No attachment data or raw HTML is stored in this representation.
+    """
+    text = str(text or "").replace("\r\n", "\n").replace("\r", "\n")
+    if is_css_dump(text):
+        return ""
+    text = re.sub(r"[\x00-\x08\x0b-\x1f\x7f\u200b-\u200f\u202a-\u202e\u2066-\u2069]", " ", text)
+    text = re.sub(r"(?i)(?:https?://|www\.)\S+", "[Link im Original]", text)
+    text = re.sub(r"(?im)^(\s*(?:passwort|password|passphrase|app[- ]?kennwort|secret|api[-_ ]?key|access token|authorization|access code|bestätigungscode|verification code|pin|otp)\s*[:=])[^\n]*",
+                  r"\1 [VERTRAULICH]", text)
+    text = re.sub(r"(?i)\b(?:bearer\s+[A-Za-z0-9._~+/-]+=*|(?:token|secret|api[-_ ]?key|password)=[^\s&]+)", "[VERTRAULICH]", text)
+    return text.strip()[:limit]
+
+
+def preview_fields(entry, *, full=False):
+    """Only delivery to the authenticated UI. Never use this projection for AI.
+    Keep the detailed local text out of the list response.
+    """
+    view = {k: v for k, v in entry.items() if k not in ("local_text", "local_subject")}
     if is_css_dump(entry.get("excerpt", "")):
-        return {**entry, "excerpt": "", "legacy_format": True}
-    return entry
+        return {**view, "excerpt": "", "legacy_format": True}
+    local = entry.get("local_text", "")
+    if local:
+        view["display_excerpt"] = local if full else local[:200]
+    elif entry.get("excerpt"):
+        view["legacy_masked"] = True
+    if entry.get("local_subject"):
+        view["display_subject"] = entry["local_subject"]
+    return view

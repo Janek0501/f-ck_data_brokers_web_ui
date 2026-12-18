@@ -84,7 +84,7 @@ def view(state, rows, plan, channels, *, ready=()):
             at=row["sent"], overdue=row["overdue"])
     for entry in state.get("unmatched_mail", []):
         add("mail", "unmatched", entry["id"], 1 if entry["kind"] == "click_link" else 2,
-            mail=entry["id"], title=entry["subject"] or entry["domain"], at=entry["at"])
+            mail=entry["id"], title=entry.get("local_subject") or entry["subject"] or entry["domain"], at=entry["at"])
     watch = monitor.view(state)
     for row in watch["items"]:
         if not row["resolved"]:

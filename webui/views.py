@@ -136,7 +136,7 @@ def case(state, r):
             "form_body": form_body,
             "catalog_form": addresses.form_url(cases.bundled().get(r["broker"], {})),
             "pending": r.get("pending"), "log": r.get("log", [])[-30:], "ai_result": None if mailtext.is_css_dump(r.get("excerpt", "")) else r.get("ai_result"),
-            **mailtext.preview_fields({"excerpt": r.get("excerpt", "")}), "documents": r.get("documents"), "draft": r.get("draft_reply", waiting[0] if waiting else ""),
+            **mailtext.preview_fields({"excerpt": r.get("excerpt", ""), "local_text": r.get("local_text", "")}, full=True), "documents": r.get("documents"), "draft": r.get("draft_reply", waiting[0] if waiting else ""),
             "law": r["law"], "skipped": r["broker"] in state.get("skip", [])}
 
 

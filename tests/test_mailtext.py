@@ -35,3 +35,13 @@ class MailTextTests(unittest.TestCase):
         msg = EmailMessage()
         msg.set_content('<html><head><style>.ExternalClass {width: 100%}</style></head><body>Actual message.</body></html>')
         self.assertEqual(mailtext.visible_body(msg), ('Actual message.', False))
+
+    def test_local_text_keeps_ticket_dates_and_email_but_not_links_or_codes(self):
+        text = mailtext.display_text("Dear Example Person,\nRequest ID: EXA123ABC\nDate: 16.12.2026 20:30 UTC\n"
+                                     "Email: avery@example.org\nConfirm https://example.org/private-link\n"
+                                     "Verification code: 123456\nPassword: some private value")
+        for value in ("Example Person", "EXA123ABC", "16.12.2026 20:30 UTC", "avery@example.org"):
+            self.assertIn(value, text)
+        for value in ("private-link", "123456", "some private value"):
+            self.assertNotIn(value, text)
+        self.assertIn("[Link im Original]", text)

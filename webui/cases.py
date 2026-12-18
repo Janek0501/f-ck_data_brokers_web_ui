@@ -199,6 +199,9 @@ def record(state, item):
         for value in [r["their_ref"], *r.get("their_refs", []), number]:
             identifiers.setdefault(value.casefold(), value)
         r["their_refs"] = list(identifiers.values())[-20:]
+    # Only the encrypted desk state keeps this display text. The masked
+    # excerpt below remains the sole mail-content input to the AI.
+    local_text = mailtext.display_text(item.get("local_text", item.get("body", display)))
     document = item.get("document")
     if document:
         # Files may contain a data copy. Never treat attachment content as proof of deletion.
@@ -227,7 +230,7 @@ def record(state, item):
         r.pop("ai_attempts", None)
         records.log(r, "Weitere Eingangsbestätigung erfasst; offene Prüfung bleibt erhalten.")
         inbox = state.setdefault("inbox", [])
-        inbox.insert(0, {"ref": ref, "kind": kind, "at": clock.now(), "excerpt": excerpt})
+        inbox.insert(0, {"ref": ref, "kind": kind, "at": clock.now(), "excerpt": excerpt, "local_text": local_text})
         del inbox[500:]
         return kind
     if r.get("pending"):
@@ -238,7 +241,7 @@ def record(state, item):
             r["review"] = True
         r.pop("draft_reply", None)
         records.clear_mail(state, lambda m: m["ref"] == ref, sent=False)
-    r.update(category=kind, excerpt=excerpt)
+    r.update(category=kind, excerpt=excerpt, local_text=local_text)
     r.pop("ai_result", None)
     r.pop("ai_retry", None)
     r.pop("ai_attempts", None)
@@ -260,7 +263,7 @@ def record(state, item):
         r["review"] = True
     records.log(r, "Antwort erfasst (" + kind + ").")
     inbox = state.setdefault("inbox", [])
-    inbox.insert(0, {"ref": ref, "kind": kind, "at": clock.now(), "excerpt": excerpt})
+    inbox.insert(0, {"ref": ref, "kind": kind, "at": clock.now(), "excerpt": excerpt, "local_text": local_text})
     del inbox[500:]
     return kind
 
@@ -306,10 +309,12 @@ def store_candidate(state, item):
     identifier = item.get("external_id") or ""
     if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{3,40}", identifier):
         identifier = ""
-    # No raw messages, tracking URLs, credentials or full personal details
-    # are kept; the sender domain and vendor ticket are local case metadata.
+    # The visible text and subject stay in encrypted local state, never in
+    # an AI request. Do not retain HTML, attachment data or verification URLs.
     entry = {"id": item["id"], "at": previous["at"] if previous else item["at"], "domain": item["domain"],
                    "text_version": mailtext.VERSION,
+                   "local_text": mailtext.display_text(item.get("body", text)),
+                   "local_subject": mailtext.display_text(item.get("subject", ""), 300),
                    "subject": local_ai.redact(item.get("subject", ""), state["profile"])[:250],
                    "external_id": identifier, "kind": kind, "authenticated": bool(item["authenticated"]),
                    "excerpt": local_ai.redact(item.get("body", text), state["profile"]), "attachments": item.get("attachments", 0),
@@ -340,7 +345,8 @@ def decide_candidate(state, ident, action, ref=""):
         if not request or not request.get("sent_at") or request["state"] == "cancelled":
             raise Problem("Nur einem bestehenden, versendeten Vorgang zuordnen.")
         assigned = {"ref": ref, "kind": "manual", "text": item["excerpt"],
-                    "candidate_kind": item["kind"], "external_id": item["external_id"]}
+                    "candidate_kind": item["kind"], "external_id": item["external_id"],
+                    "local_text": item.get("local_text", "")}
         if item.get("attachments"):
             assigned["document"] = {"count": item["attachments"], "status": "manual"}
         record(state, assigned)

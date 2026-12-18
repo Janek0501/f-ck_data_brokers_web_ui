@@ -76,8 +76,9 @@ der Anbieter sicher keine anderen Daten besitzt.
 - Kleine, nicht verschlüsselte Text-PDFs aus verifizierten Nachrichten werden lokal
   in einem zeit- und speicherbegrenzten Prozess extrahiert. MIME-Nachrichten sind
   auf 2 MiB begrenzt, PDFs auf 1 MiB und 10 Seiten. Keine OCR, keine Passwortumgehung.
-  Originale bleiben im Postfach, im Fall gibt es nur begrenzte maskierte Auszüge
-  und einen Hinweis. PDF-Text ist keine Bestätigung der Löschung.
+  Originale bleiben im Postfach. Der Fall zeigt eine begrenzte lesbare Textfassung
+  des Nachrichtentextes; extrahierter PDF-Text erscheint nur als maskierter
+  Auszug bzw. Hinweis. PDF-Text ist keine Bestätigung der Löschung.
 - Erwähnte bekannte Anbieter werden als Hinweise angezeigt, nie als Beweis der
   Weitergabe. Beschwerden nach Art. 77 werden lediglich als lokale Entwürfe
   vorbereitet, mit Link zur Prüfung der Zuständigkeit beim BayLDA.
@@ -140,7 +141,14 @@ Hinweis erscheinen. Pro Lauf werden höchstens 50 neue Kandidaten verfolgt;
 bei 200 offenen Kandidaten wartet die Suche auf deine Entscheidungen.
 
 Unter **Posteingang → Noch nicht zugeordnet** und **Meine Aufgaben** wird der
-Anbieter-Ticketcode, die Absenderdomain und ein maskierter Auszug angezeigt.
+Anbieter-Ticketcode, die Absenderdomain und der lesbare Betreff angezeigt.
+Die lokale, angemeldete Textansicht (bis 12.000 Zeichen) behält Namen, Daten und
+Ticketnummern; die separate KI-Fassung bleibt maskiert und auf 1.600 Zeichen
+begrenzt. HTML, Tracking- und Bestätigungs-URLs werden nicht übernommen.
+Über „Original in Gmail suchen“ kann man bewusst anhand des Ticketcodes im
+Postfach suchen. Ein erneuter Abruf aktualisiert ältere, noch nicht zugeordnete
+Nachrichten ohne erneute Fallaktionen. Historische bereits zugeordnete Auszüge
+ohne Zuordnung zum Original bleiben als maskiert gekennzeichnet.
 Nur wenn ein bereits bekannter Ticketcode eindeutig zu einem Vorgang gehört
 und die Absenderdomain samt Gmail-DMARC-Prüfung übereinstimmt, darf die Antwort
 ohne erneute Zuordnung weiterverarbeitet werden. Eine bloße Anbieterbezeichnung,

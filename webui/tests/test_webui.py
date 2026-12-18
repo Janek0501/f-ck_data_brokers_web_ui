@@ -272,7 +272,10 @@ class MailDiscoveryTests(Isolated):
         self.assertEqual([m["kind"] for m in entries], ["click_link", "received"])
         self.assertTrue(cases.candidate_blocks(self.state, self.r))
         self.assertNotIn("private-link", str(entries))
-        self.assertNotIn("Example Person", str(entries))
+        self.assertNotIn("Example Person", entries[0]["excerpt"])
+        self.assertIn("Dear Example Person", entries[0]["local_text"])
+        self.assertIn("EXA123ABC", entries[0]["local_subject"])
+        self.assertNotIn("EXA123ABC", entries[0]["subject"])
         self.assertEqual(self.poll(one, two, unrelated)[0], [])
         ref = self.r["ref"]
         cases.decide_candidate(self.state, entries[0]["id"], "assign", ref)
@@ -306,6 +309,8 @@ class MailDiscoveryTests(Isolated):
         self.assertEqual(entry["text_version"], mailtext.VERSION)
         # Simulate the broken release's persisted preview and seen ledger.
         entry.pop("text_version")
+        entry.pop("local_text")
+        entry.pop("local_subject")
         entry["excerpt"] = css.replace("0", "[ZAHL]")
         entry["kind"] = "unclear"
         ident = entry["id"]
@@ -331,7 +336,40 @@ class MailDiscoveryTests(Isolated):
         self.assertEqual(self.poll(raw)[0], [])
         cases.decide_candidate(self.state, ident, "assign", self.r["ref"])
         self.assertIn("One more step is required", self.r["excerpt"])
+        self.assertIn("Dear Example Person", self.r["local_text"])
         self.assertEqual(self.r["category"], "click_link")
+
+    def test_refresh_version_one_restores_real_values_not_ai_values(self):
+        raw = self.mail("(Request ID: EXA123ABC) Your Privacy Request",
+                        "Dear Example Person,\nRequest ID: EXA123ABC\nDate Submitted: 20:30 UTC\n"
+                        "Email: avery@example.com\nPlease confirm your email.\nhttps://example.org/private-link", "v1")
+        found, _ = self.poll(raw)
+        cases.store_candidate(self.state, found[0])
+        entry = self.state["unmatched_mail"][0]
+        entry.pop("local_text")
+        entry.pop("local_subject")
+        entry["text_version"] = 1
+        self.assertTrue(mailtext.preview_fields(entry)["legacy_masked"])
+        found, _ = self.poll(raw)
+        self.assertTrue(found[0]["refresh"])
+        cases.store_candidate(self.state, found[0])
+        fixed = self.state["unmatched_mail"][0]
+        self.assertEqual(fixed["text_version"], 2)
+        self.assertIn("EXA123ABC", fixed["local_text"])
+        self.assertIn("20:30 UTC", fixed["local_text"])
+        self.assertIn("avery@example.com", fixed["local_text"])
+        self.assertIn("Dear Example Person", fixed["local_text"])
+        for value in ("EXA123ABC", "20:30 UTC", "avery@example.com", "Example Person"):
+            self.assertNotIn(value, fixed["excerpt"])
+        self.assertNotIn("https://example.org/private-link", str(fixed))
+        self.assertEqual(self.poll(raw)[0], [])
+        cases.decide_candidate(self.state, fixed["id"], "assign", self.r["ref"])
+        self.assertIn("20:30 UTC", self.r["local_text"])
+        settings = local_ai.Settings(enabled=True, model="local", automatic_excerpt=True)
+        payload = local_ai.preview(settings, self.state, self.r, background=True)["payload"]
+        for value in ("EXA123ABC", "20:30 UTC", "avery@example.com", "Example Person", "private-link"):
+            self.assertNotIn(value, json.dumps(payload))
+        self.assertIn("[ZAHL]", json.dumps(payload))
 
     def test_html_tracked_mail_uses_body_not_css(self):
         raw = self.mail("Re: " + self.r["ref"],
@@ -935,7 +973,8 @@ class DeskTests(Isolated):
         self.poll.return_value = [{"kind": "candidate", "id": "a" * 64, "at": self.now,
                                   "domain": "example.org", "subject": "(Request ID: EXA123ABC) Your Privacy Request",
                                   "external_id": "EXA123ABC", "authenticated": True,
-                                  "text": "Your request has been successfully submitted.",
+                                  "text": "Dear Test Person, your request has been successfully submitted.\nRequest ID: EXA123ABC\n"
+                                          + "Additional detail. " * 20 + "20:30 UTC https://example.org/confirm-private",
                                   "attachments": 0, "candidates": [ref]}]
         self.assertTrue(automation.run("inbox")["ok"])
         self.server.send_message.assert_called_once()
@@ -946,12 +985,29 @@ class DeskTests(Isolated):
         with self.assertRaisesRegex(control.Problem, "Zuerst die noch nicht zugeordnete"):
             cases.delivery_content(control.load(), state, state["requests"][ref], "reminder")
         path = "/api/inbox/unmatched/" + "a" * 64
+        self.assertNotIn("local_text", data["unmatched_mail"][0])
+        self.assertLessEqual(len(data["unmatched_mail"][0]["display_excerpt"]), 200)
+        self.assertIn("EXA123ABC", data["unmatched_mail"][0]["display_subject"])
+        self.assertEqual(client.get(path).status_code, 401)
+        original = client.get(path, auth=AUTH)
+        self.assertEqual(original.status_code, 200)
+        self.assertEqual(original.headers["cache-control"], "no-store")
+        self.assertIn("20:30 UTC", original.json()["display_excerpt"])
+        self.assertIn("Dear Test Person", original.json()["display_excerpt"])
+        self.assertNotIn("confirm-private", original.text)
+        self.assertNotIn("Dear Test Person", original.json()["excerpt"])
+        self.assertNotIn(b"20:30 UTC", (storage.home() / "state.json").read_bytes())
         self.assertEqual(client.post(path, auth=AUTH, json={"action": "assign", "ref": ref}).status_code, 409)
         self.assertEqual(client.post(path, auth=AUTH, json={"action": "assign", "ref": ref, "confirm": True}).status_code, 200)
         state = storage.load()
         self.assertEqual(state["requests"][ref]["state"], "acknowledged")
         self.assertEqual(state["requests"][ref]["their_ref"], "EXA123ABC")
         self.assertFalse(state["unmatched_mail"])
+        detail = client.get("/api/cases/" + ref, auth=AUTH).json()
+        self.assertIn("20:30 UTC", detail["display_excerpt"])
+        self.assertIn("Dear Test Person", detail["display_excerpt"])
+        self.assertNotIn("Dear Test Person", detail["excerpt"])
+        self.assertEqual(client.get(path, auth=AUTH).status_code, 404)
         self.assertEqual(client.post(path, auth=AUTH, json={"action": "assign", "ref": ref, "confirm": True}).status_code, 409)
         self.server.send_message.assert_called_once()
 

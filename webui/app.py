@@ -16,7 +16,7 @@ from fastapi.exceptions import RequestValidationError
 from pydantic import BaseModel, ConfigDict, Field
 from starlette.staticfiles import StaticFiles
 
-from fuck_data_brokers import addresses, clock, errors, formcheck, laws, mcp_server, person, records, replies, roster, storage, tracker
+from fuck_data_brokers import addresses, clock, errors, formcheck, laws, mailtext, mcp_server, person, records, replies, roster, storage, tracker
 from . import ai_live, ai_resources, automation, cases, control, disclosures, local_ai, monitor, ollama_manager, tasks, views, web_auth
 from .control import AutomationRequest, Input, Problem
 
@@ -311,6 +311,17 @@ class UnmatchedDecision(Input):
     action: Literal["assign", "dismiss"]
     ref: str = Field(default="", max_length=32)
     confirm: bool = False
+
+
+@api.get("/inbox/unmatched/{ident}")
+def unmatched_detail(ident: str):
+    if not re.fullmatch(r"[a-f0-9]{64}", ident):
+        raise HTTPException(404, "Nachricht nicht gefunden.")
+    state = storage.load()
+    entry = next((m for m in state.get("unmatched_mail", []) if m["id"] == ident), None)
+    if entry is None:
+        raise HTTPException(404, "Nachricht nicht gefunden.")
+    return mailtext.preview_fields(entry, full=True)
 
 
 @api.post("/inbox/unmatched/{ident}")

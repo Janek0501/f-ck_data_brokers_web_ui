@@ -128,7 +128,7 @@ def exercise(test, app, auth):
                     cases.store_candidate(state, {"kind": "candidate", "id": "b" * 64, "at": clock.now(),
                         "domain": "example.org", "subject": "(Request ID: EXP123ABC) Your Privacy Request",
                         "external_id": "EXP123ABC", "authenticated": True,
-                        "text": "Your request has been successfully submitted.", "attachments": 0,
+                        "text": "Dear Example Person, your request has been successfully submitted. Request ID: EXP123ABC. Date: 20:30 UTC. https://example.org/private-link", "attachments": 0,
                         "candidates": [sent["ref"]]})
                     storage.save(state)
                 test.assertTrue(js("return document.querySelector('#page').textContent.includes('37 Min.')"))
@@ -173,6 +173,11 @@ def exercise(test, app, auth):
                             visible('.unmatched-mail [data-action="unmatched"]')
                             click('.unmatched-mail [data-action="unmatched"]')
                             visible("#match-mail")
+                            test.assertIn("Dear Example Person", js("return document.querySelector('#modal pre').textContent"))
+                            test.assertIn("20:30 UTC", js("return document.querySelector('#modal pre').textContent"))
+                            test.assertNotIn("[ZAHL]", js("return document.querySelector('#modal pre').textContent"))
+                            test.assertNotIn("private-link", js("return document.querySelector('#modal pre').textContent"))
+                            test.assertTrue(js("return Array.from(document.querySelectorAll('#modal a')).some(a=>a.href.startsWith('https://mail.google.com/') && a.href.includes('EXP123ABC'))"))
                             test.assertEqual(js("return document.querySelector('#match-mail [name=ref]').value"), sent["ref"])
                             click('#match-mail [name=confirm]')
                             click('#match-mail [type=submit]')
