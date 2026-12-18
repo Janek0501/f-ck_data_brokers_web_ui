@@ -2078,7 +2078,13 @@ class BrowserTest(Isolated):
     def test_setup_and_navigation_in_chrome(self):
         from webui.tests.browser_smoke import exercise
         ollama = {"online": True, "models": ["qwen2.5:3b", "qwen2.5:7b"], "loaded_mib": 0}
-        with patch.object(ollama_manager, "detect", return_value=ollama), \
+        catalog = dict(cases.bundled())
+        # Exercise sequential form decisions independently of the size of the real German catalog.
+        for i in range(4):
+            catalog[f"more-example-form-{i}"] = dict(name=f"Example Form {i}", email="",
+                rights_url=f"https://example.org/form/{i}", **VERIFIED_DE)
+        with patch.object(cases, "bundled", return_value=catalog), \
+                patch.object(ollama_manager, "detect", return_value=ollama), \
                 patch.object(ai_resources, "HOST_FILE", storage.home() / "missing.json"), \
                 patch.object(ai_resources, "local_sample", return_value={"available_mib": 4096, "cpu_percent": 20}):
             exercise(self, app, AUTH)

@@ -95,7 +95,8 @@ def exercise(test, app, auth):
                 test.assertEqual(js("return document.querySelector('[name=min_local_mib]').value"), "6656")
                 test.assertEqual(js("return document.querySelector('[name=fallback] option:last-child').value"), "qwen2.5:3b")
                 click("[name=night_only]")
-                js("document.querySelector('[name=context]').value=12000")
+                js("const f=document.querySelector('[name=context]'); f.value=12000;"
+                   "f.dispatchEvent(new Event('change',{bubbles:true}))")
                 click("[data-action=ai-cpu]")
                 test.assertEqual(js("return document.querySelector('[name=timeout_seconds]').value"), "600")
                 test.assertEqual(js("return document.querySelector('[name=context]').value"), "4096")

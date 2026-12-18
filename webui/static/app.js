@@ -820,7 +820,7 @@ document.addEventListener("change",e=>{
   if(e.target.name==="model"&&managed(f)&&Object.hasOwn(D.ai_catalog,f.model.value)) return applyModel(f.model.value);
   syncAI();
   if(["enabled","provider","endpoint"].includes(e.target.name)) initAI();
-  else if(["guard","min_local_mib","min_host_mib","max_cpu","model"].includes(e.target.name))
+  else if(["guard","min_local_mib","min_host_mib","max_cpu","model","context","timeout_seconds"].includes(e.target.name))
     showResources().catch(e=>toast(e.message,true));
 });
 for(const k of ["menu","close","reload"]) $("#"+k).innerHTML=icon(k);

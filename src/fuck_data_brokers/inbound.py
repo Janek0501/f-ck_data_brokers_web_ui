@@ -338,8 +338,10 @@ def inbox(state, password=None, connect=imaplib.IMAP4_SSL, missing=None, gmail=N
                     raise errors.Oops('IMAP search failed.')
                 numbers = (found_ids[0] or b'').split() if status == 'OK' and found_ids else []
                 wanted = []
+                header_query = ('(INTERNALDATE BODY.PEEK[HEADER.FIELDS (FROM SUBJECT MESSAGE-ID IN-REPLY-TO REFERENCES)])'
+                                if gmail else '(INTERNALDATE BODY.PEEK[HEADER.FIELDS (FROM SUBJECT MESSAGE-ID)])')
                 for start in range(0, len(numbers), 500):
-                    status, headers = box.fetch(b','.join(numbers[start:start + 500]), '(INTERNALDATE BODY.PEEK[HEADER.FIELDS (FROM SUBJECT MESSAGE-ID IN-REPLY-TO REFERENCES)])')
+                    status, headers = box.fetch(b','.join(numbers[start:start + 500]), header_query)
                     if gmail and (status != 'OK' or not any(isinstance(item, tuple) for item in headers)):
                         raise errors.Oops('IMAP headers unavailable.')
                     for item in headers:

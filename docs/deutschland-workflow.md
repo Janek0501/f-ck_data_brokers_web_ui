@@ -3,14 +3,26 @@
 ## Aktualisieren und starten
 
 Im bestehenden CT als root die getestete Commit-ID festlegen und den vorhandenen
-Updater aufrufen. Der Installer sichert die verschlüsselten Daten, behält den
+Installer aus dem neuen Stand starten (der alte Updater kennt die neuen Dienste noch nicht). Der Installer sichert die verschlüsselten Daten, behält den
 Schlüssel, die Historie und die Ollama-Konfiguration, trennt die Hintergrunddienste
 und migriert bestehende Zeitpläne auf Einzelfreigabe.
 
 ```bash
-FDB_COMMIT=<getestete-commit-id> privacy-desk-update
+(
+  set -e
+  REV="GETESTETE_COMMIT_ID"
+  BRANCH=feature/privacy-desk-mail-automation
+  installer=$(mktemp)
+  trap 'rm -f "$installer"' EXIT
+  git -C /opt/privacy-desk fetch --depth=1 origin "$BRANCH"
+  test "$(git -C /opt/privacy-desk rev-parse FETCH_HEAD)" = "$REV"
+  git -C /opt/privacy-desk show "$REV:deploy/proxmox/install-in-ct.sh" > "$installer"
+  FDB_BRANCH="$BRANCH" FDB_COMMIT="$REV" bash "$installer"
+)
 systemctl list-timers 'privacy-desk-*'
 ```
+
+Spätere Aktualisierungen können wieder über den installierten `privacy-desk-update` erfolgen.
 
 Danach in der Weboberfläche „E-Mails freigeben“ öffnen und bei Bedarf
 „Vorbereitung aktivieren“ sowie „Vorbereitung jetzt starten“ wählen.
