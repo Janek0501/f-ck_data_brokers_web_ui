@@ -86,6 +86,16 @@ class WebApiTests(Isolated):
         response = client.post("/api/tools/fdb_form_problem", auth=AUTH, json={"arguments": {"ref": "req-12345678", "reason": "broken"}})
         self.assertEqual(response.status_code, 404)
 
+    def test_cli_catalog_and_mail_settings_do_not_bypass_web_approval(self):
+        from fuck_data_brokers import mailsettings, errors
+        state = storage.load()
+        with patch.object(roster, "outdated", return_value=True), patch.object(roster, "load_brokers", side_effect=AssertionError):
+            self.assertIs(roster.keep_current(state), state)
+        self.assertEqual(mailsettings.load(), {})
+        with self.assertRaises(errors.Oops):
+            mailsettings.save({"transport": "gmail"})
+        self.assertFalse((storage.home() / "mail.json").exists())
+
     def test_required_fields_are_validated(self):
         response = client.post("/api/tools/fdb_setup", auth=AUTH, json={"arguments": {}})
         self.assertEqual(response.status_code, 422)

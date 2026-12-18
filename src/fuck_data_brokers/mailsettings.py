@@ -18,6 +18,8 @@ CERT_HELP = ('Could not verify the mail server certificate. Check the server nam
 
 
 def load(profile=None):
+    if storage.codec:
+        return {}  # Privacy Desk has its own encrypted Gmail configuration.
     path = storage.record_file('mail.json')
     if not path.exists():
         return {}
@@ -47,6 +49,8 @@ def load(profile=None):
 
 
 def save(settings, credential=None):
+    if storage.codec:
+        raise errors.Oops('Configure the mailbox in Privacy Desk, not in CLI mail settings.')
     old = load()
     path = storage.record_file('mail.json')
     if not settings:

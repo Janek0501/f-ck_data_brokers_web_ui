@@ -28,11 +28,19 @@ app.mount("/static", StaticFiles(directory=STATIC), name="static")
 SEND_TOOL = "fdb_send"
 # New CLI actions must be reviewed for the Web UI separately. In particular
 # fdb_form_problem can queue a CLI follow-up outside our case approval workflow.
+WEB_TOOL_NAMES = frozenset({
+    "fdb_status", "fdb_setup", "fdb_import_brokers", "fdb_add_broker", "fdb_find_brokers",
+    "fdb_skip_brokers", "fdb_write_letters", "fdb_forms", "fdb_check_form",
+    "fdb_form_demands_id", "fdb_send", "fdb_mark_sent", "fdb_check_inbox",
+    "fdb_read_reply", "fdb_routine", "fdb_teach", "fdb_more", "fdb_apps",
+    "fdb_business", "fdb_chase",
+})
+
 def web_tools():
     for name, description, fields, required in mcp_server.TOOLS:
-        if name == "fdb_form_problem":
+        if name not in WEB_TOOL_NAMES:
             continue
-        yield name, description, {k: v for k, v in fields.items() if k != "accept_warning"}, required
+        yield name, description, {k: v for k, v in fields.items() if k != "accept_warning" and not (name == "fdb_apps" and k == "on")}, required
 
 
 class ToolRequest(BaseModel):

@@ -92,6 +92,11 @@ def keep_current(state):
     """Issue 104: your copy of the list is what letters are written from and sent to, and only "brokers" and "auto" used
     to bring it up to date. Someone who updated the tool and went on with "letters" and "send" kept writing to addresses
     the new lists had found dead. Now the copy is brought up to date first, whenever outdated() says so."""
+    from . import storage
+    # The Web UI owns the catalog refresh and must not silently change contacts
+    # while processing a read-only action or an approved draft.
+    if storage.codec:
+        return state
     if outdated(state):
         try:
             load_brokers(state)
