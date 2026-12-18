@@ -174,11 +174,12 @@ def record(state, item):
     prior_kind = r.get("category")
     number = ""
     if text:
+        original_text = text
         text = replies.without_our_words(text, replies.our_letters(state, r))
         kind = categorize(text, state.get("learned", ())) if len(text) <= 12000 else "unclear"
         if len(set(re.findall(r"req-[0-9a-f]{8}", text.lower())) - {ref}):
             kind = "unclear"
-        number = replies.their_ref(text, text)
+        number = replies.their_ref(original_text, text)
     if item.get("candidate_kind"):
         # Classification was made before masking. Never close an account from
         # an excerpt merely because the owner associated it with a case.
@@ -188,7 +189,10 @@ def record(state, item):
         number = item.get("external_id") or ""
     if number:
         r.setdefault("their_ref", number)
-        r["their_refs"] = list(dict.fromkeys([r["their_ref"], *r.get("their_refs", []), number]))[-20:]
+        identifiers = {}
+        for value in [r["their_ref"], *r.get("their_refs", []), number]:
+            identifiers.setdefault(value.casefold(), value)
+        r["their_refs"] = list(identifiers.values())[-20:]
     document = item.get("document")
     if document:
         # Files may contain a data copy. Never treat attachment content as proof of deletion.

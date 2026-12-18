@@ -284,8 +284,9 @@ class MailDiscoveryTests(Isolated):
         self.assertFalse(cases.candidate_blocks(self.state, self.r))
 
     def test_known_ticket_only_matches_unique_authenticated_broker(self):
-        self.r["their_ref"] = "EXT987ABC"
-        self.r["their_refs"] = ["EXT987ABC"]
+        self.assertEqual(cases.record(self.state, {"ref": self.r["ref"], "kind": "review",
+            "text": "Request ID: EXT987ABC\nWe received your request."}), "received")
+        self.assertEqual(self.r["their_ref"], "EXT987ABC")
         subject = "(Request ID: EXT987ABC) Your Privacy Request"
         verified = self.mail(subject, "Your request has been successfully submitted.", "good")
         spoof = self.mail(subject, "Your information has been deleted.", "spoof", authenticated=False)
