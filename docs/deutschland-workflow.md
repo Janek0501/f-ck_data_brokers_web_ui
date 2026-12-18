@@ -1,0 +1,117 @@
+# Privacy Desk – Deutschland-Workflow
+
+## Aktualisieren und starten
+
+Im bestehenden CT als root die getestete Commit-ID festlegen und den vorhandenen
+Updater aufrufen. Der Installer sichert die verschlüsselten Daten, behält den
+Schlüssel, die Historie und die Ollama-Konfiguration, trennt die Hintergrunddienste
+und migriert bestehende Zeitpläne auf Einzelfreigabe.
+
+```bash
+FDB_COMMIT=<getestete-commit-id> privacy-desk-update
+systemctl list-timers 'privacy-desk-*'
+```
+
+Danach in der Weboberfläche „E-Mails freigeben“ öffnen und bei Bedarf
+„Vorbereitung aktivieren“ sowie „Vorbereitung jetzt starten“ wählen.
+Die bisherige 20er-Wochengrenze bleibt erhalten, wenn sie bisher so eingestellt war.
+Kein automatischer Versand ist erforderlich. Das Passwort, die Kontoauswahl und
+die Modellressourcen bleiben erhalten. Nur freigegebene lokale Modelle werden
+als Fallback eingesetzt. Für 8 GiB CT-RAM zunächst 4096 Kontext, 600 Sekunden und
+Qwen2.5 3B einsetzen; größere Modelle nur bei ausreichender PVE-Reserve.
+
+## Deutschland-Auswahl
+
+Die US-Register und anderen Länder bleiben zur Information und für bestehende
+Historie enthalten. Für neue deutsche Web-Anfragen sind positiv dokumentierter
+Marktbezug, offizieller Kontakt, Nachweis und Prüfdatum erforderlich.
+Datenbroker werden von B2B-Anbietern, Auskunfteien und Werbetracking getrennt.
+Bei Auskunfteien und Tracking sind die offiziellen individuellen Rechte-Seiten
+verlinkt; kein standardmäßiger Löschversand. Ein Treffer wird nie vorausgesetzt.
+Der bisherige CLI-Modus für andere Rechtsräume bleibt eigenständig.
+
+Die Daten werden mit den Repository-Releases versioniert. Wöchentliche Läufe
+übernehmen neue geprüfte Einträge lokal ohne US-Registry-Netzabruf. Bei abweichenden
+Kontakten bleiben alte Daten erhalten; nur ein ausdrücklich bestätigter offizieller
+Kontakt darf für noch nicht verschickte Fälle übernommen werden. Nach einem Jahr
+ohne erneute inhaltliche Überprüfung wird ein Kontakt für neue E-Mails gesperrt.
+Eine erreichbare Webseite allein ist keine neue inhaltliche Bestätigung. Neue
+Kontakte müssen anhand ihrer offiziellen Datenschutzseite redaktionell geprüft
+werden; die KI darf keine Kontaktdaten erfinden.
+
+Alte unversandte Entwürfe ohne Deutschlandbezug bleiben erhalten und zählen nicht
+gegen neue Entwürfe. Versendete Fälle werden weiterhin empfangen und dokumentiert.
+Bekannte persönliche Kennungen nur gezielt über die separate Auswahl ergänzen.
+Auch eine negative Antwort bedeutet bei unpassenden Suchkennungen nicht, dass
+der Anbieter sicher keine anderen Daten besitzt.
+
+## Fallbearbeitung
+
+- Eindeutige bestätigte Antworten und Empfangsbestätigungen werden nach den
+  vorhandenen Vertrauensregeln eingeordnet. Löschbestätigungen sind Angaben des
+  Unternehmens und kein unabhängiger Löschbeweis.
+- Für Identitätsnachweise, notwendige Zusatzdaten, Ablehnungen und Fristfragen
+  erzeugt die Anwendung sichere feste Rückfragen. Unklare Antworten gehen zur
+  lokalen KI, mit begrenzten Wiederholungsversuchen und optionalem kleinerem Modell.
+- Jede versandfertige Nachricht enthält den exakten Text, Empfänger und Betreff.
+  Vor dem Versand erfolgt ein neuer Postfachabruf; Änderungen machen die Freigabe
+  ungültig. Ein unklarer SMTP-Status wird nur bei positiver, exakter Bestätigung
+  durch den Gmail-Gesendet-Ordner automatisch aufgelöst.
+- Gmail-Ordner werden über die offiziellen SPECIAL-USE-Flags ermittelt, damit auch
+  archivierte Antworten berücksichtigt werden. Nachrichten bleiben unverändert.
+  Nachrichten mit passender Thread-Referenz müssen weiterhin die Absenderprüfung
+  bestehen.
+- Kleine, nicht verschlüsselte Text-PDFs aus verifizierten Nachrichten werden lokal
+  in einem zeit- und speicherbegrenzten Prozess extrahiert. MIME-Nachrichten sind
+  auf 2 MiB begrenzt, PDFs auf 1 MiB und 10 Seiten. Keine OCR, keine Passwortumgehung.
+  Originale bleiben im Postfach, im Fall gibt es nur begrenzte maskierte Auszüge
+  und einen Hinweis. PDF-Text ist keine Bestätigung der Löschung.
+- Erwähnte bekannte Anbieter werden als Hinweise angezeigt, nie als Beweis der
+  Weitergabe. Beschwerden nach Art. 77 werden lediglich als lokale Entwürfe
+  vorbereitet, mit Link zur Prüfung der Zuständigkeit beim BayLDA.
+
+## Systeme und Sicherungen
+
+Die Automation, KI und Monitoring laufen in getrennten systemd-Timern. Die
+Mailabfrage wartet nicht auf laufende Inferenz. Temporäre Sperrkonflikte werden
+beim nächsten Lauf erneut versucht. Ein weiterer Timer erzeugt täglich einen
+authentifiziert verschlüsselten Snapshot unter
+`/var/lib/privacy-desk-backups` (14 tägliche Stände). Dieser enthält nur die
+dauerhaften Zustands- und Konfigurationsdateien, nicht den externen Schlüssel.
+Der Installer erstellt weiterhin vor jedem Update eine vollständige
+verschlüsselte Datensicherung. Separates Backup des Schlüssels und ein regelmäßiger
+Wiederherstellungstest auf einer Test-CT bleiben notwendig.
+
+## Home Assistant (optional)
+
+Der Installer erzeugt einen eigenen read-only Bearer-Token in
+`/etc/privacy-desk.env` (`FDB_STATUS_TOKEN`). Token ausschließlich lokal in
+Home Assistant Secrets speichern. Niemals ins Terminalprotokoll eines Chats
+kopieren. Die ausschließliche Status-API gibt Zahlen und keine E-Mails, Namen,
+Empfänger, Zugangsdaten oder Textinhalte zurück. HTTPS-Zertifikat des CT in
+Home Assistant vertrauen, TLS-Prüfung nicht deaktivieren.
+
+Beispiel für `configuration.yaml`:
+
+```yaml
+rest:
+  - resource: https://privacy-desk.example.org:8443/api/ha/status
+    scan_interval: 60
+    verify_ssl: true
+    headers:
+      Authorization: !secret privacy_desk_status_header
+    sensor:
+      - name: Privacy Desk Freigaben
+        value_template: "{{ value_json.approvals }}"
+        json_attributes:
+          - tasks
+          - held
+          - waiting
+          - timer
+          - ai_failed
+```
+
+In `secrets.yaml` den vollständigen Header `Bearer <Token>` unter
+`privacy_desk_status_header` ablegen. In einer Home-Assistant-Automation
+bei einem Anstieg des Sensors über null eine Benachrichtigung ohne Falldaten
+auslösen. Die Beispieladresse an die eigene TLS-Konfiguration anpassen.

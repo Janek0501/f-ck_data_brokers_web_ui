@@ -10,7 +10,7 @@ import secrets
 import smtplib
 import unicodedata
 from copy import deepcopy
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from email.utils import formatdate
 from functools import lru_cache
 from zoneinfo import ZoneInfo
@@ -68,14 +68,14 @@ def require_id(r):
 def form_ready(state, r):
     # A reply may suggest a form, but can never supply the destination.
     if records.form_waiting(r):
-        return True
+        return not held(state, r)
     if (r.get("category") != "use_form" or not r.get("review") or not r.get("sent_at")
             or r.get("pending") or r.get("draft_reply") or r.get("followup")
             or r["state"] not in ("sent", "acknowledged", "answered") or r["law"] != "gdpr"
             or any(m["ref"] == r["ref"] for m in state.get("mail", []))):
         return False
     url = addresses.form_url(bundled().get(r["broker"], {}))
-    return bool(url and url.startswith("https://") and url == addresses.form_url(state["brokers"][r["broker"]]))
+    return bool(market_ok(state, r["broker"], form=True) and url and url.startswith("https://") and url == addresses.form_url(state["brokers"][r["broker"]]))
 
 
 def attention(r):
@@ -177,16 +177,31 @@ def record(state, item):
         number = replies.their_ref(text, text)
         if number:
             r.setdefault("their_ref", number)
+    document = item.get("document")
+    if document:
+        # Files may contain a data copy. Never treat attachment content as proof of deletion.
+        kind = "document"
+        r["documents"] = {"count": document["count"], "status": document["status"]}
+        text += "\n" + document.get("text", "")
+    if text:
+        mentions = [k for k, b in bundled().items() if k != r["broker"] and k in state["brokers"]
+                    and market_ok(state, k) and len(b["name"]) >= 8 and
+                    re.search(r"(?<!\w)" + re.escape(b["name"]) + r"(?!\w)", text, re.I)]
+        if mentions:
+            r["mentioned"] = sorted(set(r.get("mentioned", [])) | set(mentions))[:30]
     excerpt = local_ai.redact(text, state["profile"]) if text else ""
     if r.get("pending"):
         # A later message must survive the user's decision about an earlier SMTP handoff.
         r["pending"]["new_reply"] = True
-    elif r.pop("supplement", None):
+    elif text or item["kind"] == "manual":
+        if r.pop("supplement", None) or r.pop("draft_reply", None):
+            r["review"] = True
         r.pop("draft_reply", None)
-        r["review"] = True
+        records.clear_mail(state, lambda m: m["ref"] == ref, sent=False)
     r.update(category=kind, excerpt=excerpt)
     r.pop("ai_result", None)
     r.pop("ai_retry", None)
+    r.pop("ai_attempts", None)
     if r.get("pending") or r.get("review") or (r["state"] in replies.SETTLED and kind != r["state"]):
         r["review"] = True
         if r["state"] in replies.SETTLED and not r.get("followup"):
@@ -200,6 +215,7 @@ def record(state, item):
         pass  # A repeat confirmation must not reset a verification or the original date.
     elif kind == "received" and r["state"] in ("sent", "acknowledged"):
         r["state"] = "acknowledged"
+        r.setdefault("acknowledged_at", clock.now())
     else:
         r["review"] = True
     records.log(r, "Antwort erfasst (" + kind + ").")
@@ -212,6 +228,14 @@ def record(state, item):
 def poll(cfg, state):
     _, value = control.credentials(cfg, state)
     # Keep seen IDs and matched replies in the same commit, even on reconnect.
+    if any(r.get("pending") for r in state["requests"].values()):
+        try:
+            found = inbound.sent_handoffs(state, value, control.imap)
+        except Exception:
+            # Absence / unavailable search is never a negative delivery confirmation.
+            found = []
+        for ref in found:
+            finish(state, state["requests"][ref], cfg["schedule"])
     copy = deepcopy(state)
     missing = []
     items = inbound.inbox(copy, password=value, missing=missing, gmail=control.imap)
@@ -238,15 +262,51 @@ def first_count(state, plan):
 
 @lru_cache(maxsize=1)
 def bundled():
-    return registry.usable(json.loads(registry.BUNDLED_LIST.read_text(encoding="utf-8"))["brokers"])
+    return registry.german_snapshot()
+
+
+def market_ok(state, key, *, form=False):
+    """The shipped verified market and contact are the authority, never a reply or AI."""
+    broker = state["brokers"].get(key, {})
+    official = bundled().get(key, {})
+    if not (registry.germany(official) and official.get("category") in ("broker", "business")
+            and "eu" in broker.get("only", ()) and not key.startswith(("app-", "me-")) and not broker.get("same_as") and not broker.get("unseen")
+            and key not in state.get("skip", []) and tracker.business_ok(state, official, "")):
+        return False
+    try:
+        # A stale review is not refreshed merely by a successful HTTP request.
+        if (datetime.fromtimestamp(clock.now(), ZoneInfo("Europe/Berlin")).date() - date.fromisoformat(official["checked"])).days > 365:
+            return False
+    except (ValueError, KeyError):
+        return False
+    if form:
+        url = addresses.form_url(official)
+        return bool(url and url.startswith("https://") and url == addresses.form_url(broker))
+    return bool(official.get("email") and official["email"] == broker.get("email"))
+
+
+def held(state, r):
+    """Preserve old unsent drafts, but never offer them or count them against the batch."""
+    if r.get("sent_at") or r.get("pending") or r["state"] not in ("draft", "form", "id_wall"):
+        return False
+    if (state.get("profile") or {}).get("place") != "eu":
+        return False
+    return not market_ok(state, r["broker"], form=bool(r.get("via") == "form" or records.form_waiting(r)))
+
+
+def catalog_rank(item):
+    key, b = item
+    verified = bundled().get(key, {})
+    return (0 if "DE" in verified.get("market", []) else 1, bool(b.get("business")), b["name"].casefold())
+
 
 
 def usable(state, key):
     b = state["brokers"][key]
     address = b.get("email", "")
-    return (key not in state.get("skip", []) and not key.startswith(("app-", "me-")) and
+    return (market_ok(state, key) and key not in state.get("skip", []) and not key.startswith(("app-", "me-")) and
             not b.get("same_as") and not b.get("unseen") and tracker.business_ok(state, b, "") and
-            state["profile"]["place"] in b.get("only", ["eu"]) and address and
+            state["profile"]["place"] in b.get("only", ()) and address and
             address == bundled().get(key, {}).get("email") and address == addresses.clean_email(address)
             and addresses.plain_domain(address) not in inbound.SHARED_MAIL
             and address not in {e.lower() for e in person.own_emails(state["profile"])})
@@ -282,7 +342,8 @@ def new_recipients(state, plan, limit):
     asked |= {state["brokers"].get(key, {}).get("same_as") for key in asked}
     taken = {state["brokers"].get(key, {}).get("email") for key in asked}
     candidates = []
-    for key, broker in sorted(state["brokers"].items(), key=lambda pair: pair[1]["name"].lower()):
+    mentioned = {k for r in state["requests"].values() for k in r.get("mentioned", ())}
+    for key, broker in sorted(state["brokers"].items(), key=lambda item: (item[0] not in mentioned, catalog_rank(item))):
         if key in asked or not allowed(state, key, plan) or broker["email"] in taken:
             continue
         candidates.append(key)
@@ -314,14 +375,29 @@ def automatic_items(state, plan, label):
 def prepare(cfg, state):
     plan = cfg["schedule"]
     profile = person.need_profile(state)
+    # Existing automatically generated, never-sent drafts can be safely
+    # reduced to the currently approved minimal letter. Preserve disclosures.
+    if plan.get("approval_only") and profile["place"] == "eu":
+        for r in state["requests"].values():
+            if (r["state"] == "draft" and not r.get("sent_at") and not r.get("pending")
+                    and not r.get("via") and not r.get("disclosure") and not r.get("draft_reply")
+                    and r.get("draft") and minimal_case(state, r) and allowed(state, r["broker"], plan)):
+                subject, body = templates.minimal(r["ref"], profile.get("letter_language"))
+                if (r["subject"], r["body"]) != (subject, body):
+                    r.update(subject=subject, body=body)
+                    records.log(r, "Ungesendeter Standardentwurf auf minimale Angaben reduziert.")
+                r.update(standard=state["brokers"][r["broker"]]["email"], owner=profile["email"].lower())
     room = max(0, plan["weekly_limit"] - first_count(state, plan))
-    waiting = (sum(r["state"] == "draft" and not r.get("via") for r in state["requests"].values())
+    waiting = (sum(r["state"] == "draft" and not r.get("via") and not held(state, r) for r in state["requests"].values())
                if plan.get("approval_only") else len(automatic_items(state, plan, "request")))
     limit = max(0, room - waiting)
     if not limit:
         return 0
     if profile["place"] != "eu" or profile.get("alias_domain") or not (plan["send_automatically"] or plan.get("approval_only")):
-        existing = sum(r["state"] == "draft" and not r.get("via") for r in state["requests"].values())
+        existing = sum(r["state"] == "draft" and not r.get("via") and not held(state, r) for r in state["requests"].values())
+        if profile["place"] == "eu":
+            subset = dict(state, skip=list(set(state["brokers"]) - {k for k in state["brokers"] if market_ok(state, k) and (plan["scope"] == "catalog" or state.get("approved", {}).get(k) == state["brokers"][k].get("email"))}))
+            return len(tracker.prepare(subset, max(0, room - existing)))
         return len(tracker.prepare(state, max(0, room - existing)))
     candidates = new_recipients(state, plan, limit)
     subset = dict(state, skip=list(set(state["brokers"]) - set(candidates)))
@@ -365,7 +441,7 @@ def revision(state, r):
 
 def ai_source(state, r):
     # A proposal is tied to the exact case, current profile and recipient.
-    snapshot = {k: v for k, v in r.items() if k not in ("ai_result", "ai_retry")}
+    snapshot = {k: v for k, v in r.items() if k not in ("ai_result", "ai_retry", "ai_attempts")}
     return revision(state, snapshot)
 
 
@@ -388,7 +464,7 @@ def prepared_ai(state, r):
 
 def approval_message(cfg, state, r):
     """Offer one exact, independently validated email per case, without sending."""
-    if (not control.mail_view(cfg, state)["sender_matches"] or not cfg["mail"].get("verified")
+    if (held(state, r) or not control.mail_view(cfg, state)["sender_matches"] or not cfg["mail"].get("verified")
             or cfg["mail"].get("error") or r.get("pending") or r.get("followup")
             or r.get("last_delivery", 0) > clock.now() - 60):
         return None
@@ -398,8 +474,12 @@ def approval_message(cfg, state, r):
         kind, label, body = "request", "request", r["body"]
     elif r.get("draft_reply"):
         kind, label, body = "reply", "reply", r["draft_reply"]
+    elif not form_ready(state, r) and r.get("review") and r.get("category") in ("wants_id", "wants_details", "retention", "refused", "use_form", "extension") and suggestion(r, state["profile"].get("letter_language")):
+        kind, label, body = "reply", "reply", suggestion(r, state["profile"].get("letter_language"))
     elif prepared_ai(state, r):
         kind, label, body = "ai", "reply", prepared_ai(state, r)
+    elif r.get("review") and r.get("ai_attempts", 0) >= 3 and r.get("category") == "unclear" and suggestion(r, state["profile"].get("letter_language")):
+        kind, label, body = "reply", "reply", suggestion(r, state["profile"].get("letter_language"))
     elif cfg["schedule"]["reminders"] and cfg["schedule"]["reminder_limit"] and eligible(state, r, "reminder"):
         kind, label, body = "reminder", "reminder", None
     else:
@@ -454,6 +534,8 @@ def delivery_content(cfg, state, r, label, body=None, *, approve_ai=False):
             not addresses.plain_domain(address) or broker.get("unseen") or r["broker"] in state.get("skip", [])
             or r.get("owner", sender) != sender or r["state"] in replies.SETTLED or records.form_waiting(r)):
         raise Problem("Empfänger oder Status ungeeignet. Bitte den Vorgang manuell prüfen.")
+    if state["profile"].get("place") == "eu" and not market_ok(state, r["broker"]):
+        raise Problem("Empfänger für Deutschland nicht belegt oder Kontakt geändert. Kein Versand.")
     if label == "request" and (r["state"] != "draft" or r.get("sent_at")):
         raise Problem("Diese Anfrage wurde bereits verschickt.")
     if label == "request" and first_count(state, plan) >= plan["weekly_limit"]:
@@ -497,6 +579,11 @@ def deliver(server, cfg, state, r, label, body=None, *, approve_ai=False):
     sender, address = content["from"], content["to"]
     message = outbound.make_email({"email": sender}, address, content["subject"], content["body"])
     message["Date"] = formatdate()
+    if label != "request" and r.get("sent_ids"):
+        previous = r["sent_ids"][-1]
+        if re.fullmatch(r"<[^<>\s]+@[^<>\s]+>", previous):
+            message["In-Reply-To"] = previous
+            message["References"] = previous
     message["Message-ID"] = "<" + secrets.token_hex(18) + "@" + sender.split("@")[1] + ">"
     r["pending"] = {"label": label, "at": clock.now(), "id": str(message["Message-ID"])}
     persist(state)

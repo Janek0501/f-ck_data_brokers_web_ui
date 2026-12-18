@@ -32,7 +32,7 @@ const words = {cancelled:t("Beendet","Stopped"),retention:t("Aufbewahrungspflich
   refused:t("Abgelehnt","Refused"), bounced:t("Unzustellbar","Undeliverable"), done:t("Löschung gemeldet","Erasure reported"), no_record:t("Kein Eintrag","No record"), form:t("Formular","Form"),
   id_wall:t("Ausweis gefordert","ID requested"), received:t("Eingang bestätigt","Receipt confirmed"), moved:t("Neue Adresse","New address"), click_link:t("Link prüfen","Check link"),
   wants_id:t("Identitätsnachweis","Identity verification"), wants_details:t("Weitere Daten","More details"), extension:t("Fristverlängerung","Deadline extended"), use_form:t("Formular","Form"),
-  unclear:t("Unklar","Unclear"), stranger:t("Absender prüfen","Check sender"), unconfirmed:t("Unbestätigt","Unconfirmed"), unreadable:t("Nicht lesbar","Unreadable"), delayed:t("Zustellung verzögert","Delivery delayed"),
+  document:t("Datenkopie/Anhang prüfen","Review document"),unclear:t("Unklar","Unclear"), stranger:t("Absender prüfen","Check sender"), unconfirmed:t("Unbestätigt","Unconfirmed"), unreadable:t("Nicht lesbar","Unreadable"), delayed:t("Zustellung verzögert","Delivery delayed"),
   daily:t("Fristen prüfen","Check deadlines"), weekly:t("Neue Anfragen","New requests"), inbox:t("Postfach prüfen","Check inbox"), refresh:t("Brokerliste aktualisieren","Refresh broker list"), all:t("Gesamtlauf","Full run")};
 const days = [t("Montag","Monday"),t("Dienstag","Tuesday"),t("Mittwoch","Wednesday"),t("Donnerstag","Thursday"),t("Freitag","Friday"),t("Samstag","Saturday"),t("Sonntag","Sunday")];
 const labels = Object.assign({}, {
@@ -115,7 +115,7 @@ function scheduleLine(key) {
   return line(words[key],s.next[key]?date(s.next[key]):t("Pausiert","Paused"));
 }
 function overview(){
-  const c=D.counts,s=D.schedule, resolved=c.deleted+c.empty, all=D.rows.filter(r=>!r.followup&&r.state!=="cancelled").length;
+  const c=D.counts,s=D.schedule, resolved=c.deleted+c.empty, all=D.rows.filter(r=>!r.followup&&!r.held&&r.state!=="cancelled").length;
   const stats=[[t("Bekannte Broker","Catalog entries"),c.known,"brokers","brokers",""],[t("Kontaktiert","Contacted"),c.contacted,"send","requests","contacted"],
     [t("Löschung gemeldet","Erasure reported"),c.deleted,"check","requests","done"],[t("Offene Anfragen","Open requests"),c.open,"requests","requests","open"]];
   const needs=D.tasks.items.filter(i=>i.source==="case"&&!i.until&&i.kind!=="form").slice(0,5).map(i=>D.rows.find(r=>r.ref===i.ref));
@@ -128,6 +128,7 @@ function overview(){
     (s.last_result.ok===false?note(esc(systemText(s.last_result.summary))+" "+btn(t("Protokoll","Activity log"),"go","activity","","flat"),"alert"):"")+
     `<div class="stats">${stats.map(([label,n,i,to,f])=>`<button class="stat" data-action="go" data-value="${to}/${f}"><span>${icon(i)}${label}</span><strong>${fmt(n)}</strong></button>`).join("")}</div>
     ${card(t("Versandfertige E-Mails","Emails ready to send"),`<p>${fmt(D.approvals.length)} ${t("Nachrichten warten auf deine Freigabe.","messages await your approval.")}</p>`,btn(t("E-Mails prüfen","Review emails"),"go","approvals","send","primary"))}
+    ${c.held?note(fmt(c.held)+" "+t("alte Entwürfe wegen fehlendem Deutschlandbezug zurückgestellt. Verlauf bleibt erhalten.","old drafts held due to missing German-market evidence. History preserved.")+btn(t("Ansehen","View"),"go","requests/held","right","flat")):""}
     <div class="columns"><div class="stack">
     ${card(t("Fortschritt","Progress"),`<div class="meter"><strong>${progress} %</strong><span>${fmt(resolved)} ${t("von","of")} ${fmt(all)}${t(" Vorgängen abgeschlossen"," cases closed")}</span></div>
       <progress max="100" value="${progress}"></progress><p>${fmt(c.deleted)}${t(" gemeldete Löschungen · "," reported erasures · ")}${fmt(c.empty)}${t(" ohne Eintrag"," with no record")}</p>
@@ -143,6 +144,7 @@ function caseButton(r){
   return `<button class="case" data-action="case" data-value="${esc(r.ref)}"><span>${esc(r.company)}<small>${esc(r.ref)}</small></span>${statePill(r)}${icon("right")}</button>`;
 }
 function statePill(r){
+  if(r.held) return pill(t("Region ungeklärt – gesperrt","Market unverified – blocked"),"amber");
   if(r.disputed) return pill(t("Ergebnis prüfen","Check outcome"),"amber");
   if(r.check_due) return pill(t("Nachprüfung fällig","Recheck due"),"amber");
   if(r.followup) return pill(t("Folgeanfrage","Follow-up"));
@@ -162,7 +164,7 @@ function listPage(){
     activity?[["fail",t("Fehler","Error")],["ok",t("Erfolgreich","Successful")]]:inbox?[["review",t("Zu prüfen","Review")],["done",t("Löschung gemeldet","Erasure reported")]]:
     [["open",t("Offen","Open")],["contacted",t("Kontaktiert","Contacted")],["waiting",t("Warten auf Antwort","Awaiting reply")],["late",t("Überfällig","Overdue")],["draft",t("Entwürfe","Drafts")],["form",t("Formulare","Forms")],["done",t("Löschung gemeldet","Erasure reported")],["review",t("Zu prüfen","Review")]];
   if(broker) filters.push(...Object.entries(groups));
-  if(view==="requests") filters.push(["cancelled",words.cancelled],["empty",t("Kein Eintrag","No record")],["checked",t("Nachgeprüft","Checked")],["check",t("Nachprüfung fällig","Recheck due")],["reminded",t("Erinnert","Reminded")],["pending",t("Zustellung ungeklärt","Delivery uncertain")],["returned",t("Wiedergefunden","Found again")]);
+  if(view==="requests") filters.push(["held",t("Region ungeklärt","Market unverified")],["cancelled",words.cancelled],["empty",t("Kein Eintrag","No record")],["checked",t("Nachgeprüft","Checked")],["check",t("Nachprüfung fällig","Recheck due")],["reminded",t("Erinnert","Reminded")],["pending",t("Zustellung ungeklärt","Delivery uncertain")],["returned",t("Wiedergefunden","Found again")]);
   if(review&&D.ai.enabled) filters.push(["aiReady",t("KI-Vorschlag vorhanden","AI suggestion ready")],["aiWait",t("In der KI-Warteschlange","In AI queue")]);
   return heading(routes[view],descriptions[view],btnRow(actions))+
     (review?livePanel():"")+
@@ -183,8 +185,8 @@ function listRows(){
     const f={mail:!!r.email,form:broker?!r.email:r.form,skip:r.skip,new:!r.refs?.length&&!r.skip,
       aiReady:r.has_ai,aiWait:pendingAI.has(r.ref),empty:r.state==="no_record"&&!r.followup&&!r.disputed,checked:r.verified&&!r.followup,
       check:r.check_due,reminded:r.reminded,pending:r.pending,returned:r.followup,
-      fail:!r.ok,ok:r.ok,review:r.review||r.r?.review,done:inbox?r.kind==="done":r.state==="done"&&!r.followup&&!r.disputed,draft:r.state==="draft",
-      contacted:r.sent,cancelled:r.state==="cancelled",open:r.state!=="cancelled"&&(!r.settled||r.disputed),waiting:["sent","acknowledged","answered"].includes(r.state),late:r.overdue};
+      fail:!r.ok,ok:r.ok,review:r.review||r.r?.review,done:inbox?r.kind==="done":r.state==="done"&&!r.followup&&!r.disputed,draft:r.state==="draft",held:r.held,credit:r.channel==="credit",
+      contacted:r.sent,cancelled:r.state==="cancelled",open:!r.held&&r.state!=="cancelled"&&(!r.settled||r.disputed),waiting:["sent","acknowledged","answered"].includes(r.state),late:r.overdue};
     const text=[r.ref,r.name,r.email,r.url,r.company,r.r?.company,r.summary,r.action,r.theirs,r.excerpt,words[r.kind]].join(" ");
     return (!filter||f[filter]||broker&&r.channel===filter)&&text.toLowerCase().includes(query.toLowerCase().trim());
   });
@@ -194,8 +196,8 @@ function listRows(){
     inbox?[t("Eingang","Received"),t("Broker","Broker"),t("Einordnung","Category"),t("Vorgang","Case")]:[t("Datenbroker","Data brokers"),"Status",t("Gesendet","Sent"),t("Antwort bis","Reply due")];
   function cells(r){
     const refLink=ref=>btn(ref,"case",ref,"","flat");
-    if (broker) return [`<b>${esc(r.name)}</b><small>${esc(r.source)}</small>`,esc(r.email||"")+(r.url?link(t("Website","Website"),r.url):"")||"–",
-      r.refs.map(refLink).join("")||"–",`<small>${groups[r.channel]||""}</small>`+btnRow((r.approved||(D.schedule.scope==="approved"&&["available","approved"].includes(r.channel))?
+    if (broker) return [`<b>${esc(r.name)}</b><small>${esc(r.source)}${r.market?.length?" · "+esc(r.market.join(", ")):""}${r.checked?" · "+esc(r.checked):""}</small>${r.evidence?link(t("Quelle","Source"),r.evidence):""}${r.contact_source?link(t("Datenschutzkontakt","Privacy contact"),r.contact_source):""}`,esc(r.email||"")+(r.url?link(t("Website","Website"),r.url):"")||"–",
+      r.refs.map(refLink).join("")||"–",`<small>${groups[r.channel]||""}</small>`+btnRow((r.catalog_email&&r.catalog_email!==r.email?btn(t("Aktuellen Kontakt prüfen","Review updated contact"),"catalog-contact",r.key,"","flat"):"")+(r.approved||((D.schedule.scope==="approved"||D.schedule.approval_only)&&["available","approved"].includes(r.channel))?
       btn(r.approved?t("Widerrufen","Revoke"):t("Freigeben","Approve"),"approve",r.key,"","flat"):"")+btn(r.skip?t("Aufnehmen","Include"):t("Auslassen","Skip"),"skip",r.key,"",r.skip?"warn":"flat"))];
     if (activity) return [date(r.at),esc(systemText(r.action)),esc(systemText(r.summary))+" "+(r.ref?refLink(r.ref):""),pill(r.ok?"OK":t("Fehler","Error"),r.ok?"green":"amber")];
     if (inbox) return [date(r.at),esc(r.r?.company||"–"),pill(words[r.kind]||r.kind,r.r?.review?"amber":"")+
@@ -453,6 +455,10 @@ function caseDialog(r){
     line(t("Empfänger","Recipient"),esc(r.to||t("Kein E-Mail-Kontakt","No email contact")))+line(t("Antwort bis (geschätzt)","Estimated reply deadline"),date(r.due))+
     (r.theirs?line(t("Broker-Referenz","Broker reference"),esc(r.theirs)):"")+
     `<details ${!r.sent?"open":""}><summary>${esc(r.subject)}</summary><pre>${esc(r.body)}</pre></details>`;
+  if(r.held) html+=note(t("Dieser alte Entwurf ist gesperrt: Deutschlandbezug oder Datenschutzkontakt nicht belegt.","This historical draft is held: German market or privacy contact unverified."),"alert");
+  if(r.documents) html+=card(t("Anhänge","Attachments"),esc(String(r.documents.count))+" · "+(r.documents.status==="text"?t("Text lokal extrahiert; Original im Postfach.","Text extracted locally; original in mailbox."):t("Nicht vollständig lesbar; Original im Postfach prüfen.","Manual review of original required.")));
+  if(r.related?.length) html+=card(t("Erwähnte Unternehmen prüfen","Review mentioned companies"),r.related.map(x=>line(esc(x.name),btn(t("Datenbroker öffnen","Open broker"),"go","brokers","right","flat"))).join("")+note(t("Erwähnungen sind kein Nachweis einer Datenweitergabe.","Mentions are not proof of data disclosure.")));
+  if(r.complaint) html+=card(t("Beschwerdeentwurf (Art. 77 DSGVO)","Complaint draft (Art. 77 GDPR)"),"<pre>"+esc(r.complaint)+"</pre>"+note(t("Sachverhalt, Zuständigkeit und Belege vor Einreichung prüfen. Kein automatischer Versand.","Verify facts, authority and evidence before submitting. No automatic delivery."))+link(t("BayLDA – zuständige Behörde prüfen","BayLDA – check competent authority"),"https://www.lda.bayern.de/de/beschwerde.html"));
   if(D.approvals.some(m=>m.ref===r.ref)) html+=btnRow(btn(t("Versandfertige E-Mail prüfen","Review ready email"),"approval-preview",r.ref,"send","primary"));
   if(r.disclosure) html+=line(r.sent?t("Im Anschreiben mitgeteilt","Shared in first letter"):t("Für diesen Brief ausgewählt","Selected for this letter"),sharedDetails(r.disclosure));
   for(const entry of r.shared) html+=line(t("Ergänzung versendet","Supplement sent"),sharedDetails(entry));
@@ -471,7 +477,7 @@ function caseDialog(r){
   }else if(!r.sent||r.form){
     html+=(r.can_minimize&&!r.disclosure?note(t("Älterer Entwurf mit abweichendem Text. Für Gmail zuerst durch einen Standardbrief ersetzen.","Older draft with different content. Replace with a standard letter before using Gmail.")+btn(t("Minimieren","Minimize"),"decide","minimal"),"alert"):"")+
       btnRow((r.form && r.form_url?link(t("Formular öffnen","Open form"),r.form_url):"")+decision(t("Extern versendet","Sent externally"),"mark")+
-      (r.form?btn(t("Nachweis gefordert","Proof requested"),"id",r.ref):reviewBtn+(mailReady()&&!r.skipped&&r.mail_safe?decision(t("Einzeln freigeben & senden","Approve and send individually"),"send","primary"):"")));
+      (r.form?btn(t("Nachweis gefordert","Proof requested"),"id",r.ref):reviewBtn+(mailReady()&&!r.skipped&&r.mail_safe&&!D.schedule.approval_only?decision(t("Einzeln freigeben & senden","Approve and send individually"),"send","primary"):"")));
    }else if(r.settled){
     html+=line(t("Ergebnis erfasst","Outcome logged"),date(r.closed))+
       line(t("Selbst nachgeprüft","Checked by you"),date(r.verified))+
@@ -492,7 +498,7 @@ function caseDialog(r){
       (r.ai_result?`<h3>${t("KI-Vorschlag · ","AI suggestion · ")}${r.ai_result.with_excerpt?t("mit maskiertem Auszug","with masked excerpt"):t("nur Statusdaten","status only")}</h3>
       ${r.ai_result.at?`<small>${esc(r.ai_result.model)} · ${date(r.ai_result.at)} · ${t("Angaben und Rechtsgrundlagen prüfen","Verify details and legal references")}</small>`:""}<pre>${esc(r.ai_result.analyse)}</pre><pre>${esc(r.ai_result.entwurf)}</pre>${btn(t("Vorschlag übernehmen","Use suggestion"),"auto-draft")}`:"")+
       `<label>${t("Antwortentwurf","Reply draft")}<textarea maxlength="8000" rows="7" id="draft" placeholder="${t("Antwort prüfen, dann separat speichern …","Review the reply and save it separately …")}">${esc(r.draft)}</textarea></label>`+
-      btnRow((r.suggestion?btn(t("Textvorlage einsetzen","Insert template"),"suggest"):"")+reviewBtn+decision(t("Entwurf speichern","Save draft"),"save")+(r.draft&&r.to&&mailReady()&&!r.skipped&&(D.schedule.custom_replies||r.draft===r.suggestion||r.supplement)?decision(t("Freigeben & senden","Approve and send"),"send","primary"):""))+
+      btnRow((r.suggestion?btn(t("Textvorlage einsetzen","Insert template"),"suggest"):"")+reviewBtn+decision(t("Entwurf speichern","Save draft"),"save")+(!D.schedule.approval_only&&r.draft&&r.to&&mailReady()&&!r.skipped&&(D.schedule.custom_replies||r.draft===r.suggestion||r.supplement)?decision(t("Freigeben & senden","Approve and send"),"send","primary"):""))+
       (!D.schedule.custom_replies?note(t("Schutz aktiv. Versandfertige KI-Antworten werden einzeln im Freigabebereich bestätigt. Eigene bearbeitete Texte bleiben ohne zusätzliche Freigabeeinstellung lokal.","Protection on. Ready AI replies are approved individually in the approval area. Edited custom text stays local unless custom replies are enabled.")):"")+
       t("<small>Nur der gespeicherte Text wird nach deiner Freigabe übermittelt. Keine Anhänge. Platzhalter und Rechtsgrundlagen vor dem Senden prüfen.</small>","<small>Only saved text will be sent after approval. No attachments. Review placeholders and legal references.</small>");
   }
@@ -615,7 +621,7 @@ async function openApproval(ref){
   approvalPreview=m;
   dialog(m.company, line(t("Von","From"),esc(m.from))+line(t("An","To"),esc(m.to))+line(t("Betreff","Subject"),esc(m.subject))+
     (m.kind==="ai"?note(t("KI-Vorschlag. Bitte prüfe Rechtsgrundlagen und persönliche Angaben vor dem Versand.","AI suggestion. Check legal references and personal details before sending."),"alert"):"")+
-    `<pre>${esc(m.body)}</pre>`+(m.assessment?`<details><summary>${t("Warum diese E-Mail?","Why this email?")}</summary><pre>${esc(m.assessment)}</pre></details>`:"")+btnRow(btn(t("Bestätigen & senden","Approve & send"),"approval-send",m.ref,"send","primary"),btn(t("Vorgang öffnen","Open case"),"case",m.ref,"right","flat")));
+    `<p>${t("Empfänger aus geprüfter Deutschland-Auswahl. Versand erst nach Bestätigung.","Recipient from the verified German-market selection. Sending requires confirmation.")}</p><pre>${esc(m.body)}</pre>`+(m.assessment?`<details><summary>${t("Warum diese E-Mail?","Why this email?")}</summary><pre>${esc(m.assessment)}</pre></details>`:"")+btnRow(btn(t("Bestätigen & senden","Approve & send"),"approval-send",m.ref,"send","primary"),btn(t("Vorgang öffnen","Open case"),"case",m.ref,"right","flat")));
 }
 async function sendApproval(ref){
   const m=approvalPreview;
@@ -657,6 +663,13 @@ async function go(target,refresh=false){
 async function action(key,v){
   switch(key){
     case "go": return go(v,true);
+    case "catalog-contact": {
+      const b=brokerList.find(x=>x.key===v);
+      if(!b||!b.catalog_email) return;
+      if(confirm(t("Neuen offiziellen Datenschutzkontakt übernehmen? Kein Versand. ","Use current official privacy contact? No email sent. ")+b.catalog_email)){
+        await api("brokers/contact",{key:b.key,recipient:b.catalog_email,confirm:true}); await reload();
+      } return;
+    }
     case "approval-preview": return openApproval(v);
     case "approval-send": return sendApproval(v);
     case "approval-mode": await api("approvals/mode",{confirm:true}); await reload(); return;

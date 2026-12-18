@@ -1,0 +1,12 @@
+[Unit]
+Description=Privacy Desk Local AI worker
+
+[Timer]
+OnCalendar=*-*-* *:*:00
+OnBootSec=75s
+AccuracySec=15s
+Persistent=true
+Unit=privacy-desk-ai.service
+
+[Install]
+WantedBy=timers.target

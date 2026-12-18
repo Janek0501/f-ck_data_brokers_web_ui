@@ -83,6 +83,19 @@ def health(_: str = Depends(require_auth)):
     return {"ok": True, "app": "privacy-desk"}
 
 
+@app.get("/api/ha/status")
+def ha_status(request: Request):
+    # A dedicated read-only token never authenticates the rest of the app.
+    token = os.environ.get("FDB_STATUS_TOKEN", "")
+    supplied = request.headers.get("authorization", "")
+    if len(token) < 32 or not hmac.compare_digest(supplied.encode(), ("Bearer " + token).encode()):
+        raise HTTPException(401, "Status token required")
+    desk = views.desk()
+    return {"approvals": len(desk["approvals"]), "tasks": desk["tasks"]["active"],
+            "waiting": desk["counts"]["waiting"], "held": desk["counts"]["held"],
+            "timer": desk["system"]["timer"], "ai_failed": desk["ai_queue"]["failed"]}
+
+
 @app.get("/api/tools")
 def tools(_: str = Depends(require_auth)):
     definitions = []
@@ -155,6 +168,10 @@ def run_tool(name: str, request: ToolRequest, _: str = Depends(require_auth)):
             raise Problem("Nur die veröffentlichte Formularseite kann nach Bestätigung geprüft werden.")
     if name == "fdb_check_inbox":
         return {"ok": True, "result": automation.run("inbox")}
+    if name == "fdb_import_brokers" and (storage.load().get("profile") or {}).get("place") == "eu":
+        return {"ok": True, "result": automation.run("refresh", confirm_send=False)}
+    if name == "fdb_routine" and (storage.load().get("profile") or {}).get("place") == "eu":
+        return {"ok": True, "result": automation.run("all", confirm_send=False)}
     if name == "fdb_routine" and request.arguments.get("read_inbox") == "yes":
         if not automation.run("inbox")["ok"]:
             raise Problem("Postfachprüfung fehlgeschlagen.")
@@ -167,6 +184,25 @@ def run_tool(name: str, request: ToolRequest, _: str = Depends(require_auth)):
             raise Problem("Aktion für diese Anfrage nicht möglich.")
         if any(r.get("pending") for r in state["requests"].values()):
             raise Problem("Zuerst den unklaren Versandstatus im betroffenen Vorgang prüfen.")
+        if name == "fdb_write_letters" and (state.get("profile") or {}).get("place") == "eu":
+            limit = int(request.arguments.get("limit", 20))
+            match = request.arguments.get("match", "").casefold()
+            keys = {k for k, b in state["brokers"].items() if cases.market_ok(state, k) and match in b["name"].casefold()}
+            subset = dict(state, skip=list(set(state["brokers"]) - keys))
+            made = tracker.prepare(subset, limit)
+            storage.save(state)
+            letters = [{"ref": r["ref"], "broker": state["brokers"][r["broker"]]["name"], "subject": r["subject"]} for r in made]
+            return {"ok": True, "result": {"written": len(made), "letters": letters}}
+        if name == "fdb_forms" and (state.get("profile") or {}).get("place") == "eu":
+            plan = control.load()["schedule"]
+            plan["form_limit"] = min(plan["form_limit"] if plan["form_limit"] is not None else plan["weekly_limit"], int(request.arguments.get("limit", 10)))
+            match = request.arguments.get("match", "").casefold()
+            subset = dict(state, skip=list(set(state.get("skip", [])) |
+                                           {k for k, b in state["brokers"].items() if match not in b["name"].casefold()}))
+            automation.fill_forms(subset, plan)
+            storage.save(state)
+            return {"ok": True, "result": {"forms": [{"ref": r["ref"], "broker": state["brokers"][r["broker"]]["name"]}
+                    for r in state["requests"].values() if cases.form_ready(state, r)]}}
         if name == "fdb_check_form":
             r = lookup(state, request.arguments["ref"])
             published = addresses.form_url(cases.bundled().get(r["broker"], {}))
@@ -387,6 +423,37 @@ def broker_action(form: BrokerAction):
         cases.log(state, "Broker", "Ausgeschlossen" if form.skip else "Wieder aufgenommen")
         storage.save(state)
     return {"ok": True}
+
+
+class CatalogContact(Input):
+    key: str
+    recipient: str
+    confirm: bool = False
+
+
+@api.post("/brokers/contact")
+def accept_catalog_contact(form: CatalogContact):
+    if not form.confirm:
+        raise Problem("Bitte den aktuellen Katalogkontakt bestätigen.")
+    with control.exclusive():
+        state = storage.load()
+        current = state["brokers"].get(form.key)
+        official = cases.bundled().get(form.key, {})
+        from fuck_data_brokers import registry
+        if not current or not registry.germany(official) or official.get("email") != form.recipient or official.get("category") not in ("broker", "business"):
+            raise Problem("Kontakt nicht mehr aktuell.")
+        if any(r["broker"] == form.key and (r.get("sent_at") or r.get("pending")) for r in state["requests"].values()):
+            raise Problem("Bereits versandte Vorgänge behalten ihren bisherigen Empfänger.")
+        current.update(official)
+        state.get("approved", {}).pop(form.key, None)
+        for r in state["requests"].values():
+            if r["broker"] == form.key and r["state"] == "draft":
+                r.update(standard="", review=True)
+                r.pop("disclosure", None)
+                r.pop("draft_reply", None)
+                r.pop("ai_result", None)
+        storage.save(state)
+        return {"ok": True}
 
 
 @api.post("/brokers/letter")
@@ -641,7 +708,7 @@ def approval_mode(form: ApprovalMode):
         cfg["ai"] = settings.model_copy(update={"automatic": True, "automatic_excerpt": True}).model_dump()
         plan = control.Schedule.model_validate({**cfg["schedule"], "enabled": True,
                                                 "approval_only": True, "send_automatically": False,
-                                                "read_inbox": True})
+                                                "scope": "catalog", "read_inbox": True})
         return automation.configure(cfg, state, plan)
 
 
@@ -670,6 +737,13 @@ def approve_mail(ref: str, form: Approval):
         if not message or not hmac.compare_digest(form.digest, message["digest"]):
             raise Problem("E-Mail oder Vorgang wurde geändert. Bitte erneut prüfen.")
         try:
+            # Fresh inbox preflight invalidates a preview if a new reply arrived.
+            cases.poll(cfg, state)
+            storage.save(state)
+            r = lookup(state, ref)
+            updated = cases.approval_message(cfg, state, r)
+            if not updated or not hmac.compare_digest(form.digest, updated["digest"]):
+                raise Problem("Neue Antwort oder geänderter Vorgang. Bitte E-Mail erneut prüfen.")
             credentials = control.credentials(cfg, state)
             with control.smtp(*credentials) as server:
                 delivered = cases.deliver(server, cfg, state, r, message["label"], message["body"],
@@ -752,7 +826,7 @@ def decide(ref: str, form: Decision):
         elif action == "resume_form" and r["state"] == "id_wall" and not r.get("sent_at"):
             r.update(state="draft", via="form", review=True, standard="")
             r.pop("category", None)
-        elif action == "mark" and (r["state"] in ("draft", "id_wall") or cases.form_ready(state, r)):
+        elif action == "mark" and not cases.held(state, r) and (r["state"] in ("draft", "id_wall") or cases.form_ready(state, r)):
             if r.get("sent_at") and cases.form_ready(state, r):
                 r.update(state="form", via="form", standard="")
                 r.pop("category", None)
@@ -777,6 +851,8 @@ def decide(ref: str, form: Decision):
                 r.pop("supplement", None)
             r.update(draft_reply=form.body, review=True)
         elif action == "send":
+            if cfg["schedule"]["approval_only"]:
+                raise Problem("Bitte die vollständige E-Mail im Freigabebereich bestätigen.")
             initial = r["state"] == "draft" and not r.get("sent_at")
             body = r["body"] if initial else r.get("draft_reply", "")
             if not body or (not initial and (not r.get("sent_at") or form.body != body)):

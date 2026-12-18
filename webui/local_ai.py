@@ -71,7 +71,7 @@ class Settings(Input):
     max_cpu: int = Field(default=70, ge=10, le=100)
     context: int = Field(default=4096, ge=2048, le=32768)
     unload: bool = True
-    timeout_seconds: int = Field(default=180, ge=60, le=900)
+    timeout_seconds: int = Field(default=600, ge=60, le=900)
     fallback: str = Field(default="", max_length=160)
     night_only: bool = False
 

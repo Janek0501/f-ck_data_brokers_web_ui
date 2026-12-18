@@ -33,7 +33,7 @@ class Schedule(Input):
     enabled: bool = False
     scope: Literal["approved", "catalog"] = "approved"
     custom_replies: bool = False
-    approval_only: bool = False
+    approval_only: bool = True
     recheck_days: int = Field(default=90, ge=1, le=2000000)
     defer_days: int = Field(default=7, ge=1, le=2000000)
     batch_minutes: int = Field(default=0, ge=0, le=2147483647)
@@ -48,7 +48,7 @@ class Schedule(Input):
     read_inbox: bool = True
     inbox_minutes: int = Field(default=60, ge=1, le=2147483647)
     daily_time: str = Field(default="08:00", pattern=r"^([01][0-9]|2[0-3]):[0-5][0-9]$")
-    send_automatically: bool = True
+    send_automatically: bool = False
     reminders: bool = True
 
     @field_validator("timezone")
@@ -242,6 +242,26 @@ def migrate():
                 # Legacy activations did not include these disclosure choices.
                 cfg["schedule"].update(enabled=False, scope="approved", custom_replies=False)
                 cfg["migration"] = True
+            if not cfg.get("germany_workflow"):
+                cfg["schedule"].update(approval_only=True, send_automatically=False)
+                if (storage.home() / ".sealed").exists() and cfg["schedule"]["enabled"]:
+                    cfg["schedule"]["scope"] = "catalog"
+                    cfg["prepare_on_upgrade"] = True
+                cfg["germany_workflow"] = True
+                # Only tune the explicitly known managed models. Preserve other providers/guards.
+                from . import local_ai, ollama_manager
+                ai = local_ai.Settings.model_validate(cfg["ai"])
+                if ai.enabled and ai.model in ("qwen2.5:3b", "qwen2.5:7b") and ollama_manager.managed(ai):
+                    ai = ai.model_copy(update={"context": min(ai.context, 4096),
+                                               "timeout_seconds": max(ai.timeout_seconds, 600)})
+                    if ai.automatic and ai.model == "qwen2.5:7b" and not ai.fallback and ai.guard != "off":
+                        try:
+                            if "qwen2.5:3b" in local_ai.models(ai):
+                                ai = ai.model_copy(update={"fallback": "qwen2.5:3b"})
+                        except Problem:
+                            pass  # Existing model remains selected if Ollama is offline.
+                    cfg["ai"] = ai.model_dump()
+                # Existing history is retained. The next batch refreshes the curated catalog.
             save(cfg)
             Vault.migrate_files()
             return
@@ -254,7 +274,7 @@ def migrate():
                 weekday=plan.get("weekday", 6),
                 time=plan.get("time", "%02d:%02d" % (plan.get("hour", 3), plan.get("minute", 15))),
                 timezone=plan.get("timezone", "Europe/Berlin"),
-                read_inbox=plan.get("read_inbox", True), send_automatically=bool(old)
+                read_inbox=plan.get("read_inbox", True), send_automatically=False
             ).model_dump()
             cfg["migration"] = True
             cfg["previous_run"] = plan.get("last_run") or read_json("automation-state.json").get("last_run")

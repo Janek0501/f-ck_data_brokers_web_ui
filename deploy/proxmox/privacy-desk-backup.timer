@@ -1,0 +1,11 @@
+[Unit]
+Description=Privacy Desk daily verified encrypted backup
+
+[Timer]
+OnCalendar=daily
+OnBootSec=5min
+Persistent=true
+Unit=privacy-desk-backup.service
+
+[Install]
+WantedBy=timers.target

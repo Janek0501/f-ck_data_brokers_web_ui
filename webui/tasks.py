@@ -23,7 +23,7 @@ def issue(state, row, plan):
     r = state["requests"][row["ref"]]
     if row["pending"]:
         return "pending"
-    if row["followup"] or row["state"] == "cancelled":
+    if row["followup"] or row["state"] == "cancelled" or row.get("held"):
         return ""
     if row["disputed"]:
         return "disputed"
@@ -58,7 +58,7 @@ def issue(state, row, plan):
     return ""
 
 
-def view(state, rows, plan, channels):
+def view(state, rows, plan, channels, *, ready=()):
     now = clock.now()
     deferred = state.get("deferred", {})
     items = []
@@ -71,6 +71,8 @@ def view(state, rows, plan, channels):
                           until=until if priority and until > now else 0, **fields))
 
     for row in rows:
+        if row["ref"] in ready:
+            continue
         kind = issue(state, row, plan)
         if not kind:
             continue
@@ -88,7 +90,7 @@ def view(state, rows, plan, channels):
     for source, check in watch["checks"].items():
         if watch["settings"].get(source) and not check["ok"]:
             add("monitor", "incomplete", [source, check["at"]], 1, check=source, at=check["at"])
-    for key in ("manual", "forms"):
+    for key in ("forms",):
         if channels.get(key):
             add("catalog", key, [key, channels[key]], 3, total=channels[key])
     for key, entry in state.get("notes", {}).items():

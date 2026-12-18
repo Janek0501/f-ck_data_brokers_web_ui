@@ -189,9 +189,18 @@ def read_message(state, profile, sent, mine, seen, ref, how, raw, fallback=None,
                        and len(message.get_all('From', [])) == 1 and len(message['From'].addresses) == 1
                        and re.search(r'\bdmarc=pass\b[^;]*?\bheader\.from=' + re.escape(addresses.plain_domain(sender))
                                      + r'(?=[;\s]|$)', str(top), re.I)
-                       and set(re.findall(r'req-[a-f0-9]{8}', text.lower())) == {ref})
-            return {'ref': ref, 'kind': 'review' if trusted else 'unconfirmed',
+                       and (set(re.findall(r'req-[a-f0-9]{8}', text.lower())) == {ref} or
+                            (not re.findall(r'req-[a-f0-9]{8}', text.lower()) and
+                             bool({x.lower() for x in sent[ref].get('sent_ids', [])} &
+                                  {x.lower() for x in re.findall(r'<[^<>\s]+>', str(message.get('In-Reply-To', '')) + ' ' + str(message.get('References', '')))}))))
+            item = {'ref': ref, 'kind': 'review' if trusted else 'unconfirmed',
                     'text': text if trusted else ''}
+            if trusted:
+                attachments = [p for p in message.iter_attachments()]
+                if attachments:
+                    from . import documents
+                    item['document'] = documents.extract(attachments)
+            return item
         return replies.read_reply(state, ref, text)
     return {'ref': ref, 'broker': broker['name'], 'kind': 'stranger', 'answer': None, 'meaning': 'A reply came from ' + (sender or 'an unknown address') + ', which is not the broker\'s own address, so I changed nothing. Read it yourself; if it is theirs, paste it with "reply".'}
 
@@ -227,6 +236,67 @@ def imap_folder(name):
     return '"' + wire.replace('\\', '\\\\').replace('"', '\\"') + '"' if re.search(r'[ "\\]', wire) else wire
 
 
+def special_folder(box, flag):
+    """Use only the server-advertised SPECIAL-USE folder, never a guessed localized name."""
+    try:
+        status, rows = box.list()
+        if status != 'OK':
+            return None
+        for row in rows:
+            if not isinstance(row, bytes):
+                continue
+            match = re.fullmatch(rb'\(([^)]*)\) (?:NIL|"[^"]*") (.+)', row)
+            if match and flag.encode().lower() in match[1].lower().split():
+                folder = match[2]
+                # Already IMAP-encoded; allow only one safe quoted or atomic mailbox argument.
+                if re.fullmatch(rb'"[^"\r\n\\]*"|[^"\s\r\n\\(){}]+', folder):
+                    return folder
+    except (AttributeError, TypeError, ValueError, imaplib.IMAP4.error):
+        pass
+    return None
+
+
+def sent_handoffs(state, password, gmail):
+    """Only positive, exact Message-ID / sender / recipient evidence can resolve a pending send."""
+    pending = [r for r in state['requests'].values() if r.get('pending')]
+    if not pending:
+        return []
+    found = []
+    with gmail() as box:
+        username = state['profile']['email']
+        box.login(username, password)
+        folder = special_folder(box, r'\Sent')
+        if not folder or box.select(folder, readonly=True)[0] != 'OK':
+            return []
+        for r in pending:
+            ident = r['pending'].get('id', '')
+            if not re.fullmatch(r'<[^<>\s"\\]+@[^<>\s"\\]+>', ident):
+                continue
+            status, nums = box.uid('SEARCH', None, 'HEADER', 'Message-ID', '"' + ident + '"')
+            if status != 'OK' or not nums or not isinstance(nums[0], bytes):
+                continue
+            for number in nums[0].split()[:10]:
+                if not number.isdigit():
+                    continue
+                status, parts = box.uid('FETCH', number, '(BODY.PEEK[HEADER.FIELDS (FROM TO MESSAGE-ID)])')
+                if status != 'OK':
+                    continue
+                for item in parts:
+                    if not isinstance(item, tuple):
+                        continue
+                    header = email.message_from_bytes(item[1], policy=email.policy.default)
+                    recipient = state['brokers'][r['broker']].get('email', '').lower()
+                    if (str(header.get('Message-ID', '')).strip() == ident and
+                            addresses.sender(header.get('From', '')).lower() == username.lower() and
+                            addresses.sender(header.get('To', '')).lower() == recipient):
+                        found.append(r['ref'])
+                        break
+                if r['ref'] in found:
+                    break
+    return found
+
+
+
 def inbox(state, password=None, connect=imaplib.IMAP4_SSL, missing=None, gmail=None):
     """Read the brokers' replies straight from your own mailbox, the way a mail app does: this computer to your
     provider, nobody in between. It only looks, it changes nothing there, and it asks only for mail about your requests:
@@ -251,9 +321,11 @@ def inbox(state, password=None, connect=imaplib.IMAP4_SSL, missing=None, gmail=N
                 box.login(profile['email'], password)
             else:
                 box.login(os.environ.get('FDB_SMTP_USER') or profile['email'], password or os.environ.get('FDB_SMTP_PASS') or '')
-            for folder in (['INBOX'] if gmail else mail_folders()):
+            all_mail = special_folder(box, r'\All') if gmail else None
+            folders = [all_mail or 'INBOX'] if gmail else mail_folders()
+            for folder in folders:
                 # A folder the server does not have answers NO and is passed over.
-                if box.select(imap_folder(folder), readonly=True)[0] != 'OK':
+                if box.select(folder if isinstance(folder, bytes) else imap_folder(folder), readonly=True)[0] != 'OK':
                     if missing is not None:  # a typo in FDB_IMAP_FOLDERS would otherwise read nothing without a word
                         missing.append(folder)
                     continue
@@ -267,7 +339,7 @@ def inbox(state, password=None, connect=imaplib.IMAP4_SSL, missing=None, gmail=N
                 numbers = (found_ids[0] or b'').split() if status == 'OK' and found_ids else []
                 wanted = []
                 for start in range(0, len(numbers), 500):
-                    status, headers = box.fetch(b','.join(numbers[start:start + 500]), '(INTERNALDATE BODY.PEEK[HEADER.FIELDS (FROM SUBJECT MESSAGE-ID)])')
+                    status, headers = box.fetch(b','.join(numbers[start:start + 500]), '(INTERNALDATE BODY.PEEK[HEADER.FIELDS (FROM SUBJECT MESSAGE-ID IN-REPLY-TO REFERENCES)])')
                     if gmail and (status != 'OK' or not any(isinstance(item, tuple) for item in headers)):
                         raise errors.Oops('IMAP headers unavailable.')
                     for item in headers:
@@ -282,6 +354,11 @@ def inbox(state, password=None, connect=imaplib.IMAP4_SSL, missing=None, gmail=N
                             # then the domain of a broker with an open request that no other open request shares, since many
                             # brokers write back without the reference, from the day before its letter went out.
                             ref = next((r for r in re.findall(r'req-[0-9a-f]{8}', str(head['Subject']).lower()) if r in sent), None)
+                            if not ref and gmail:
+                                ids = {x.lower() for x in re.findall(r'<[^<>\s]+>', str(head.get('In-Reply-To', '')) + ' ' + str(head.get('References', '')))}
+                                matches = [r for r, request in sent.items() if ids & {x.lower() for x in request.get('sent_ids', [])}]
+                                if len(matches) == 1:
+                                    ref = matches[0]
                             refs = [r for r in domains.get(addresses.plain_domain(sender), []) if not arrived or time.mktime(arrived) >= sent[r]['sent_at'] - clock.DAY]
                         except Exception:
                             continue
@@ -292,7 +369,7 @@ def inbox(state, password=None, connect=imaplib.IMAP4_SSL, missing=None, gmail=N
                         elif len(refs) == 1:
                             wanted.append((refs[0], number, 'domain', None))
                 for ref, number, how, fallback in wanted:
-                    query = '(BODY.PEEK[]<0.262144>)' if gmail else '(BODY.PEEK[])'
+                    query = '(BODY.PEEK[]<0.2097152>)' if gmail else '(BODY.PEEK[])'
                     status, parts = box.fetch(number, query)
                     raw = next((item[1] for item in parts if isinstance(item, tuple)), None)
                     if gmail and (status != 'OK' or not raw):
@@ -304,7 +381,7 @@ def inbox(state, password=None, connect=imaplib.IMAP4_SSL, missing=None, gmail=N
                     except Exception as problem:  # one odd message never stops the rest, nor every run after it
                         found = unreadable(state, sent, seen, ref, raw, problem)
                     if found:
-                        if gmail and len(raw) >= 262144:
+                        if gmail and len(raw) >= 2097152:
                             found = {'ref': found['ref'], 'kind': 'unreadable'}
                         out.append(found)
     except imaplib.IMAP4.error as problem:

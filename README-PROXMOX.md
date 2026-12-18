@@ -104,3 +104,7 @@ journalctl -u privacy-desk-automation.service -n 40 --no-pager
 ```
 
 Bei Einschränkungen des Containers die Unit-Fehler prüfen. Erforderliche Ziele sind die HTTPS-Brokerquellen, Gmail über TLS auf 465 und 993 und gegebenenfalls der lokale Modellserver. [Mail, KI, Fristen und Tests](docs/privacy-desk-mail-automation.md)
+
+## Deutschland-Workflow
+
+[Einzelfreigaben, regionale Broker-Auswahl, getrennte Dienste, Sicherungen und Home Assistant](docs/deutschland-workflow.md).

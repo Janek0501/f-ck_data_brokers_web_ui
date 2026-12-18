@@ -11,7 +11,9 @@ from . import ai_live, cases, control, local_ai, ollama_manager
 
 def waiting(state):
     return sorted((r for r in local_ai.open_cases(state)
-                   if r.get("review") and (r.get("category") or cases.overdue(r)) and not r.get("pending")
+                   if r.get("review") and r.get("sent_at") and cases.market_ok(state, r["broker"]) and (r.get("category") or cases.overdue(r)) and not r.get("pending")
+                   and r.get("category") not in ("wants_id", "wants_details", "retention", "refused", "use_form", "extension", "bounced", "stranger", "unconfirmed", "moved", "unreadable", "delayed")
+                   and r.get("ai_attempts", 0) < 3
                    and not cases.current_ai(state, r) and not r.get("draft_reply")),
                   key=lambda r: (r.get("due_at") or 2**48, r.get("sent_at") or 0, r["ref"]))
 
@@ -24,11 +26,21 @@ def active(cfg):
 def summary(cfg, state):
     jobs = waiting(state) if cfg["ai"].get("automatic") and cfg["ai"].get("enabled") else []
     return {"running": bool(active(cfg)), "count": len(jobs), "refs": [r["ref"] for r in jobs],
-            "ready": sum(bool(r.get("ai_result")) for r in local_ai.open_cases(state)),
-            "last": state.get("ai_status")}
+            "ready": sum(bool(cases.prepared_ai(state, r)) for r in local_ai.open_cases(state)),
+            "failed": sum(r.get("ai_attempts", 0) >= 3 for r in local_ai.open_cases(state)), "last": state.get("ai_status")}
 
 
 def process(*, scheduled=False):
+    import fcntl
+    with (storage.home() / "ai-worker.lock").open("a") as lock:
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            return
+        return _process(scheduled=scheduled)
+
+
+def _process(*, scheduled=False):
     cfg = control.load()
     if not active(cfg):
         return
@@ -41,14 +53,34 @@ def process(*, scheduled=False):
     ref = case["ref"]
     before = cases.revision(state, case)
     settings = local_ai.Settings.model_validate(cfg["ai"])
+    if not local_ai.on_device(settings):
+        return
     # Do not keep the global mail lock while waiting for the model.
     try:
         if settings.night_only and datetime.fromtimestamp(clock.now(), ZoneInfo(cfg["schedule"]["timezone"])).hour >= 6:
             raise local_ai.Deferred("KI-Nachtbetrieb wartet auf 00:00 Uhr.")
-        settings = ollama_manager.choose(settings)
+        configured = settings
+        settings = ollama_manager.choose(settings, prefer_small=True) if settings.fallback and case.get("category") != "document" else ollama_manager.choose(settings)
         payload = local_ai.preview(settings, state, case, background=True)["payload"]
         with ai_live.origin("automatic"):
-            answer = local_ai.analyze(settings, payload)
+            try:
+                answer = local_ai.analyze(settings, payload)
+                if answer.get("entwurf") and cases.unsafe_reply(answer["entwurf"], state["profile"]):
+                    raise control.Problem("KI-Entwurf enthält möglicherweise private Angaben.")
+            except local_ai.Deferred:
+                raise
+            except control.Problem:
+                if not configured.fallback:
+                    raise
+                # Only the two explicitly authorised, resource-checked CT models.
+                other = ollama_manager.choose(configured, prefer_small=settings.model != configured.fallback)
+                if other.model == settings.model:
+                    raise
+                settings = other
+                payload = local_ai.preview(settings, state, case, background=True)["payload"]
+                answer = local_ai.analyze(settings, payload)
+                if answer.get("entwurf") and cases.unsafe_reply(answer["entwurf"], state["profile"]):
+                    raise control.Problem("KI-Entwurf enthält möglicherweise private Angaben.")
         with_excerpt = bool(settings.automatic_excerpt and case.get("excerpt"))
         kind = "done"
         message = "Vorschlag mit maskiertem Auszug" if with_excerpt else "Vorschlag aus Status und Kategorie"
@@ -66,12 +98,14 @@ def process(*, scheduled=False):
         previous = state.get("ai_status", {})
         if kind == "done":
             current.pop("ai_retry", None)
+            current.pop("ai_attempts", None)
             current["ai_result"] = {**answer, "at": now, "model": settings.model,
                                     "with_excerpt": with_excerpt, "local": local_ai.on_device(settings),
                                     "source": cases.ai_source(state, current)}
         elif kind == "error":
             # A broken response should not starve other cases.
-            current["ai_retry"] = now + 900
+            current["ai_attempts"] = current.get("ai_attempts", 0) + 1
+            current["ai_retry"] = now + (900, 3600, 14400)[min(current["ai_attempts"] - 1, 2)]
         if kind == "waiting" and previous.get("message") == message and previous.get("ref") == ref:
             return
         state["ai_status"] = {"at": now, "ref": ref, "kind": kind, "message": message}

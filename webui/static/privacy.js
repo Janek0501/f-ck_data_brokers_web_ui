@@ -6,7 +6,9 @@ const groups={
   forms:t("Nur Formular","Form only"),
   manual:t("Kontakt prüfen","Check contact"),
   started:t("Vorgang vorhanden","Case started"),
-  region:t("Anderer Rechtsraum","Other region"),
+  region:t("Deutschlandbezug nicht belegt","German market not verified"),
+  credit:t("Auskunftei – individuelle Auskunft","Credit agency – individual access"),
+  tracking:t("Werbetracking – individuelle Rechte","Advertising tracking – individual rights"),
   excluded:t("Ausgeschlossen","Excluded"),
   platform:t("Plattformen","Platforms")
 };

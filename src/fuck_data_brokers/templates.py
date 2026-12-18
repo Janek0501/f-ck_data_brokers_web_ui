@@ -27,7 +27,8 @@ def minimal(ref, language='en', reminder=False):
                 if reminder else
                 'Bitte prüfen Sie ausschließlich anhand der Absenderadresse dieser Nachricht, ob Sie Daten über mich verarbeiten. '
                 'Soweit die DSGVO anwendbar ist, widerspreche ich der Verarbeitung für Direktwerbung einschließlich des damit verbundenen Profilings nach Art. 21 Abs. 2 DSGVO. '
-                'Bitte löschen Sie meine Daten, soweit die Voraussetzungen des Art. 17 DSGVO erfüllt sind. '
+                'Bei einem Treffer bitte ich nach Art. 15 DSGVO um Auskunft über Datenkategorien, Herkunft, Zwecke und Empfänger sowie um einen sicheren Weg für die Datenkopie. '
+                'Bitte erteilen Sie die Auskunft vor der Löschung und löschen Sie anschließend die Daten, soweit die Voraussetzungen des Art. 17 DSGVO erfüllt sind. '
                 'Bitte verwenden Sie die Adresse nur zur Bearbeitung dieses Antrags und nicht zur Ergänzung von Profilen. '
                 'Bitte bestätigen Sie die Löschung, einen fehlenden Treffer oder die Gründe für eine Ablehnung per Antwort auf diese Nachricht.')
         body = 'Guten Tag,\n\n' + body + '\n\nVielen Dank.'
@@ -37,7 +38,8 @@ def minimal(ref, language='en', reminder=False):
                 if reminder else
                 'Please use only the sender address of this email to check whether you process information about me. '
                 'Where the GDPR applies, I object under Article 21(2) to direct marketing, including related profiling. '
-                'Please erase my personal data where the conditions of Article 17 GDPR are met. '
+                'If there is a match, I request access under Article 15 GDPR, including data categories, sources, purposes and recipients, and a secure way to obtain a copy. '
+                'Please respond to the access request first and then erase my data where the conditions of Article 17 GDPR are met. '
                 'Use the sender address only to handle this request and do not add it to any profile. '
                 'Please reply confirming erasure, no match, or the reasons for any refusal.')
         body = 'Dear privacy team,\n\n' + body + '\n\nThank you.'

@@ -17,6 +17,8 @@ BACK="$BACKUPS/$STAMP"
 SERVICE=privacy-desk
 TIMER=privacy-desk-automation.timer
 WORKER=privacy-desk-automation.service
+BACKGROUND=(privacy-desk-ai.service privacy-desk-monitor.service privacy-desk-backup.service)
+BG_TIMERS=(privacy-desk-ai.timer privacy-desk-monitor.timer privacy-desk-backup.timer)
 
 die() { echo "$*" >&2; exit 1; }
 [[ $EUID == 0 ]] || die "Im Debian-CT als root ausführen."
@@ -31,11 +33,11 @@ value_of() {
   if [[ -f "$1" ]]; then sed -n "s/^$2=//p" "$1" | tail -n 1; fi
 }
 stop_jobs() {
-  for timer in "$TIMER" privacy-desk-weekly.timer; do
+  for timer in "$TIMER" "${BG_TIMERS[@]}" privacy-desk-weekly.timer; do
     if [[ -f "$UNITS/$timer" ]]; then systemctl disable --now "$timer"; fi
   done
   # Let any SMTP handoff finish before taking a consistent snapshot.
-  for unit in "$WORKER" privacy-desk-weekly.service; do
+  for unit in "$WORKER" "${BACKGROUND[@]}" privacy-desk-weekly.service; do
     for ((i=0;i<600;i++)); do
       state="$(systemctl show -p ActiveState --value "$unit" 2>/dev/null || true)"
       [[ "$state" != activating && "$state" != active && "$state" != deactivating ]] && break
@@ -56,7 +58,7 @@ restore_code() {
   stop_jobs
   ln -s "$previous" "$APP.revert.$$"
   mv -Tf "$APP.revert.$$" "$APP"
-  for unit in privacy-desk.service "$WORKER" "$TIMER" privacy-desk-weekly.timer privacy-desk-weekly.service; do
+  for unit in privacy-desk.service "$WORKER" "$TIMER" "${BACKGROUND[@]}" "${BG_TIMERS[@]}" privacy-desk-weekly.timer privacy-desk-weekly.service; do
     if [[ -f "$backup/$unit" ]]; then
       install -m 644 "$backup/$unit" "$UNITS/$unit"
     else
@@ -152,6 +154,9 @@ chmod 600 "$ENV"
 if ! grep -q '^FDB_SECRET_KEY=' "$ENV"; then
   printf '\nFDB_SECRET_KEY=%s\n' "$("$DEPLOY/.venv/bin/python" -c 'from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())')" >> "$ENV"
 fi
+if ! grep -q '^FDB_STATUS_TOKEN=' "$ENV"; then
+  printf '\nFDB_STATUS_TOKEN=%s\n' "$(openssl rand -hex 32)" >> "$ENV"
+fi
 stop_jobs
 archive() {
   FDB_SECRET_KEY="$(value_of "$ENV" FDB_SECRET_KEY)" "$DEPLOY/.venv/bin/python" -I \
@@ -180,7 +185,7 @@ printf 'FDB_REPOSITORY=%s\n' "$REPOSITORY" >>"$META"
   export FDB_SECRET_KEY
   runuser -u privacydesk -p -- "$APP/.venv/bin/python" -m webui.control
 )
-for unit in privacy-desk.service "$WORKER" "$TIMER"; do
+for unit in privacy-desk.service "$WORKER" "$TIMER" "${BACKGROUND[@]}" "${BG_TIMERS[@]}"; do
   install -m 644 "$APP/deploy/proxmox/$unit" "$UNITS/$unit"
 done
 systemctl daemon-reload
@@ -196,9 +201,15 @@ for ((i=0;i<25;i++)); do
   sleep 1
 done
 [[ "$ready" == 1 ]] || recover_install
+# Test a real authenticated state read without putting credentials in process arguments.
+status_token="$(value_of "$ENV" FDB_STATUS_TOKEN)"
+[[ "$status_token" =~ ^[a-f0-9]{64}$ ]] || recover_install
+status_code="$(printf 'header = "Authorization: Bearer %s"\n' "$status_token" | curl -s --config - --noproxy '*' --cacert "$TLS/crt" --max-time 10 -o /dev/null -w '%{http_code}' "https://127.0.0.1:$PORT/api/ha/status" || true)"
+unset status_token
+[[ "$status_code" == 200 ]] || recover_install
 install -m 755 "$APP/deploy/proxmox/install-in-ct.sh" /usr/local/sbin/privacy-desk-update
 install -m 755 "$APP/deploy/proxmox/ai-console.sh" /usr/local/sbin/privacy-desk-live
-systemctl enable --now "$TIMER"
+systemctl enable --now "$TIMER" "${BG_TIMERS[@]}"
 printf '%s\n' "$STAMP" >"$BACKUPS/last"
 trap - ERR
 echo "Privacy Desk $REVISION unter https://${IP:-localhost}:$PORT"

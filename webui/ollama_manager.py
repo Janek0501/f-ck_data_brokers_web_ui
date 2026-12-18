@@ -71,7 +71,7 @@ def validate_fallback(settings, installed):
         raise Problem("Für die Ausweichwahl zwei installierte Katalogmodelle und aktive Lastprüfung verwenden.")
 
 
-def choose(settings):
+def choose(settings, *, prefer_small=False):
     """Only automatic jobs may use an explicitly authorised smaller local model."""
     if not settings.fallback:
         return settings
@@ -83,11 +83,11 @@ def choose(settings):
     if settings.model not in installed:
         raise Problem("Bitte ein verfügbares lokales Modell auswählen.")
     cap = limits()["limit_mib"]
-    for name in (settings.model, settings.fallback):
+    for name in ((settings.fallback,) if prefer_small else (settings.model, settings.fallback)):
         _, ram, host = CATALOG[name]
         if name == settings.model:
             ram, host = max(ram, settings.min_local_mib), max(host, settings.min_host_mib)
-        candidate = settings.model_copy(update=dict(model=name, fallback="", min_local_mib=ram, min_host_mib=host))
+        candidate = settings.model_copy(update=dict(model=name, fallback="", min_local_mib=ram, min_host_mib=host, context=min(settings.context, 4096) if name == settings.fallback else settings.context))
         if not service_blocked(candidate, cap) and ai_resources.inspect(candidate)["ready"]:
             return candidate
     raise local_ai.Deferred("Keines der freigegebenen Modelle hat ausreichend Ressourcen.")

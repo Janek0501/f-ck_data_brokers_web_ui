@@ -136,7 +136,8 @@ def valid(state, r, reply=False):
 
 
 def can_select(state, r):
-    if r["state"] == "cancelled":
+    from . import cases
+    if r["state"] == "cancelled" or not cases.market_ok(state, r["broker"]):
         return False
     p = state.get("profile") or {}
     b = state["brokers"].get(r["broker"], {})
@@ -160,7 +161,7 @@ def review(form):
             raise control.Problem(STALE)
         new = not form.ref
         if new:
-            if plan["scope"] != "approved" or views.channels(state)[form.key] not in ("available", "approved"):
+            if (plan["scope"] != "approved" and not plan["approval_only"]) or views.channels(state)[form.key] not in ("available", "approved"):
                 raise control.Problem("Empfänger nicht für die Automatik geeignet.")
             ref = form.reserved or records.new_ref()
             if not re.fullmatch(r"req-[a-f0-9]{8}", ref) or ref in state["requests"]:
