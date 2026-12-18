@@ -14,7 +14,7 @@ const langButton=document.getElementById("language");
 langButton.textContent=t("EN","DE");
 langButton.addEventListener("click",()=>{
   const next=t("en","de");
-  if(document.querySelector("form")&&!confirm(t("Sprache wechseln? Nicht gespeicherte Änderungen gehen verloren.","Switch languages? Unsaved changes will be lost."))) return;
+  if(document.querySelector("form:not(#login-form)")&&!confirm(t("Sprache wechseln? Nicht gespeicherte Änderungen gehen verloren.","Switch languages? Unsaved changes will be lost."))) return;
   const url=new URL(location.href);
   url.search="";
   try { localStorage.setItem("desk-language",next); }
@@ -22,7 +22,7 @@ langButton.addEventListener("click",()=>{
   if(location.href===url.href) location.reload();
   else location.replace(url.href);
 });
-if(language==="en"){
+if(language==="en" && document.getElementById("page")){
   document.getElementById("page").textContent="Loading local data …";
   document.getElementById("section").textContent="Overview";
   for(const [id,title] of Object.entries({menu:"Open menu",nav:"Main navigation",reload:"Refresh",close:"Close dialog"})){

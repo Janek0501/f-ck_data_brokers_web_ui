@@ -139,7 +139,7 @@ class LoginTests(Isolated):
             r = self.browser.get("/api/health", headers=headers)
             self.assertEqual(r.status_code, 401)
             self.assertNotIn("www-authenticate", r.headers)
-        self.assertEqual(self.login(password="incorrect").status_code, 401)
+        self.assertEqual(self.login(password="wrong").status_code, 401)
         self.assertEqual(self.login(headers={}).status_code, 403)
         self.assertEqual(self.login(headers={"Origin": "https://attacker.example"}).status_code, 403)
         r = self.login()

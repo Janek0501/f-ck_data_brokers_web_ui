@@ -235,6 +235,8 @@ def exercise(test, app, auth):
                 wait(lambda: js("return !document.querySelector('#modal').open"))
                 click('#logout')
                 visible("#login-form")
+                wait(lambda: js("return document.querySelector('#login-title').textContent==='Welcome back'"))
+                test.assertEqual(js("return document.querySelector('#login-submit').textContent"), "Sign in")
                 js("document.querySelector('[name=username]').value=arguments[0];"
                    "document.querySelector('[name=password]').value=arguments[1]", auth[0], auth[1])
                 click("#login-submit")
