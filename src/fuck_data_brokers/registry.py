@@ -157,7 +157,7 @@ def read_more(problems=None):
             name, email = ' '.join(addresses.printable(entry.get('name', '')).split()), addresses.clean_email(entry.get('email'))
             if name_key(name) and (email or addresses.web_address(entry.get('rights_url')) or addresses.web_address(entry.get('website'))) and addresses.web_address(entry.get('evidence')):
                 brokers[prefix + name_key(name).replace(' ', '-')] = {'name': name[:200], 'email': email, 'website': str(entry.get('website') or '')[:300], 'rights_url': str(entry.get('rights_url') or '')[:300], 'source': source,
-                                                                    **{k: addresses.web_address(entry.get(k)) for k in ('delete_url', 'export_url') if addresses.web_address(entry.get(k))}, **({'only': sorted(set(entry['only']) & set(laws.PLACES))} if entry.get('only') else {}), **({'business': True} if entry.get('business') is True else {})}
+                                                                    **{k: addresses.web_address(entry.get(k)) for k in ('delete_url', 'export_url') if addresses.web_address(entry.get(k))}, **({'only': sorted(set(entry['only']) & set(laws.PLACES))} if entry.get('only') else {}), **({'business': True} if entry.get('business') is True else {}), 'evidence': addresses.web_address(entry['evidence']), 'checked': str(entry.get('checked', ''))[:10], 'market': [m for m in entry.get('market', []) if m in ('DE', 'EEA-DE')], 'category': entry.get('category', 'platform' if prefix == 'app-' else 'broker'), 'language': entry.get('language', ''), 'contact_source': addresses.web_address(entry.get('contact_source', ''))}
             elif problems is not None:
                 if not name_key(name):
                     reason = 'it has no name'
@@ -167,6 +167,23 @@ def read_more(problems=None):
                     reason = 'its evidence is not a web address'
                 problems.append(source + ': left out ' + (name or 'an unnamed entry') + ' because ' + reason)
     return brokers
+
+
+def germany(broker):
+    """Positive evidence only; EU law/registry membership alone is not market evidence."""
+    return bool(set(broker.get('market', ())) & {'DE', 'EEA-DE'}
+                and 'eu' in broker.get('only', ())
+                and addresses.web_address(broker.get('evidence', ''))
+                and addresses.web_address(broker.get('contact_source', ''))
+                and re.fullmatch(r'\d{4}-\d{2}-\d{2}', broker.get('checked', '')))
+
+
+def german_snapshot():
+    """Rebuild the curated portion offline, retaining registry history and deduplication."""
+    old = json.loads(BUNDLED_LIST.read_text(encoding='utf-8'))
+    data, _ = gather(old, fetcher=lambda url, known: (None, known))
+    return usable(data['brokers'])
+
 
 
 def gather(old=None, fetcher=None, conditional=True, files=None):
@@ -201,7 +218,7 @@ def gather(old=None, fetcher=None, conditional=True, files=None):
     # The same company registered in two places is written to once. The first source to list it keeps it. A name alone does
     # not make two entries one company: one_company decides, and companies it keeps apart each keep their own letter.
     order, first, aliases = [source['key'] for source in SOURCES] + ['more'], {}, corrections().get('same', {})
-    for key in sorted(brokers, key=lambda k: (order.index(k.split('-')[0]) if k.split('-')[0] in order else len(order), k)):
+    for key in sorted(brokers, key=lambda k: (-1 if germany(brokers[k]) else order.index(k.split('-')[0]) if k.split('-')[0] in order else len(order), k)):
         broker = brokers[key]
         broker.pop('same_as', None)
         name = name_key(broker['name']) or key
@@ -246,10 +263,10 @@ def usable(brokers):
     # An entry that lists no address keeps none: its registry names a page, and that page is the way in.
     dead, found = {a.lower() for a in fixes.get('dead', {})}, fixes.get('found', {})
     listed = lambda key: [(k.split('-')[0], b['email']) for k, b in [(key, brokers[key])] + [(k, b) for k, b in brokers.items() if b.get('same_as') == key] if b.get('email') and b['email'].lower() not in dead]
-    out = {key: {k: designated(listed(key)) if k == 'email' and v else v for k, v in broker.items() if k != 'same_as'} for key, broker in brokers.items() if not broker.get('same_as') and key not in fixes.get('left_out', {})}
+    out = {key: {k: ((v if v.lower() not in dead else "") if germany(broker) else designated(listed(key))) if k == 'email' and v else v for k, v in broker.items() if k != 'same_as'} for key, broker in brokers.items() if not broker.get('same_as') and key not in fixes.get('left_out', {})}
     for key, fix in found.items():
         email, page = addresses.clean_email(fix.get('email')), addresses.web_address(fix.get('rights_url'))
-        if key in out and not out[key].get('email') and (email or page) and email not in dead:
+        if key in out and not germany(out[key]) and not out[key].get('email') and (email or page) and email not in dead:
             out[key].update(**({'email': email} if email else {}), **({'rights_url': page} if page else {}))
     return out
 

@@ -110,7 +110,14 @@ class BrokerListTests(FdbCase):
         shipped = json.loads(registry.MORE_LIST.read_text(encoding='utf-8'))['brokers']
         self.assertTrue(shipped)
         for entry in shipped:
-            self.assertEqual(sorted(set(entry) - {'name', 'email', 'website', 'rights_url', 'evidence', 'checked', 'only', 'business'}), [], entry['name'])
+            self.assertEqual(sorted(set(entry) - {'name', 'email', 'website', 'rights_url', 'evidence', 'checked', 'only', 'business', 'market', 'category', 'language', 'contact_source'}), [], entry['name'])
+            if entry.get('market'):
+                self.assertTrue(registry.germany(entry), entry['name'])
+                self.assertEqual(entry['only'], ['eu'], entry['name'])
+                self.assertLessEqual(set(entry['market']), {'DE', 'EEA-DE'})
+                self.assertIn(entry['category'], ('broker', 'business', 'credit', 'tracking'))
+                self.assertIn(entry['language'], ('de', 'en'))
+                self.assertRegex(entry['contact_source'], r'^https://')
             self.assertRegex(entry['evidence'], r'^https://', entry['name'] + ' says where it was read')
             self.assertTrue(set(entry.get('only', [])) <= set(laws.PLACES), entry['name'])
             if 'us_other' in entry.get('only', []):

@@ -1,0 +1,21 @@
+[Unit]
+Description=Privacy Desk Local AI worker
+Wants=network-online.target
+After=network-online.target
+
+[Service]
+User=privacydesk
+Group=privacydesk
+WorkingDirectory=/opt/privacy-desk
+EnvironmentFile=/etc/privacy-desk.env
+EnvironmentFile=/etc/privacy-desk-release.env
+Environment=PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/fuck_data_brokers
+Type=oneshot
+ExecStart=/opt/privacy-desk/.venv/bin/python -m webui.background ai
+TimeoutStartSec=35min

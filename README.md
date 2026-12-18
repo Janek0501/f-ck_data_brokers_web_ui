@@ -1,10 +1,19 @@
-# Privacy Desk – Proxmox Web UI
+# Privacy Desk für Proxmox LXC
 
-> This repository extends the original [f*ck_data_brokers.py](https://github.com/gary23w/f-ck_data_brokers) project with a self-hosted web interface and Proxmox LXC deployment. The original CLI, broker data, policy and license are retained. The web UI calls the original project's MCP tool implementation rather than reimplementing its business logic.
+Die deutsch- und englischsprachige Weboberfläche ergänzt die ursprüngliche CLI um Gmail, Zeitplanung, Posteingang, Einzelfreigaben und optionale lokale KI. Einrichtung und Betrieb erfolgen direkt im Debian-CT.
 
-**Proxmox installation:** see [README-PROXMOX.md](README-PROXMOX.md).
+- [Datenschutz, Fortschrittsanzeige und Online-Check · Deutsch und Englisch](docs/privacy-check.md)
+- [Installation, HTTPS, Umstieg und Wiederherstellung](README-PROXMOX.md)
+- [Bedienung, Versandregeln, Datenschutz und Tests](docs/privacy-desk-mail-automation.md)
+- [Ollama im CT, optionale Hostmessung und KI-Warteschlange](docs/lokale-ki.md)
 
-**Current status:** first web UI integration and LXC installer committed. Treat as an initial release candidate: test setup, status, broker refresh and draft generation before relying on it. Email sending requires explicit confirmation in the UI.
+Beim ersten Start und bei der Migration älterer Einstellungen bleibt der Versand pausiert. Voreingestellt sind 20 neue EU-Standardanfragen je Kalenderwoche. Unter **Einstellungen → Zeitplan** sind Menge und Intervall frei wählbar. **Meine Aufgaben** führt durch vorbereitete Formulare und lässt dich Vorgänge beenden. Die Automatik verwendet standardmäßig nur einzeln freigegebene Empfänger. Eine Anfrage macht die Absenderadresse sichtbar. Für freie Antworten und KI-Entwürfe sind eine eigene Einstellung und die Einzelfreigabe nötig. **Beim ersten Umstieg den neuen Installer aus dem geprüften Klon direkt ausführen.** Ein früherer Updater kann noch unverschlüsselte Sicherungen erstellen.
+
+**Frühere Adressen** bleiben zunächst lokal im Profil. Bei EU-Brokern wählst du pro Schreiben aus, ob der Empfänger einzelne Adressen oder deinen Namen erfährt. **Meine Aufgaben** sammelt Sonderfälle, Nachprüfungen und Fundhinweise. Die öffentliche Leckliste bleibt von der freiwilligen, kostenpflichtigen HIBP-Adressprüfung getrennt.
+
+[English setup and limitations](docs/privacy-check.md#english-guide) · The web service uses encrypted data and a dedicated directory. Use the new installer directly for the first upgrade. Keep the key separate from the archive and protect old backups.
+
+Die folgenden englischen Abschnitte beschreiben die ursprüngliche Kommandozeile und deren eigene Versandregeln.
 
 ---
 

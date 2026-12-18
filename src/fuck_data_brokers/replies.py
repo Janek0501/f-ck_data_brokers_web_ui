@@ -239,7 +239,7 @@ def their_ref(text, ours=''):
     for match in re.finditer(THEIR_LABEL + '|' + THEIR_STAMP, str(text), re.I):
         number = next(part for part in match.groups() if part).rstrip('-_')
         if (re.search(r'\d', number) and len(number) >= 4 and not re.fullmatch(r'req-[0-9a-f]{8}', number, re.I)
-                and not re.fullmatch(r'\d{1,4}[-_]\d{1,2}[-_]\d{1,4}', number) and (not ours or number.lower() in ours)):
+                and not re.fullmatch(r'\d{1,4}[-_]\d{1,2}[-_]\d{1,4}', number) and (not ours or number.lower() in str(ours).lower())):
             return number
     return ''
 

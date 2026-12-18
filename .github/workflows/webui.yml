@@ -2,7 +2,7 @@ name: Web UI checks
 
 on:
   push:
-    branches: [main]
+    branches: [main, "feature/**"]
   pull_request:
     branches: [main]
 
@@ -22,7 +22,8 @@ jobs:
       - name: Compile Python sources
         run: python -m compileall -q src webui
       - name: Check browser JavaScript syntax
-        run: node --check webui/static/app.js
+        run: |
+          for script in webui/static/*.js; do node --check "$script"; done
       - name: Check deployment shell syntax
         run: |
           bash -n deploy/proxmox/create-ct.sh

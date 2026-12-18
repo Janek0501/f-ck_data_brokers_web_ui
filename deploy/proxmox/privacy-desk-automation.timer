@@ -1,0 +1,12 @@
+[Unit]
+Description=Check due Privacy Desk tasks every minute
+
+[Timer]
+OnCalendar=*-*-* *:*:00
+OnBootSec=45s
+AccuracySec=15s
+Persistent=true
+Unit=privacy-desk-automation.service
+
+[Install]
+WantedBy=timers.target

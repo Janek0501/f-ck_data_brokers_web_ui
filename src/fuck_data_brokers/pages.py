@@ -61,6 +61,8 @@ PAGE = ('<!doctype html><meta charset="utf-8"><meta name="viewport" content="wid
 
 
 def write_page(name, title, heading, intro, cards):
+    if storage.codec:
+        return ''
     storage.outbox(name).write_text(PAGE % (title, len(cards), heading, intro, ''.join(cards)) + COPY_SCRIPT, encoding='utf-8')
     return str(storage.outbox(name))
 

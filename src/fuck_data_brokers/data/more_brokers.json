@@ -9,7 +9,14 @@
    "only": [
     "eu"
    ],
-   "checked": "2026-12-02"
+   "checked": "2026-12-18",
+   "market": [
+    "DE"
+   ],
+   "category": "broker",
+   "language": "de",
+   "contact_source": "https://www.acxiom.de/Kontakt/",
+   "email": "datenschutz@acxiom.com"
   },
   {
    "name": "Acxiom Limited",
@@ -49,7 +56,13 @@
    "only": [
     "eu"
    ],
-   "checked": "2026-12-02"
+   "checked": "2026-12-02",
+   "market": [
+    "DE"
+   ],
+   "category": "broker",
+   "language": "de",
+   "contact_source": "https://zielgruppenmarketing.de/adressen/privatadressen.html"
   },
   {
    "name": "Assertiva Tecnologia da Informacao Ltda",
@@ -91,7 +104,13 @@
    "only": [
     "eu"
    ],
-   "checked": "2026-12-02"
+   "checked": "2026-12-18",
+   "market": [
+    "DE"
+   ],
+   "category": "broker",
+   "language": "de",
+   "contact_source": "https://www.az-direct.com/site/datenschutz"
   },
   {
    "name": "AZ Direct Österreich GmbH",
@@ -112,7 +131,13 @@
    "only": [
     "eu"
    ],
-   "checked": "2026-12-02"
+   "checked": "2026-12-02",
+   "market": [
+    "DE"
+   ],
+   "category": "broker",
+   "language": "de",
+   "contact_source": "https://www.bedirect-online.de/datenschutz/"
   },
   {
    "name": "BigDataCorp",
@@ -176,7 +201,13 @@
    "only": [
     "eu"
    ],
-   "checked": "2026-12-02"
+   "checked": "2026-12-02",
+   "market": [
+    "DE"
+   ],
+   "category": "broker",
+   "language": "de",
+   "contact_source": "https://capaneo.de/datenschutz/"
   },
   {
    "name": "Choose Leads Limited",
@@ -340,7 +371,13 @@
    "only": [
     "eu"
    ],
-   "checked": "2026-12-02"
+   "checked": "2026-12-02",
+   "market": [
+    "DE"
+   ],
+   "category": "broker",
+   "language": "de",
+   "contact_source": "https://www.deutschepost.de/de/d/deutsche-post-direkt/consumer-adressen.html"
   },
   {
    "name": "DPIT GmbH",
@@ -520,7 +557,13 @@
    "only": [
     "eu"
    ],
-   "checked": "2026-12-02"
+   "checked": "2026-12-02",
+   "market": [
+    "DE"
+   ],
+   "category": "broker",
+   "language": "de",
+   "contact_source": "https://www.geno-media-circle.de/datenschutz.php"
   },
   {
    "name": "Global Group TDA Germany GmbH",
@@ -530,7 +573,13 @@
    "only": [
     "eu"
    ],
-   "checked": "2026-12-02"
+   "checked": "2026-12-02",
+   "market": [
+    "DE"
+   ],
+   "category": "broker",
+   "language": "de",
+   "contact_source": "https://cdn.prod.website-files.com/699dc238abf2cf5dff7dae8d/69dce64efcf059f076cb6d96_global-group-datenschutzhinweise-personen-mai-2024.pdf"
   },
   {
    "name": "IDAIA (EasyFichiers, Cartegie)",
@@ -661,7 +710,13 @@
    "only": [
     "eu"
    ],
-   "checked": "2026-12-02"
+   "checked": "2026-12-02",
+   "market": [
+    "DE"
+   ],
+   "category": "broker",
+   "language": "de",
+   "contact_source": "https://www.mediainformationsystems.de"
   },
   {
    "name": "MEDIAPOSTE",
@@ -713,7 +768,13 @@
    "only": [
     "eu"
    ],
-   "checked": "2026-12-02"
+   "checked": "2026-12-02",
+   "market": [
+    "DE"
+   ],
+   "category": "broker",
+   "language": "de",
+   "contact_source": "https://www.panadress.de/datenschutz/"
   },
   {
    "name": "People Trace UK Ltd",
@@ -744,7 +805,13 @@
    "only": [
     "eu"
    ],
-   "checked": "2026-12-02"
+   "checked": "2026-12-18",
+   "market": [
+    "DE"
+   ],
+   "category": "broker",
+   "language": "de",
+   "contact_source": "https://quadress.de/daten-sperren.html"
   },
   {
    "name": "Ramper Desenvolvimento de Software Ltda",
@@ -765,7 +832,13 @@
    "only": [
     "eu"
    ],
-   "checked": "2026-12-02"
+   "checked": "2026-12-02",
+   "market": [
+    "DE"
+   ],
+   "category": "broker",
+   "language": "de",
+   "contact_source": "https://rbinformationservices.de/Das-Unternehmen/Datenschutz"
   },
   {
    "name": "Reverse Australia",
@@ -1164,7 +1237,13 @@
    "only": [
     "eu"
    ],
-   "checked": "2026-12-02"
+   "checked": "2026-12-02",
+   "market": [
+    "DE"
+   ],
+   "category": "broker",
+   "language": "de",
+   "contact_source": "https://www.yasni.de/datenschutz"
   },
   {
    "name": "Justdial",
@@ -1787,7 +1866,13 @@
     "eu"
    ],
    "business": true,
-   "checked": "2026-12-11"
+   "checked": "2026-12-11",
+   "market": [
+    "DE"
+   ],
+   "category": "business",
+   "language": "de",
+   "contact_source": "https://www.firmenliste.net/datenschutz.php"
   },
   {
    "name": "AmazingHiring, Inc.",
@@ -1806,7 +1891,13 @@
     "eu"
    ],
    "business": true,
-   "checked": "2026-12-11"
+   "checked": "2026-12-11",
+   "market": [
+    "DE"
+   ],
+   "category": "business",
+   "language": "de",
+   "contact_source": "https://www.b2b-datenbank.de/"
   },
   {
    "name": "N.F.O Software Development Ltd. (me.app)",
@@ -1845,7 +1936,13 @@
     "eu"
    ],
    "business": true,
-   "checked": "2026-12-11"
+   "checked": "2026-12-11",
+   "market": [
+    "DE"
+   ],
+   "category": "business",
+   "language": "de",
+   "contact_source": "https://adressbar.de/datenschutz-anfrage/"
   },
   {
    "name": "Dun & Bradstreet Deutschland GmbH",
@@ -1857,7 +1954,13 @@
     "eu"
    ],
    "business": true,
-   "checked": "2026-12-11"
+   "checked": "2026-12-11",
+   "market": [
+    "DE"
+   ],
+   "category": "business",
+   "language": "de",
+   "contact_source": "https://www.dnb.com/content/dam/web/int/de/misc/pdfs/DnB-DSGVO-Auskunftsdatenbestand-DE-2024_07_X3.pdf"
   },
   {
    "name": "Binary House LLC (Coresignal)",
@@ -1876,7 +1979,13 @@
     "eu"
    ],
    "business": true,
-   "checked": "2026-12-11"
+   "checked": "2026-12-11",
+   "market": [
+    "DE"
+   ],
+   "category": "business",
+   "language": "de",
+   "contact_source": "https://www.firmen-radar.de/datenschutz"
   },
   {
    "name": "Kompass International SASU",
@@ -1885,6 +1994,108 @@
    "evidence": "https://www.solutions.kompass.com/general-policy-of-personal-data-use/",
    "business": true,
    "checked": "2026-12-11"
+  },
+  {
+   "name": "SCHUFA Holding AG",
+   "email": "",
+   "website": "https://www.meineschufa.de/service/datenkopie",
+   "rights_url": "https://www.meineschufa.de/service/datenkopie",
+   "only": [
+    "eu"
+   ],
+   "market": [
+    "DE"
+   ],
+   "category": "credit",
+   "language": "de",
+   "evidence": "https://www.meineschufa.de/service/datenkopie",
+   "contact_source": "https://www.meineschufa.de/service/datenkopie",
+   "checked": "2026-12-18"
+  },
+  {
+   "name": "CRIF GmbH Deutschland",
+   "email": "",
+   "website": "https://www.crif.de/fuer-privatpersonen/selbstauskunft-fuer-privatpersonen/",
+   "rights_url": "https://www.crif.de/fuer-privatpersonen/selbstauskunft-fuer-privatpersonen/",
+   "only": [
+    "eu"
+   ],
+   "market": [
+    "DE"
+   ],
+   "category": "credit",
+   "language": "de",
+   "evidence": "https://www.crif.de/fuer-privatpersonen/selbstauskunft-fuer-privatpersonen/",
+   "contact_source": "https://www.crif.de/fuer-privatpersonen/selbstauskunft-fuer-privatpersonen/",
+   "checked": "2026-12-18"
+  },
+  {
+   "name": "infoscore Consumer Data GmbH (Experian)",
+   "email": "",
+   "website": "https://www.experian.de/selbstauskunft",
+   "rights_url": "https://www.experian.de/selbstauskunft",
+   "only": [
+    "eu"
+   ],
+   "market": [
+    "DE"
+   ],
+   "category": "credit",
+   "language": "de",
+   "evidence": "https://www.experian.de/selbstauskunft",
+   "contact_source": "https://www.experian.de/selbstauskunft",
+   "checked": "2026-12-18"
+  },
+  {
+   "name": "Criteo SA",
+   "email": "",
+   "website": "https://www.criteo.com/de/privacy/your-rights/",
+   "rights_url": "https://www.criteo.com/de/privacy/your-rights/",
+   "only": [
+    "eu"
+   ],
+   "market": [
+    "EEA-DE"
+   ],
+   "category": "tracking",
+   "language": "de",
+   "evidence": "https://www.criteo.com/de/privacy/",
+   "contact_source": "https://www.criteo.com/de/privacy/your-rights/",
+   "checked": "2026-12-18"
+  },
+  {
+   "name": "LiveRamp France SAS",
+   "email": "",
+   "website": "https://liveramp.com/de/privacy",
+   "rights_url": "https://liveramp.com/de/privacy",
+   "only": [
+    "eu"
+   ],
+   "market": [
+    "EEA-DE"
+   ],
+   "category": "tracking",
+   "language": "de",
+   "evidence": "https://liveramp.com/de/privacy",
+   "contact_source": "https://liveramp.com/de/privacy",
+   "checked": "2026-12-18"
+  },
+  {
+   "name": "Lotame Solutions",
+   "email": "",
+   "website": "https://www.lotame.com/privacy/information-privacy-choices-services/",
+   "rights_url": "https://www.lotame.com/privacy/information-privacy-choices-services/",
+   "only": [
+    "eu"
+   ],
+   "market": [
+    "EEA-DE"
+   ],
+   "category": "tracking",
+   "language": "en",
+   "evidence": "https://www.lotame.com/legal/eu-privacy-consent-policy/",
+   "contact_source": "https://www.lotame.com/privacy/information-privacy-choices-services/",
+   "checked": "2026-12-18"
   }
  ],
  "looked_at": {

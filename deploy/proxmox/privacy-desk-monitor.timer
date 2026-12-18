@@ -1,0 +1,12 @@
+[Unit]
+Description=Privacy Desk Privacy checks
+
+[Timer]
+OnCalendar=*-*-* *:*:00
+OnBootSec=120s
+AccuracySec=15s
+Persistent=true
+Unit=privacy-desk-monitor.service
+
+[Install]
+WantedBy=timers.target
