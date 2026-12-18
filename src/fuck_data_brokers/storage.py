@@ -4,7 +4,10 @@ import contextlib
 import errno
 import json
 import os
+import re
 import shutil
+import stat
+import tempfile
 import time
 from pathlib import Path
 
@@ -19,31 +22,71 @@ DATA = Path(__file__).resolve().parent / 'data'
 codec = None
 
 
-def only_you(path, mode):
-    """Your name, email and city are in these files. On a computer you share, other accounts get no way in."""
+def configured_home(value):
+    """Resolve parent links such as /var on macOS while keeping the chosen data folder itself free of links."""
+    requested = Path(value)
+    if not requested.is_absolute() or not requested.name or '..' in requested.parts:
+        raise errors.Oops('Give FDB_HOME a full path without parent steps (..).')
+    parent = os.path.realpath(requested.parent)
+    resolved = os.path.realpath(requested)
+    if not resolved.startswith(os.path.join(parent, '')) or Path(resolved) != Path(parent) / requested.name:
+        raise errors.Oops('Set FDB_HOME to the actual path instead of a link.')
+    return Path(resolved)
+
+
+def private_folder(path, keep_mode=False):
+    """Never follow a link or Windows junction to a different profile, even to change permissions."""
     try:
-        os.chmod(path, mode)
-    except OSError:
-        pass
+        path.mkdir(mode=0o700, parents=True)
+    except FileExistsError:
+        info = path.lstat()
+        if not stat.S_ISDIR(info.st_mode) or (os.name == 'nt' and info.st_reparse_tag == stat.IO_REPARSE_TAG_MOUNT_POINT):
+            raise errors.Oops('Use a real folder for your data. Check the folder or link at ' + str(path))
+        if os.name == 'posix':
+            if info.st_uid != os.geteuid() or (keep_mode and info.st_mode & 0o022):
+                raise errors.Oops('Use a folder you own that other accounts cannot write to. Check ' + str(path))
+            if not keep_mode and stat.S_IMODE(info.st_mode) != 0o700:
+                path.chmod(0o700)
+    return path
 
 
 def home():
-    default = '.privacy-desk' if codec else '.fuck_data_brokers'
-    path, ours = Path(os.environ.get('FDB_HOME') or Path.home() / default), not os.environ.get('FDB_HOME')
+    chosen = os.environ.get('FDB_HOME')
+    path = private_folder(configured_home(chosen), keep_mode=True) if chosen else private_folder(Path.home() / ('.privacy-desk' if codec else '.fuck_data_brokers'))
     if not codec and (path / '.sealed').is_file():
         raise errors.Oops('This directory is managed by Privacy Desk. Use a separate FDB_HOME for the CLI.')
-    if not path.exists():
-        path.mkdir(parents=True, exist_ok=True)
-        ours = True
-    if ours:  # a folder FDB_HOME names that was already there is yours to arrange; what the tool puts in it is closed below
-        only_you(path, 0o700)
     return path
+
+
+def record_file(name):
+    """The state and its lock must belong to this profile. A broken link is not a fresh start."""
+    path = home() / name
+    try:
+        info = path.lstat()
+    except FileNotFoundError:
+        return path
+    if not stat.S_ISREG(info.st_mode) or info.st_nlink > 1:
+        raise errors.Oops('Expected a regular file with no links at ' + str(path))
+    return path
+
+
+@contextlib.contextmanager
+def private_output(path):
+    """Write a new private file beside its destination. Never truncate a file through an old link."""
+    fd, temporary = tempfile.mkstemp(dir=path.parent)
+    try:
+        with os.fdopen(fd, 'wb') as output:
+            yield output
+        os.replace(temporary, path)
+    except BaseException:
+        Path(temporary).unlink(missing_ok=True)
+        raise
 
 
 def load():
     """Your state, as the last run left it. A file that is there but cannot be read is never treated as a fresh start:
     that would forget every letter that went out, and write them all again."""
-    file = home() / 'state.json'
+    file = record_file('state.json')
     if not file.exists():
         return {'profile': None, 'brokers': {}, 'requests': {}}
     try:
@@ -72,23 +115,22 @@ def damaged(file, backup):
 
 
 def save(state):
-    file = home() / 'state.json'
-    temp = file.with_suffix('.tmp')
-    temp.touch(mode=0o600)  # closed before anything is in it, not after
-    only_you(temp, 0o600)
+    file = record_file('state.json')
     raw = json.dumps(state, indent=1, ensure_ascii=False).encode('utf-8')
-    temp.write_bytes(codec.encode('state', raw) if codec else raw)
-    if file.exists():  # the state as it was before this save: the way back if this file is ever damaged
-        backup = file.with_suffix('.bak')
-        backup.touch(mode=0o600)
-        only_you(backup, 0o600)
-        if codec:
+    if codec:
+        encoded = codec.encode('state', raw)
+        if file.exists():
             previous = codec.decode('state', file.read_bytes())
+            backup = record_file('state.bak')
             codec.replace(backup, codec.encode('state', previous))
-        else:
-            shutil.copyfile(file, backup)
-    os.replace(temp, file)
-    if not codec:
+        codec.replace(file, encoded)
+    else:
+        with private_output(file) as fresh:
+            fresh.write(raw)
+            fresh.flush()
+            if file.exists():
+                with file.open('rb') as previous, private_output(file.with_suffix('.bak')) as backup:
+                    shutil.copyfileobj(previous, backup)
         pages.refresh_pages(state)
 
 
@@ -128,7 +170,7 @@ def one_at_a_time(wait=None):
         yield
         return
     try:
-        handle = open(home() / 'state.lock', 'a+')
+        handle = open(record_file('state.lock'), 'a+')
     except OSError:  # a folder that takes no new file: no lock, as before, and the save says what is wrong
         handle = None
     try:
@@ -149,7 +191,6 @@ def one_at_a_time(wait=None):
 
 
 def outbox(name):
-    folder = home() / 'outbox'
-    folder.mkdir(exist_ok=True)
-    only_you(folder, 0o700)
-    return folder / name
+    if not re.fullmatch(r'[a-zA-Z0-9][a-zA-Z0-9_-]{0,95}\.(?:eml|html)', name):
+        raise errors.Oops('A draft or page must have a single filename inside the outbox.')
+    return private_folder(home() / 'outbox') / name

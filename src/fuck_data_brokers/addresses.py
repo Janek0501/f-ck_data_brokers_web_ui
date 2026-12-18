@@ -44,6 +44,18 @@ def web_address(value):
     return url if re.match(r'https?://[^\s"<>]+$', url, re.IGNORECASE) else ''
 
 
+def published_form(url, broker):
+    """EquiMine's 'Exercising Your Privacy Choices' links this exact tenant
+    (https://getbatch.co/privacy-policy, 2026-12-18). The home page offers a trial."""
+    home = ('https://batchleads.io', 'https://www.batchleads.io')
+    if (broker.get('name') == 'EquiMine Inc.' and url.lower().rstrip('/') in home
+            and web_address(broker.get('website')).lower().rstrip('/') in home):
+        return 'https://privacyportal.onetrust.com/webform/23dbbccc-a76c-4410-a68e-f247d70e566c/37b7cf37-7f45-4cac-9ee1-ef6d0ae4f9f2'
+    return url
+
+
 def form_url(broker):
-    """Where the broker takes privacy requests: its registered privacy page, or failing that its website."""
-    return web_address(broker.get('rights_url')) or web_address(broker.get('website'))
+    """Where the broker takes privacy requests: its registered privacy page, or failing that its website. Always https:
+    the person types their name and address into this page, and a registry that wrote http:// would send that unencrypted."""
+    url = web_address(broker.get('rights_url')) or web_address(broker.get('website'))
+    return published_form(re.sub(r'^http://', 'https://', url, flags=re.IGNORECASE), broker)

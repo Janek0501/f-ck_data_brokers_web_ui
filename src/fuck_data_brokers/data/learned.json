@@ -11,5 +11,8 @@
  ["refused", "does not collect personal information outside of the united states"],
  ["received", "does not confirm that processing has been completed"],
  ["use_form", "we do not accept email as a submission method"],
- ["received", "we have your message and are handling it"]
+ ["received", "we have your message and are handling it"],
+ ["use_form", "please resubmit using the form linked in"],
+ ["no_record", "has none of the personal data provided"],
+ ["received", "we will promptly fulfill your request using the information you provided"]
 ]

@@ -67,6 +67,24 @@ class PasswordTests(FdbCase):
         asked.assert_not_called()
         self.assertIn('Nothing checked.', shown)
 
+    def test_piped_input_is_read_without_waiting_for_a_console(self):
+        # getpass on Windows reads console keys, so "echo PASSWORD | fuck-data-brokers password" used to wait for ever.
+        with service_says(PADDING + FINGERPRINT[5:] + ':2\r\n'), mock.patch('sys.stdin', io.StringIO(PASSWORD + '\n')), \
+                mock.patch('getpass.getpass', side_effect=AssertionError('waited for a console')), contextlib.redirect_stdout(io.StringIO()) as shown:
+            self.assertEqual(cli.main(['password']), 0)
+        self.assertIn(commands.verdict(2), shown.getvalue())
+        self.assertNotIn(PASSWORD, shown.getvalue())
+
+        class Terminal(io.StringIO):
+            def isatty(self):
+                return True
+
+        # Typed at a terminal, it is still hidden, even when the output goes to a file or a pipe.
+        with mock.patch('sys.stdin', Terminal()), mock.patch('getpass.getpass', return_value=PASSWORD) as hidden, \
+                contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(prompts.read_prompt('Password: ', secret=True), PASSWORD)
+        hidden.assert_called_once()
+
     def test_nothing_is_written_and_no_ai_tool_takes_a_password(self):
         before = sorted(Path(self.folder.name).rglob('*'))
         self.check(PADDING + FINGERPRINT[5:] + ':12\r\n')

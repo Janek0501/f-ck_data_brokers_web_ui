@@ -80,6 +80,22 @@ class WebApiTests(Isolated):
         response = client.get("/outbox/../../etc/passwd", auth=AUTH)
         self.assertIn(response.status_code, (404, 422))
 
+    def test_new_cli_form_problem_stays_out_of_web_api(self):
+        names = {item["name"] for item in client.get("/api/tools", auth=AUTH).json()}
+        self.assertNotIn("fdb_form_problem", names)
+        response = client.post("/api/tools/fdb_form_problem", auth=AUTH, json={"arguments": {"ref": "req-12345678", "reason": "broken"}})
+        self.assertEqual(response.status_code, 404)
+
+    def test_cli_catalog_and_mail_settings_do_not_bypass_web_approval(self):
+        from fuck_data_brokers import mailsettings, errors
+        state = storage.load()
+        with patch.object(roster, "outdated", return_value=True), patch.object(roster, "load_brokers", side_effect=AssertionError):
+            self.assertIs(roster.keep_current(state), state)
+        self.assertEqual(mailsettings.load(), {})
+        with self.assertRaises(errors.Oops):
+            mailsettings.save({"transport": "gmail"})
+        self.assertFalse((storage.home() / "mail.json").exists())
+
     def test_required_fields_are_validated(self):
         response = client.post("/api/tools/fdb_setup", auth=AUTH, json={"arguments": {}})
         self.assertEqual(response.status_code, 422)
@@ -2310,9 +2326,13 @@ class SafetyTests(Isolated):
         self.assertGreater(len(state["brokers"]), 100)
         cfg = control.load()
         cfg["schedule"]["scope"] = "catalog"
-        self.assertEqual(cases.prepare(cfg, state), 12)
+        expected = cases.new_recipients(state, cfg["schedule"], cfg["schedule"]["weekly_limit"])
+        self.assertTrue(expected)
+        self.assertNotIn("more-quadress", expected)
+        self.assertNotIn("more-reworld-media-unify-group", expected)
+        self.assertEqual(cases.prepare(cfg, state), len(expected))
         self.assertTrue(all(cases.eligible(state, r, "request") for r in state["requests"].values()))
-        self.assertEqual(len({r["standard"] for r in state["requests"].values()}), 12)
+        self.assertEqual(len({r["standard"] for r in state["requests"].values()}), len(expected))
 
     def test_gmail_readonly_fetch_with_duplicate_and_valid_confirmation(self):
         state = storage.load()

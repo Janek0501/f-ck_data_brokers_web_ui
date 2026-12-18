@@ -8,7 +8,7 @@ import tempfile
 from pathlib import Path
 from unittest import mock
 
-from fuck_data_brokers import VERSION, cli, commands, menu, prompts
+from fuck_data_brokers import VERSION, cli, commands, errors, menu, prompts
 
 from .support import FdbCase
 
@@ -84,6 +84,13 @@ class UpdateTests(FdbCase):
         code, shown, asked = self.run_update(('git', 'git -C "x" pull'))
         asked.assert_not_called()
         self.assertIn('one pull away', shown)
+
+    def test_update_error_keeps_its_original_cause(self):
+        failure = OSError('no route')
+        with mock.patch.object(commands, 'how_installed', return_value=('pip', 'pip install -U fuck-data-brokers')), \
+                mock.patch('urllib.request.urlopen', side_effect=failure), self.assertRaises(errors.Oops) as caught:
+            commands.do_update()
+        self.assertIs(caught.exception.__cause__, failure)
 
     def test_no_connection_is_a_plain_message(self):
         with mock.patch.object(commands, 'how_installed', return_value=('pip', 'pip install -U fuck-data-brokers')), \

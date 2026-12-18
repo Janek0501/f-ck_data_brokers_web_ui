@@ -4,8 +4,10 @@ import base64
 import html
 import html.parser
 import http.client
+import ipaddress
 import json
 import re
+import socket
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -87,21 +89,109 @@ def strangers_forms(text, broker):
     return sorted({url for url in found if GOOGLE_FORMS.match(url) and not form_host_allowed(url, broker)})
 
 
+def deletion_page(url, broker):
+    """Resolve known landing pages, including a policy link saved by an older copy.
+    Only the published deletion form is substituted. Never crawl a reply or follow a page's other links."""
+    if url.rstrip('/').lower() in ('https://www.33across.com', 'https://www.33across.com/privacy-policy',
+                                   'https://www.33across.com/opt-out', 'https://udp.33across.com/udp_opt_out'):
+        page = 'https://udp.33across.com/udp_opt_out/submit_request?type=delete'
+        if form_host_allowed(page, broker):
+            return page
+    return addresses.published_form(url, broker)
+
+
 def form_link(text, broker, profile, ref=''):
     """The form a reply sends you to, if it names one we may read. A link carrying your email address or the request's
     reference was made for you alone, so it is never kept: following it would tell them you read their mail."""
     text = html.unescape(str(text))
     mine = [v.strip().lower() for v in ','.join(filter(None, (profile.get('email'), profile.get('email2'), ref))).split(',') if v.strip()]
-    best, score = '', -1
+    best, score, previous = '', -1, 0
     for found in re.finditer(r'https://[^\s"<>\'\])]+', text):
         url = found.group(0).rstrip('.,;:!?')
-        if not form_host_allowed(url, broker) or any(v in urllib.parse.unquote(url).lower() for v in mine):
+        before = text[max(previous, found.start() - 120):found.start()].lower()
+        previous = found.end()
+        try:
+            if not form_host_allowed(url, broker) or any(v in urllib.parse.unquote(url).lower() for v in mine):
+                continue
+        except ValueError:  # malformed URL in an email
             continue
-        before = text[max(0, found.start() - 120):found.start()].lower()
-        points = 3 * bool(re.search(r'delet|eras', before)) + bool(re.search(r'form|portal|request|privacy', before + url.lower())) - bool(re.search(r'opt.?out|unsubscribe', before))
+        # Rank the actual destination, not a tracking query or the text belonging to the previous link.
+        target = urllib.parse.urlsplit(url)
+        path = urllib.parse.unquote(target.path).lower()
+        if re.search(r'\bunsubscribe\b', path):
+            continue
+        if re.search(r'/(?:privacy[-_]?policy|privacy[-_]?notice)(?:\.html?)?/?$', path):
+            points = 0
+        elif re.search(r'(?:^|[/_-])(?:delete|deletion|erase|erasure)(?:[/_.-]|$)', path) or (path.endswith('/submit_request') and target.query == 'type=delete'):
+            points = 6
+        elif re.search(r'\bunsubscribe\b', before):
+            continue
+        elif re.search(r'delet|eras', before):
+            points = 5
+        elif re.search(r'(?:^|[/_-])(?:opt[-_]?out|portal)(?:[/_.-]|$)', path):
+            points = 4
+        else:
+            points = 1 + bool(re.search(r'form|portal|request|privacy', before + path))
         if points > score:
             best, score = url, points
     return best
+
+
+# Some special-purpose ranges count as global on older Pythons. None is needed for a website.
+SPECIAL = tuple(map(ipaddress.ip_network, ('192.0.0.0/24', '192.88.99.0/24', '2001::/23', '2002::/16', '3fff::/20')))
+UNICAST_V6 = ipaddress.ip_network('2000::/3')
+NAT64 = ipaddress.ip_network('64:ff9b::/96')
+
+
+def public_web_address(ip):
+    """For mapped addresses and the standard NAT64 prefix, check the IPv4 destination too."""
+    if ip.version == 6:
+        if ip.ipv4_mapped is not None:
+            ip = ip.ipv4_mapped
+        elif ip in NAT64:
+            ip = ipaddress.IPv4Address(ip.packed[-4:])
+        elif ip not in UNICAST_V6:
+            return False
+    return ip.is_global and not ip.is_multicast and not any(ip in block for block in SPECIAL)
+
+
+def public_addresses(host, port):
+    """Use a form host only if every address it returns is on the public internet."""
+    found = []
+    for _, _, _, _, address in socket.getaddrinfo(host, port, type=socket.SOCK_STREAM):
+        # An IPv6 scope can be in the address itself or in the fourth field of the socket address.
+        if '%' in address[0] or (len(address) == 4 and address[3]) or not public_web_address(ipaddress.ip_address(address[0])):
+            raise OSError(host + ' points to this computer, your own network or another address that is not a public website.')
+        found.append(address[0])
+    if not found:
+        raise OSError('No address for ' + host)
+    return found
+
+
+class PublicOnly(http.client.HTTPSConnection):
+    """A connection made only to an address that was just checked, so a name cannot give one answer to the check
+    and another to the connection."""
+
+    def __init__(self, *args, **kwargs):
+        super().__init__(*args, **kwargs)
+        self._create_connection = self.connect_public
+
+    def connect_public(self, address, *rest):
+        if self._tunnel_host:
+            # The proxy would look up the name again. Never let it choose another address or bypass it.
+            raise OSError('Cannot verify the website address through an HTTPS proxy.')
+        problem = OSError('No address for ' + str(address[0]))
+        for ip in public_addresses(*address):
+            try:
+                return socket.create_connection((ip, address[1]), *rest)
+            except OSError as failed:
+                problem = failed
+        raise problem
+
+
+class PublicHTTPS(urllib.request.HTTPSHandler):
+    def https_open(self, req):
+        return self.do_open(PublicOnly, req, context=self._context)
 
 
 class StayOnTheirSite(urllib.request.HTTPRedirectHandler):
@@ -124,10 +214,7 @@ def read_page(url, broker, vouched=''):
     if not form_host_allowed(url, broker, vouched):
         raise errors.Oops('That page is not on ' + broker['name'] + '\'s own website or a privacy form service, so it is not read.')
     asked = urllib.request.Request(url, headers={'User-Agent': 'fuck_data_brokers/' + VERSION + ' (reads what a privacy form asks for)', 'Accept': 'text/html,*/*'})
-    # Only from public addresses, as a persona's robots file is read: a broker's name, or a broker added by hand, could
-    # point at this computer or your own network.
-    from . import persona  # here, not at the top: persona needs storage, which needs the pages, which need this module
-    with urllib.request.build_opener(StayOnTheirSite(broker), persona.PublicHTTPS).open(asked, timeout=30) as response:  # nosec B310
+    with urllib.request.build_opener(StayOnTheirSite(broker), PublicHTTPS).open(asked, timeout=30) as response:  # nosec B310
         return response.read(8 * 1024 * 1024).decode('utf-8', 'replace')
 
 
@@ -185,22 +272,29 @@ def google_form_fields(page):
 
 
 class FormReader(html.parser.HTMLParser):
-    """The questions of a plain web form: each input, box and list, its label, and whether it must be filled."""
+    """Read the fields and requirement marks in each HTML form without running the page."""
 
     def __init__(self):
         super().__init__(convert_charrefs=True)
         self.labels, self.controls, self.label, self.waiting, self.form, self.musts, self.searches = {}, [], None, '', 0, {}, set()
+        self.purpose, self.button = {}, False
 
     def handle_starttag(self, tag, attrs):
         a = {k: v or '' for k, v in attrs}
         kind = a.get('type', '').lower()
         if tag == 'form':
-            self.form, self.waiting = self.form + 1, ''
+            self.form, self.waiting, self.label, self.button = len(self.purpose) + 1, '', None, False
+            self.purpose[self.form] = [a.get(k, '') for k in ('action', 'name', 'id', 'class', 'aria-label')]
             if re.search(r'(?<![a-z])search', ' '.join(a.get(k, '') for k in ('action', 'role', 'id', 'class')), re.IGNORECASE):  # not "research"
                 self.searches.add(self.form)
+        elif not self.form:
+            return
+        elif tag == 'button' or (tag == 'input' and kind == 'submit'):
+            self.button = tag == 'button'
+            self.purpose[self.form].extend(a.get(k, '') for k in ('value', 'id', 'name', 'aria-label'))
         elif tag == 'label':
             self.label = {'for': a.get('for', ''), 'text': [], 'controls': []}
-        elif tag == 'span' and 'required' in a.get('class', '') and self.label is not None:
+        elif tag == 'span' and 'required' in a.get('class', '').lower().split() and self.label is not None:
             self.label['text'].append('*')
         elif tag == 'input' and kind == 'hidden' and a.get('name', '').lower() == 'required':
             # Mail-a-form scripts list the fields that must be filled in a hidden box.
@@ -215,14 +309,20 @@ class FormReader(html.parser.HTMLParser):
             self.controls.append(control)
 
     def handle_data(self, data):
+        if self.button and self.form:
+            self.purpose[self.form].append(data)
         if self.label is not None:
             self.label['text'].append(data)
 
     def handle_endtag(self, tag):
-        if tag == 'label' and self.label is not None:
+        if tag == 'form':
+            self.form, self.label, self.waiting, self.button = 0, None, '', False
+        elif tag == 'button':
+            self.button = False
+        elif tag == 'label' and self.label is not None:
             text = ' '.join(''.join(self.label['text']).split())
             if self.label['for']:
-                self.labels[self.label['for']] = text
+                self.labels[self.form, self.label['for']] = text
             elif self.label['controls']:
                 for control in self.label['controls']:
                     control['label'] = text
@@ -240,27 +340,46 @@ def field_name(name):
     return plain if re.fullmatch(r'[A-Za-z][A-Za-z0-9_]*', plain) else name
 
 
-def html_form_fields(page):
+PRIVACY_ACTION = re.compile(r'opt[-_ ]?out|do[-_ ]?not[-_ ]?sell|delet|eras(?:e|ure)|remov|dsar|ccpa|privacy[-_ ]?(?:request|form|choice|right)|data[-_ ]?(?:subject|request)', re.I)
+OTHER_ACTION = re.compile(r'(?<![a-z])trial|(?:start|free)trial|sign[-_ ]?up|quickreg|subscribe|newsletter|log[-_ ]?in|sign[-_ ]?in|buy credits|(?:book|request|get) (?:a )?demo', re.I)
+
+
+def html_form_fields(page, url=''):
     reader = FormReader()
     reader.feed(page)
     forms = {}
     for control in reader.controls:
         if control.get('type', '').lower() in ('radio', 'checkbox') or control['form'] in reader.searches:
             continue
-        label = reader.labels.get(control.get('id', '')) or control['label'] or control.get('aria-label') or control.get('placeholder') or ''
+        label = reader.labels.get((control['form'], control.get('id', ''))) or control['label'] or control.get('aria-label') or control.get('placeholder') or ''
         forms.setdefault(control['form'], []).append((label, control))
-    for number, controls in list(forms.items()):
+    path = urllib.parse.urlsplit(url).path
+    candidates = []
+    for number, controls in forms.items():
         labels = [label for label, _ in controls if label]
         if labels and all(re.search(r'\bsearch\b|what can we help you find', label, re.IGNORECASE) for label in labels):
-            del forms[number]  # the site's search box is not a privacy form
-    if not forms:
+            continue
+        purpose = ' '.join(reader.purpose[number])
+        if OTHER_ACTION.search(purpose) or any(c.get('type', '').lower() == 'password' for _, c in controls):
+            continue
+        # A privacy button or form action is stronger evidence than a page address.
+        # A home page and a lone email box give no reason to assume deletion.
+        specific = bool(PRIVACY_ACTION.search(purpose))
+        if not specific and not PRIVACY_ACTION.search(path):
+            if url and not path.strip('/'):
+                continue
+            if len(controls) == 1 and (controls[0][1].get('type', '').lower() == 'email'
+                                      or asks_for(controls[0][0] or controls[0][1].get('name', '')) == 'email'):
+                continue
+        candidates.append(((specific, len(labels), len(controls)), number))
+    if not candidates:
         return None
-    # The privacy form is the one with the most labelled questions, not the site's search box.
-    number, controls = max(forms.items(), key=lambda item: (sum(1 for label, _ in item[1] if label), len(item[1])))
+    number = max(candidates, key=lambda item: item[0])[1]
+    controls = forms[number]
     labelled = any(label for label, _ in controls)
     musts, fields, seen = reader.musts.get(number, set()), [], set()
     for label, control in controls:
-        marked = 'required' in control or control.get('aria-required') == 'true' or field_name(control.get('name', '')).lower() in musts
+        marked = 'required' in control or 'required' in control.get('class', '').lower().split() or control.get('aria-required') == 'true' or field_name(control.get('name', '')).lower() in musts
         if labelled and not label and not marked:
             continue  # a box nobody can see the question for, and nobody must fill, is a trap for robots
         label = label or control.get('name', '')
@@ -276,14 +395,16 @@ def html_form_fields(page):
 def check_form(url, broker, read=None):
     """Read their form and say what it would take from you, compared with what your letter already gave them.
     Nothing is filled in or sent; the page is only read."""
+    url = deletion_page(url, broker)
     page = (read or read_page)(url, broker)
     try:
-        form = onetrust_fields(page) or google_form_fields(page) or html_form_fields(page)
+        form = onetrust_fields(page) or google_form_fields(page) or html_form_fields(page, url)
     except (LookupError, TypeError, AttributeError, ValueError, RecursionError):  # a page shaped unlike any we know is unknown, not a crash
         form = None
-    if not form:
+    if not form or not form['fields'] or not any(asks_for(f['label'], f['type']) for f in form['fields']):
         return {'url': url, 'made_with': 'unknown', 'fields': [], 'needs': [], 'may_need': [], 'optional': [], 'checked': clock.day(clock.now()),
-                'meaning': 'Their form is built by scripts as it opens, so its questions cannot be read from here. Open it and look before you type anything.'}
+                'requirements_verified': False,
+                'meaning': 'I could not identify a privacy request form at this address. Open it and look for a deletion or opt-out form before entering anything. A trial or signup will not submit a privacy request.'}
     for field in form['fields']:
         field['asks'] = asks_for(field['label'], field['type'])
         if field['required'] == 'yes' and re.search(r'\bagent\b|authori[sz]|on (?:someone|somebody)(?: else)?.s behalf|behalf of', field['label'], re.IGNORECASE):
@@ -295,23 +416,35 @@ def check_form(url, broker, read=None):
         needs = sorted(set(needs) | {'identity document'})
     words = ['Made with ' + form['made_with'] + '.']
     if needs:
-        words.append('It insists on: ' + ', '.join(needs) + '. Your letter did not give them ' + ('that' if len(needs) == 1 else 'those') + '. ' +
-                     ('A document or a photo of you is a wall: run "noid" for this request instead. ' if 'identity document' in needs or 'photo of you' in needs else '') +
-                     'You can leave it: your request by email stands.')
+        words.append('The page marks these extra details as required: ' + ', '.join(needs) + '.')
+        if 'identity document' in needs or 'photo of you' in needs:
+            words.append('Close the form and run "noid" with its reference.')
     else:
-        words.append('It needs nothing your letter did not already give them.')
+        words.append('I found no extra personal details marked as required on this page.')
     if may_need:
         words.append('Depending on your answers it may also ask for: ' + ', '.join(may_need) + '.')
     if optional:
-        words.append('Leave these empty, they are optional: ' + ', '.join(optional) + '.')
+        words.append('Not marked as required on this page: ' + ', '.join(optional) + '.')
+    words.append('This check only reads the page. JavaScript, later steps or the server may require more. Check each step before sharing any details.')
     words += ['It sends a link to your email to confirm.'] * form['email_check'] + ['It wants to confirm your phone number.'] * form['phone_check']
     return {'url': url, 'made_with': form['made_with'], 'fields': form['fields'], 'needs': needs, 'may_need': may_need, 'optional': optional,
-            'email_check': form['email_check'], 'phone_check': form['phone_check'], 'checked': clock.day(clock.now()), 'meaning': ' '.join(words)}
+            'requirements_verified': False, 'email_check': form['email_check'], 'phone_check': form['phone_check'], 'checked': clock.day(clock.now()), 'meaning': ' '.join(words)}
 
 
 def request_form(state, request):
     """The form for this request: the one their reply named, or their privacy page."""
-    return request.get('form_url') or addresses.form_url(state['brokers'][request['broker']])
+    broker = state['brokers'][request['broker']]
+    return deletion_page(request.get('form_url') or addresses.form_url(broker), broker)
+
+
+def saved_check(state, request):
+    """Return the note and whether to withhold copyable details until the page is checked again."""
+    check = request.get('form_check') or {}
+    if not check:
+        return '', False
+    if check.get('url') != request_form(state, request) or 'requirements_verified' not in check:
+        return 'This check is out of date. Run "checkform ' + request['ref'] + '" again before sharing details.', True
+    return check['meaning'], check.get('made_with') == 'unknown'
 
 
 def form_check(state, ref, url=''):
@@ -327,9 +460,13 @@ def form_check(state, ref, url=''):
     try:
         found = check_form(url, broker, read=lambda page, whose: read_page(page, whose, given))
     except (urllib.error.URLError, OSError, ValueError, http.client.HTTPException) as problem:
-        raise errors.Oops('Their form could not be read: ' + (str(getattr(problem, 'reason', '') or problem) or type(problem).__name__)[:160]) from None
+        raise errors.Oops('Their form could not be read: ' + (str(getattr(problem, 'reason', '') or problem) or type(problem).__name__)[:160]
+                          + '. If it also fails for you, run "formproblem ' + request['ref'] + ' broken".') from None
+    if found['needs'] and not {'identity document', 'photo of you'}.intersection(found['needs']):
+        found['meaning'] += ' To decline the extra details, run "formproblem ' + request['ref'] + ' details".'
     if GOOGLE_FORMS.match(url) and not form_host_allowed(url, broker):
         found['meaning'] = ('This Google Form is not the one in ' + broker['name'] + '\'s record, and anyone can make one: fill it in only if you know it is theirs. ') + found['meaning']
-    request['form_check'] = {k: found[k] for k in ('url', 'made_with', 'needs', 'may_need', 'optional', 'checked', 'meaning')}
-    records.log(request, 'Form read: ' + (', '.join(found['needs']) or 'nothing') + ' beyond what the letter gave.')
+    request['form_check'] = {k: found[k] for k in ('url', 'made_with', 'needs', 'may_need', 'optional', 'requirements_verified', 'checked', 'meaning')}
+    records.log(request, 'Page check: ' + (', '.join(found['needs']) + ' marked required. ' if found['needs'] else '')
+                + ('No privacy form identified.' if found['made_with'] == 'unknown' else 'Requirements at submission are unverified.'))
     return {'ref': request['ref'], 'broker': broker['name'], **found}
