@@ -83,13 +83,14 @@ function taskGuide(i){
     new_broker:t("Prüfe den Betreiber und die Datenschutzadresse auf seiner offiziellen Website. Füge nur einen bestätigten Kontakt hinzu.","Verify the official operator and privacy address before adding the contact."),
     general:t("Bearbeite die Aufgabe selbst. Erledigen entfernt nur diesen lokalen Eintrag.","Handle this task yourself. Completing it removes this local note only.")
   };
+  if(i.source==="mail") return t("Prüfe die erkannte Datenschutzantwort und ordne sie dem passenden Vorgang zu.","Review the discovered privacy reply and match it to the correct case.");
   if(i.source==="finding") return i.kind==="account"?t("HIBP führt diese Adresse beim genannten Vorfall. Prüfe das betroffene Konto beim Dienst.","HIBP lists this address in the incident. Check your account with the provider."):
     t("Prüfe die Quelle und lege den Hinweis anschließend als geprüft ab.","Review the source, then mark the finding as reviewed.");
   if(i.source==="catalog"&&i.kind==="manual") return instructions.new_broker;
   return instructions[i.kind]||t("Prüfe die Originalnachricht, den Verlauf und die nächste Aktion im Vorgang.","Review the original message, history and next action in this case.");
 }
 function taskTitle(i){
-  const titles={pending:t("Versand unklar","Delivery uncertain"),recheck:t("Nachkontrolle","Recheck"),overdue:t("Frist prüfen","Review deadline"),
+  const titles={unmatched:t("Antwort zuordnen","Match reply"),pending:t("Versand unklar","Delivery uncertain"),recheck:t("Nachkontrolle","Recheck"),overdue:t("Frist prüfen","Review deadline"),
     supplement:t("Ergänzung prüfen","Review supplement"),captcha:"CAPTCHA",account:t("Adress-Treffer","Address match"),
     incomplete:t("Prüfung unvollständig","Incomplete check"),manual:t("Hinweis","Finding"),notice:t("HIBP-Mail","HIBP email"),
     contact:t("Bekannte Domain","Known domain"),breach:t("Leck beim Dienst","Service breach"),web:"Google Alerts"};
@@ -103,6 +104,7 @@ function taskEntry(i){
   let next="";
   if(i.source==="case") next=btn(i.kind==="form"?t("Formular bearbeiten","Process form"):t("Vorgang öffnen","Open case"),"case",i.ref,"right","primary")+
     (i.kind==="pending"?"":btn(t("Beenden","Stop case"),"stop-case",i.ref,"","warn"));
+  if(i.source==="mail") next=btn(t("Antwort prüfen","Review reply"),"unmatched",i.mail,"inbox","primary");
   if(i.source==="finding") next=btn(t("Hinweis öffnen","Open finding"),"show-finding",i.finding,"monitor");
   if(i.source==="monitor") next=btn(routes.monitor,"go","monitor","monitor");
   if(i.source==="catalog") next=i.kind==="forms"?formButton():btn(routes.brokers,"go","brokers/"+i.kind,"brokers");
@@ -118,7 +120,7 @@ function taskEntry(i){
 }
 function tasksPage(){
   const {items,active}=D.tasks, later=items.filter(i=>i.until);
-  const tabs=[["",t("Alle","All")],["case",t("Vorgänge","Cases")],["finding",t("Hinweise","Findings")],["monitor",t("Prüffehler","Check failures")],
+  const tabs=[["",t("Alle","All")],["case",t("Vorgänge","Cases")],["mail",t("Postfach","Inbox")],["finding",t("Hinweise","Findings")],["monitor",t("Prüffehler","Check failures")],
     ["catalog",t("Kontakte","Contacts")],["note",t("Eigene","Personal")]];
   const rows=items.filter(i=>!i.until&&(!filter||i.source===filter));
   const forms=rows.filter(i=>i.kind==="form"&&i.source==="case");

@@ -131,6 +131,103 @@ def yours(profile, mine, sender):
     return sender in mine or bool(profile.get('alias_domain')) and sender.endswith('@' + profile['alias_domain'])
 
 
+# The Gmail web worker also discovers privacy-portal replies that omit our
+# reference or use a vendor's own Request ID. The CLI keeps its old behavior.
+DISCOVERY_DAYS = 90
+DISCOVERY_BATCH = 50
+DISCOVERY_CAP = 200
+PRIVACY_SUBJECT = re.compile(
+    r"\b(?:privacy[- ]+(?:rights?[- ]+)?request|data[- ]subject(?:[- ]access)?[- ]request|"
+    r"personal[- ]data[- ]request|data[- ](?:deletion|erasure|access)[- ]request|"
+    r"(?:gdpr|ccpa|dsar|dsr|dsgvo)[ -]+(?:request|anfrage)|dsar|"
+    r"datenschutzanfrage|betroffenenanfrage|auskunftsanfrage|löschanfrage)\b", re.I)
+
+
+def privacy_subject(subject, sender_name=""):
+    """Match a rights request, not every email mentioning privacy or a ticket."""
+    return bool(PRIVACY_SUBJECT.search(subject) or (
+        replies.their_ref(subject) and re.search(r"\b(?:request logged successfully|request (?:submitted|received|created)|your request|one more step|verify your)\b", subject, re.I)
+        and ("privacy" in sender_name.lower() or re.search(r"\b(?:request|case)\s+id\s*:", subject, re.I))))
+
+
+def message_key(message, arrival=""):
+    ident = str(message.get("Message-ID") or "").strip()
+    if not ident:
+        ident = "\0".join(str(message.get(field, "")) for field in ("From", "Subject", "Date")) + str(arrival or "")
+    return hashlib.sha256(ident.encode("utf-8", "replace")).hexdigest()
+
+
+def gmail_authenticated(message, sender):
+    domain = addresses.plain_domain(sender)
+    top = (message.get_all("Authentication-Results") or [""])[0]
+    return bool(domain and domain not in SHARED_MAIL and not fails_sender_checks(message)
+                and re.match(r"^mx\.google\.com\s*;", str(top).strip(), re.I)
+                and len(message.get_all("From", [])) == 1 and len(message["From"].addresses) == 1
+                and re.search(r"\bdmarc=pass\b[^;]*?\bheader\.from=" + re.escape(domain)
+                              + r"(?=[;\s]|$)", str(top), re.I))
+
+
+def external_matches(state, sent, sender, identifier):
+    domain = addresses.plain_domain(sender)
+    if not identifier or not domain or domain in SHARED_MAIL:
+        return []
+    return [ref for ref, r in sent.items() if domain == addresses.email_domain(state["brokers"][r["broker"]].get("email"))
+            and identifier.casefold() in {str(x).casefold() for x in [r.get("their_ref", ""), *r.get("their_refs", [])]}]
+
+
+def candidate_message(state, profile, sent, mine, seen, raw, head, key, arrived):
+    """Discover first; only exact, independently authenticated correlations may
+    change a case. Unmatched text is transient and masked by the web worker."""
+    sender = addresses.sender(head["From"])
+    domain = addresses.plain_domain(sender)
+    subject = str(head.get("Subject") or "")[:300]
+    identifier = replies.their_ref(subject)
+    item = {"kind": "candidate", "id": key, "subject": subject, "domain": domain,
+            "external_id": identifier, "authenticated": False, "text": "", "attachments": 0,
+            "at": int(time.mktime(arrived)) if arrived else clock.now(),
+            "candidates": [ref for ref, r in sent.items()
+                           if domain and domain not in SHARED_MAIL and
+                           under(domain, addresses.email_domain(state["brokers"][r["broker"]].get("email")))
+                           and (not arrived or time.mktime(arrived) >= r["sent_at"] - clock.DAY)]}
+    if not raw or len(raw) >= 2097152:
+        item["unreadable"] = True
+        return item
+    try:
+        message = email.message_from_bytes(raw, policy=email.policy.default)
+        if addresses.sender(message["From"]) != sender:
+            item["unreadable"] = True
+            return item
+        item["authenticated"] = gmail_authenticated(message, sender)
+        part = message.get_body(("plain", "html"))
+        body = part.get_content() if part else ""
+        if part and part.get_content_subtype() == "html":
+            body = html.unescape(re.sub(r"<[^<>]+>", " ", body))
+        text = subject + "\n" + body[:replies.READ_LIMIT]
+        item["text"] = text
+        item["attachments"] = min(100, sum(1 for _ in message.iter_attachments()))
+        item["external_id"] = identifier or replies.their_ref(text, text)
+        # A previous release might have marked this very mail read without
+        # recording the text. Re-discover it, but never replay old case changes.
+        ident = str(message.get("Message-ID") or "").strip()
+        refs = set(re.findall(r"req-[0-9a-f]{8}", text.lower()))
+        matched = [ref for ref in refs if ref in sent]
+        how = "subject"
+        if not refs:
+            matched = external_matches(state, sent, sender, item["external_id"])
+            how = "external"
+        if item["authenticated"] and ident not in seen and len(matched) == 1 and (not refs or refs == {matched[0]}):
+            ref = matched[0]
+            if domain == addresses.email_domain(state["brokers"][sent[ref]["broker"]].get("email")):
+                if not arrived or time.mktime(arrived) >= sent[ref]["sent_at"] - clock.DAY:
+                    found = read_message(state, profile, sent, mine, seen, ref, how, raw, review=True)
+                    if found and found["kind"] == "review":
+                        return found
+    except Exception:
+        item["unreadable"] = True
+        item["text"] = ""
+    return item
+
+
 def read_message(state, profile, sent, mine, seen, ref, how, raw, fallback=None, review=False):
     """What one downloaded message means for your requests: an item to list, or None for mail that is not about them."""
     message = email.message_from_bytes(raw, policy=email.policy.default)
@@ -183,16 +280,13 @@ def read_message(state, profile, sent, mine, seen, ref, how, raw, fallback=None,
         if review:
             # The web worker must decide what may change before a reply can
             # redirect a draft, queue a notice, or close a case.
-            top = (message.get_all('Authentication-Results') or [''])[0]
-            trusted = (not bounce and not forged and addresses.plain_domain(sender) not in SHARED_MAIL
-                       and re.match(r'^mx\.google\.com\s*;', str(top).strip(), re.I)
-                       and len(message.get_all('From', [])) == 1 and len(message['From'].addresses) == 1
-                       and re.search(r'\bdmarc=pass\b[^;]*?\bheader\.from=' + re.escape(addresses.plain_domain(sender))
-                                     + r'(?=[;\s]|$)', str(top), re.I)
-                       and (set(re.findall(r'req-[a-f0-9]{8}', text.lower())) == {ref} or
-                            (not re.findall(r'req-[a-f0-9]{8}', text.lower()) and
-                             bool({x.lower() for x in sent[ref].get('sent_ids', [])} &
-                                  {x.lower() for x in re.findall(r'<[^<>\s]+>', str(message.get('In-Reply-To', '')) + ' ' + str(message.get('References', '')))}))))
+            refs = set(re.findall(r'req-[a-f0-9]{8}', text.lower()))
+            thread = {x.lower() for x in re.findall(r'<[^<>\s]+>', str(message.get('In-Reply-To', '')) + ' ' + str(message.get('References', '')))}
+            known_id = replies.their_ref(str(message.get("Subject") or ""))
+            trusted = (not bounce and gmail_authenticated(message, sender)
+                       and (refs == {ref} or (not refs and (
+                           bool({x.lower() for x in sent[ref].get('sent_ids', [])} & thread)
+                           or how == "external" and external_matches(state, sent, sender, known_id) == [ref]))))
             item = {'ref': ref, 'kind': 'review' if trusted else 'unconfirmed',
                     'text': text if trusted else ''}
             if trusted:
@@ -310,6 +404,9 @@ def inbox(state, password=None, connect=imaplib.IMAP4_SSL, missing=None, gmail=N
     profile, out, seen = person.need_profile(state), [], set(state.get('read', []))
     host, mine = (None if gmail else imap_host(profile)), {address.lower() for address in person.own_emails(profile)}
     sent = {ref: r for ref, r in state['requests'].items() if r['sent_at'] and r['state'] not in ('draft', 'cancelled')}
+    discovery_seen = set(state.get("privacy_mail_seen", [])) if gmail else set()
+    discovery_added = []
+    capacity = max(0, min(DISCOVERY_BATCH, DISCOVERY_CAP - len(state.get("unmatched_mail", [])))) if gmail else 0
     domains = {}
     for ref, request in sent.items():
         domain = addresses.email_domain(state['brokers'][request['broker']].get('email'))
@@ -333,12 +430,15 @@ def inbox(state, password=None, connect=imaplib.IMAP4_SSL, missing=None, gmail=N
                 # done here. Two requests to the server however many letters are out, and a message read before is not
                 # downloaded again. Nothing that came before a letter is an answer to it.
                 first = min((r['sent_at'] for r in sent.values()), default=0)
-                status, found_ids = box.search(None, 'SINCE', imap_day(first)) if sent else ('OK', [b''])
+                if gmail:
+                    recent = clock.now() - DISCOVERY_DAYS * clock.DAY
+                    first = min(first, recent) if sent else recent
+                status, found_ids = box.search(None, 'SINCE', imap_day(first)) if sent or gmail else ('OK', [b''])
                 if gmail and (status != 'OK' or not found_ids):
                     raise errors.Oops('IMAP search failed.')
                 numbers = (found_ids[0] or b'').split() if status == 'OK' and found_ids else []
                 wanted = []
-                header_query = ('(INTERNALDATE BODY.PEEK[HEADER.FIELDS (FROM SUBJECT MESSAGE-ID IN-REPLY-TO REFERENCES)])'
+                header_query = ('(INTERNALDATE BODY.PEEK[HEADER.FIELDS (FROM SUBJECT MESSAGE-ID IN-REPLY-TO REFERENCES DATE)])'
                                 if gmail else '(INTERNALDATE BODY.PEEK[HEADER.FIELDS (FROM SUBJECT MESSAGE-ID)])')
                 for start in range(0, len(numbers), 500):
                     status, headers = box.fetch(b','.join(numbers[start:start + 500]), header_query)
@@ -350,7 +450,8 @@ def inbox(state, password=None, connect=imaplib.IMAP4_SSL, missing=None, gmail=N
                         try:  # header lines no parser takes are passed over, and the rest still looked at
                             head, arrived = email.message_from_bytes(item[1], policy=email.policy.default), imaplib.Internaldate2tuple(item[0])
                             sender, number = addresses.sender(head['From']), item[0].split()[0]
-                            if (head['Message-ID'] or '').strip() in seen or yours(profile, mine, sender):
+                            already_read = (head['Message-ID'] or '').strip() in seen
+                            if yours(profile, mine, sender) or (already_read and not gmail):
                                 continue
                             # Most precise first: a reference in the subject, then a bounce, whose copy of the letter carries one,
                             # then the domain of a broker with an open request that no other open request shares, since many
@@ -363,6 +464,22 @@ def inbox(state, password=None, connect=imaplib.IMAP4_SSL, missing=None, gmail=N
                                     ref = matches[0]
                             refs = [r for r in domains.get(addresses.plain_domain(sender), []) if not arrived or time.mktime(arrived) >= sent[r]['sent_at'] - clock.DAY]
                         except Exception:
+                            continue
+                        if gmail and not ref and sender.split('@')[0] not in DAEMONS:
+                            subject = str(head.get("Subject") or "")[:300]
+                            external = replies.their_ref(subject)
+                            potential = privacy_subject(subject, str(head.get("From") or "")) or bool(external_matches(state, sent, sender, external))
+                            recent = not arrived or time.mktime(arrived) >= clock.now() - DISCOVERY_DAYS * clock.DAY
+                            if potential and recent:
+                                key = message_key(head, arrived)
+                                # Do not lose older candidates already marked read, or
+                                # silently fall through when the pending list is full.
+                                if capacity and key not in discovery_seen:
+                                    wanted.append((None, number, "candidate", (head, key, arrived)))
+                                    discovery_seen.add(key)
+                                    capacity -= 1
+                                continue
+                        if already_read:
                             continue
                         if ref:
                             wanted.append((ref, number, 'subject', None))
@@ -378,6 +495,12 @@ def inbox(state, password=None, connect=imaplib.IMAP4_SSL, missing=None, gmail=N
                         raise errors.Oops('IMAP body unavailable.')
                     if raw is None:  # a server may send no body: try again next time
                         continue
+                    if how == "candidate":
+                        head, key, arrived = fallback
+                        found = candidate_message(state, profile, sent, mine, seen, raw, head, key, arrived)
+                        discovery_added.append(key)
+                        out.append(found)
+                        continue
                     try:
                         found = read_message(state, profile, sent, mine, seen, ref, how, raw, fallback, review=bool(gmail))
                     except Exception as problem:  # one odd message never stops the rest, nor every run after it
@@ -390,4 +513,6 @@ def inbox(state, password=None, connect=imaplib.IMAP4_SSL, missing=None, gmail=N
         raise errors.Oops('Your mailbox said no (' + str(problem)[:120] + '). It wants an app password, and mail-app access (IMAP) switched on in your email settings.')
     finally:  # mail already acted on stays recorded when a run stops partway; read again, a refusal would count twice
         state['read'] = sorted(seen)
+        if gmail and discovery_added:
+            state['privacy_mail_seen'] = (state.get('privacy_mail_seen', []) + discovery_added)[-10000:]
     return out

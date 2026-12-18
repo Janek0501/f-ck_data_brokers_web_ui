@@ -25,7 +25,7 @@ def summary(cfg, state):
 
 def row(state, r):
     return {"ref": r["ref"], "company": state["brokers"].get(r["broker"], {}).get("name", r["broker"]),
-            "state": r["state"], "theirs": r.get("their_ref", ""), "sent": r.get("sent_at"),
+            "state": r["state"], "theirs": ", ".join(r.get("their_refs", []) or ([r["their_ref"]] if r.get("their_ref") else [])), "sent": r.get("sent_at"),
             "due": None if r["state"] == "cancelled" else r.get("due_at"), "overdue": cases.overdue(r), "review": cases.attention(r),
             "held": cases.held(state, r), "pending": bool(r.get("pending")), "kind": r.get("category", ""), "form": cases.form_ready(state, r),
             "has_ai": bool(r.get("ai_result")), "reminded": r.get("reminded"), "settled": r["state"] in replies.SETTLED,
@@ -196,7 +196,7 @@ def desk():
             "alias_coverage": disclosures.coverage(state),
             "tasks": tasks.view(state, rows, plan, report["channels"], ready={m["ref"] for m in approvals} if plan["approval_only"] else ()),
             "delivery_preview": delivery_preview(state, plan),
-            "inbox": state.get("inbox", []), "activity": state.get("activity", []),
+            "inbox": state.get("inbox", []), "unmatched_mail": state.get("unmatched_mail", []), "activity": state.get("activity", []),
             "law": local_ai.RULES, "source": local_ai.SOURCE}
 
 

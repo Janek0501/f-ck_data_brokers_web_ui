@@ -78,10 +78,13 @@ def view(state, rows, plan, channels, *, ready=()):
             continue
         r = state["requests"][row["ref"]]
         priority = (0 if kind == "pending" else 1 if row["overdue"] or kind in
-                    ("disputed", "wants_id", "retention", "bounced", "refused") else 2)
+                    ("disputed", "wants_id", "retention", "bounced", "refused", "click_link") else 2)
         add("case", kind, [row["ref"], cases.revision(state, r), row["overdue"]], priority,
             ref=row["ref"], title=row["company"], due=row.get("recheck") if row["settled"] else row["due"],
             at=row["sent"], overdue=row["overdue"])
+    for entry in state.get("unmatched_mail", []):
+        add("mail", "unmatched", entry["id"], 1 if entry["kind"] == "click_link" else 2,
+            mail=entry["id"], title=entry["subject"] or entry["domain"], at=entry["at"])
     watch = monitor.view(state)
     for row in watch["items"]:
         if not row["resolved"]:

@@ -127,3 +127,24 @@ In `secrets.yaml` den vollständigen Header `Bearer <Token>` unter
 `privacy_desk_status_header` ablegen. In einer Home-Assistant-Automation
 bei einem Anstieg des Sensors über null eine Benachrichtigung ohne Falldaten
 auslösen. Die Beispieladresse an die eigene TLS-Konfiguration anpassen.
+
+
+## Datenschutzantworten mit fremder Ticket-ID
+
+Beim Gmail-Postfachabruf werden neben den internen Referenzen und Antwort-Threads
+auch typische Datenschutzbetreffe (einschließlich „Request ID“, „Your Privacy
+Request“ und Portal-Eingangsbestätigungen) erkannt. Die Suche umfasst auch
+die letzten 90 Tage, selbst wenn kein versendeter Vorgang vorliegt. Bereits
+früher gelesene, aber nicht verknüpfte Nachrichten können einmalig wieder als
+Hinweis erscheinen. Pro Lauf werden höchstens 50 neue Kandidaten verfolgt;
+bei 200 offenen Kandidaten wartet die Suche auf deine Entscheidungen.
+
+Unter **Posteingang → Noch nicht zugeordnet** und **Meine Aufgaben** wird der
+Anbieter-Ticketcode, die Absenderdomain und ein maskierter Auszug angezeigt.
+Nur wenn ein bereits bekannter Ticketcode eindeutig zu einem Vorgang gehört
+und die Absenderdomain samt Gmail-DMARC-Prüfung übereinstimmt, darf die Antwort
+ohne erneute Zuordnung weiterverarbeitet werden. Eine bloße Anbieterbezeichnung,
+ein neuer Ticketcode oder ein externer Dienst genügt nicht. Prüfe bei unklarer
+Zuordnung die Originalnachricht in Gmail und wähle den versendeten Vorgang.
+Anklicken oder Bestätigen externer Portallinks bleibt manuell. Kein Original
+wird in Gmail verändert und durch die Zuordnung wird nichts verschickt.

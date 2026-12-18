@@ -51,7 +51,7 @@ class Login(BaseModel):
 class Change(BaseModel):
     model_config = ConfigDict(extra="forbid")
     current_password: SecretStr = Field(min_length=1, max_length=256)
-    new_password: SecretStr = Field(min_length=16, max_length=128)
+    new_password: SecretStr = Field(min_length=8, max_length=128)
 
 
 def _path():
@@ -203,8 +203,8 @@ def logout(request, response):
 
 
 def _store(password):
-    if not 16 <= len(password) <= 128:
-        raise Problem("Neues Passwort: 16–128 Zeichen erforderlich.")
+    if not 8 <= len(password) <= 128:
+        raise Problem("Neues Passwort: 8–128 Zeichen erforderlich.")
     salt = secrets.token_bytes(32)
     record = {"version": 1, "salt": salt.hex(), "digest": _hash(password, salt).hex(),
               "revision": secrets.token_hex(32)}
@@ -232,7 +232,7 @@ def change(request, response, form):
 
 def reset():
     """Root invokes this as the service user, without printing a password."""
-    first = getpass("Neues Webpasswort (16–128 Zeichen): ")
+    first = getpass("Neues Webpasswort (8–128 Zeichen): ")
     second = getpass("Wiederholen: ")
     if first != second:
         raise SystemExit("Passwörter stimmen nicht überein.")

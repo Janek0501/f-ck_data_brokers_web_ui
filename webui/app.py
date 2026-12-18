@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import hmac
 import os
+import re
 from datetime import date, datetime, time
 from typing import Any, Literal
 from zoneinfo import ZoneInfo
@@ -288,7 +289,7 @@ def profile(_: str = Depends(require_auth)):
 @app.exception_handler(RequestValidationError)
 def validation_error(request, exc):
     if request.url.path in ("/api/login", "/api/account/password"):
-        return JSONResponse({"detail": "Anmeldedaten prüfen. Neues Passwort: 16–128 Zeichen."}, 422)
+        return JSONResponse({"detail": "Anmeldedaten prüfen. Neues Passwort: 8–128 Zeichen."}, 422)
     # FastAPI's default detail can echo the original input, including a secret.
     return JSONResponse({"detail": "Eingaben prüfen. Zeit als HH:MM, positive Anzahl und gültige Zeitzone verwenden."}, 422)
 
@@ -304,6 +305,23 @@ def state_error(_, exc):
 
 
 api = APIRouter(prefix="/api", dependencies=[Depends(require_auth)])
+
+
+class UnmatchedDecision(Input):
+    action: Literal["assign", "dismiss"]
+    ref: str = Field(default="", max_length=32)
+    confirm: bool = False
+
+
+@api.post("/inbox/unmatched/{ident}")
+def decide_unmatched(ident: str, form: UnmatchedDecision):
+    if not form.confirm or not re.fullmatch(r"[a-f0-9]{64}", ident):
+        raise Problem("Zuordnung oder Ausblenden bitte bestätigen.")
+    with control.exclusive():
+        state = storage.load()
+        cases.decide_candidate(state, ident, form.action, form.ref)
+        storage.save(state)
+    return {"ok": True}
 
 
 @api.get("/desk")

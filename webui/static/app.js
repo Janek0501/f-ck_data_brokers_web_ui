@@ -102,7 +102,7 @@ function closeMenu(){
 function navigation() {
   $("#nav").innerHTML=Object.entries(routes).map(([id,title])=>
     (id==="overview"?t('<small>Arbeitsbereich</small>','<small>Workspace</small>'):id==="settings"?t('<small>Verwaltung</small>','<small>Administration</small>'):"")+
-    `<a href="#${id}" ${view===id?'aria-current="page"':""}>${icon(id)}${title}${id==="tasks" && D.tasks.active?`<b>${D.tasks.active}</b>`:id==="approvals"&&D.approvals.length?`<b>${D.approvals.length}</b>`:""}</a>`).join("");
+    `<a href="#${id}" ${view===id?'aria-current="page"':""}>${icon(id)}${title}${id==="tasks" && D.tasks.active?`<b>${D.tasks.active}</b>`:id==="approvals"&&D.approvals.length?`<b>${D.approvals.length}</b>`:id==="inbox"&&D.unmatched_mail?.length?`<b>${D.unmatched_mail.length}</b>`:""}</a>`).join("");
   $("#logout").innerHTML=icon("logout")+esc(t("Abmelden","Sign out"));
   $("#section").textContent=routes[view] || t("Einrichtung","Setup");
   $("#status").innerHTML=pill(D.schedule.enabled?t("Automatik aktiv","Automation on"):t("Automatik pausiert","Automation paused"),D.schedule.enabled?"green":"");
@@ -161,7 +161,7 @@ function listPage(){
     review?D.ai.enabled?btn(t("Alle offenen Fälle prüfen","Review all open cases"),"ai","all","review","primary"):"":
     activity?"":formButton()+btn(t("Briefe entwerfen","Draft letters"),"tool","fdb_write_letters","requests","primary");
   const descriptions={requests:t("Entwürfe, Fristen und der Verlauf jeder Anfrage.","Drafts, deadlines and the history of each request."),brokers:t("Suche nach Anbietern und entscheide, wen du kontaktieren möchtest.","Find providers and choose whom to contact."),
-    inbox:t("Zugeordnete Antworten mit gekürzten Auszügen. Die Originale bleiben im Postfach.","Matched replies with shortened excerpts. Originals stay in your inbox."),review:t("Sensible Fälle und manuelle Entscheidungen. Jeder Antwortentwurf bleibt unter deiner Kontrolle.","Sensitive cases and manual decisions. You control each reply."),
+    inbox:t("Antworten und noch nicht eindeutig zuordenbare Nachrichten. Die Originale bleiben im Postfach.","Replies and messages that need matching. Originals stay in your mailbox."),review:t("Sensible Fälle und manuelle Entscheidungen. Jeder Antwortentwurf bleibt unter deiner Kontrolle.","Sensitive cases and manual decisions. You control each reply."),
     activity:t("Die letzten 300 Einträge ohne Mailtexte oder Zugangsdaten.","The last 300 events without message text or credentials.")};
   const filters=broker?[["mail",t("Mit E-Mail","With email")],["form",t("Ohne E-Mail","Without email")],["skip",t("Ausgeschlossen","Excluded")],["new",t("Unkontaktiert","Not yet contacted")]]:
     activity?[["fail",t("Fehler","Error")],["ok",t("Erfolgreich","Successful")]]:inbox?[["review",t("Zu prüfen","Review")],["done",t("Löschung gemeldet","Erasure reported")]]:
@@ -170,6 +170,7 @@ function listPage(){
   if(view==="requests") filters.push(["held",t("Region ungeklärt","Market unverified")],["cancelled",words.cancelled],["empty",t("Kein Eintrag","No record")],["checked",t("Nachgeprüft","Checked")],["check",t("Nachprüfung fällig","Recheck due")],["reminded",t("Erinnert","Reminded")],["pending",t("Zustellung ungeklärt","Delivery uncertain")],["returned",t("Wiedergefunden","Found again")]);
   if(review&&D.ai.enabled) filters.push(["aiReady",t("KI-Vorschlag vorhanden","AI suggestion ready")],["aiWait",t("In der KI-Warteschlange","In AI queue")]);
   return heading(routes[view],descriptions[view],btnRow(actions))+
+    (inbox?unmatchedCard():"")+
     (review?livePanel():"")+
     (review&&D.ai.enabled&&D.ai.automatic?`<div class="columns ai-overview">${aiQueueCard()}${resourceCard()}</div>`:"")+
     (review&&!D.ai.enabled?note(t("KI ist optional. Du kannst jeden Fall selbst bearbeiten. ","AI is optional. You can handle every case yourself. ")+btn(t("KI einrichten","Set up AI"),"setup","3","","flat"),"review"):"")+
@@ -178,6 +179,37 @@ function listPage(){
       <div id="rows"></div></article>`+
     (view==="requests"?btnRow(btn(t("Weitere Aktionen","More actions"),"tools","","settings")):"")+
     (review?laws():"");
+}
+function unmatchedCard(){
+  const entries=D.unmatched_mail||[];
+  if(!entries.length) return "";
+  const content=entries.map(m=>`<div class="finding"><div class="row"><strong>${esc(m.subject||m.domain||t("Datenschutzantwort","Privacy reply"))}</strong>${pill(words[m.kind]||t("Zuordnen","Match"),m.kind==="click_link"?"amber":"")}</div>
+    <small>${esc(m.domain||t("Unbekannter Absender","Unknown sender"))} · ${date(m.at)}${m.external_id?" · "+esc(m.external_id):""}</small>
+    <p>${esc(m.excerpt?.slice(0,200)||t("Original im Postfach prüfen.","Review the original message in your mailbox."))}</p>
+    ${btn(t("Nachricht zuordnen","Match message"),"unmatched",m.id,"right","primary")}</div>`).join("");
+  return `<div class="unmatched-mail">${card(t("Noch nicht zugeordnet","Not yet matched"),note(t("Erkannte Datenschutzantworten ohne sichere Referenz. Bitte nur nach Prüfung des Originals zuordnen. Kein Versand und keine Links werden automatisch ausgelöst.","Privacy replies without a reliable case reference. Match only after checking the original. No messages are sent or links opened automatically."),"alert")+content,pill(fmt(entries.length),"amber"))}</div>`;
+}
+function unmatchedDialog(id){
+  const m=D.unmatched_mail.find(x=>x.id===id);
+  if(!m) return;
+  const rows=D.rows.filter(r=>r.sent&&r.state!=="cancelled").sort((a,b)=>Number(m.candidates.includes(b.ref))-Number(m.candidates.includes(a.ref))||a.company.localeCompare(b.company));
+  const options=[["",t("Vorgang auswählen","Select a case")],...rows.map(r=>[r.ref,r.company+" · "+r.ref+(m.candidates.includes(r.ref)?t(" · passend zum Absender"," · sender matches"):"")])];
+  dialog(t("Antwort einem Vorgang zuordnen","Match a reply to a case"),
+    line(t("Absenderdomain","Sender domain"),esc(m.domain||"–"))+line(t("Betreff","Subject"),esc(m.subject))+
+    (m.external_id?line(t("Externe Request-ID","External request ID"),esc(m.external_id)):"")+
+    line(t("Domain-Prüfung","Domain authentication"),m.authenticated?pill(t("DMARC bestätigt","DMARC passed"),"green"):pill(t("Nicht bestätigt","Not confirmed"),"amber"))+
+    `<pre class="block">${esc(m.excerpt||t("Original im Postfach prüfen.","Review the original in your mailbox."))}</pre>`+
+    (m.attachments?note(t("Die Nachricht hat Anhänge. Original im Postfach prüfen.","The message has attachments. Review the original in your mailbox."),"alert"):"")+
+    note(t("Falls der ursprüngliche Vorgang fehlt: zuerst die bereits versendete Anfrage erfassen. Der Hinweis bleibt bis dahin erhalten.","If the original case is missing, record the request already sent first. This finding will remain available."))+
+    `<form id="match-mail" data-id="${esc(m.id)}">${select("ref",t("Versendeter Vorgang","Sent case"),options,m.candidates.length===1&&rows.some(r=>r.ref===m.candidates[0])?m.candidates[0]:"")}
+      <label class="toggle"><input type="checkbox" name="confirm" required><span>${t("Ich habe das Original geprüft. Die Nachricht gehört zu diesem Vorgang.","I checked the original. This message belongs to the selected case.")}</span></label>
+      <div class="buttons"><button type="submit" class="primary">${t("Zuordnen & erfassen","Match and record")}</button>${btn(t("Nicht relevant","Not relevant"),"unmatched-dismiss",m.id,"","flat")}</div></form>`);
+}
+async function matchMail(form){
+  if(!form.elements.ref.value||!form.elements.confirm.checked) throw Error(t("Vorgang auswählen und Prüfung bestätigen.","Select a case and confirm the review."));
+  await api("inbox/unmatched/"+form.dataset.id,{action:"assign",ref:form.elements.ref.value,confirm:true});
+  $("#modal").close();await reload();
+  toast(t("Antwort zugeordnet. Kein Versand.","Reply matched. No email sent."));
 }
 function listRows(){
   const broker=view==="brokers", inbox=view==="inbox", activity=view==="activity";
@@ -680,13 +712,18 @@ async function accountDialog(){
   dialog(t("Webpasswort ändern","Change web password"),
     `<form id="password-form"><input type="text" name="username" autocomplete="username" value="${esc(info.username)}" hidden readonly>
     ${field("current_password",t("Aktuelles Passwort","Current password"),"","password",'autocomplete="current-password" required maxlength="256"')}
-    ${field("new_password",t("Neues Passwort","New password"),"","password",'autocomplete="new-password" minlength="16" maxlength="128" required')}
-    ${field("confirm_password",t("Neues Passwort wiederholen","Repeat new password"),"","password",'autocomplete="new-password" minlength="16" maxlength="128" required')}
-    <small>${t("Mindestens 16 Zeichen. Verwende ein eigenes, starkes Passwort.","At least 16 characters. Use a unique, strong password.")}</small>
+    ${field("new_password",t("Neues Passwort","New password"),"","password",'autocomplete="new-password" minlength="8" maxlength="128" required')}
+    ${field("confirm_password",t("Neues Passwort wiederholen","Repeat new password"),"","password",'autocomplete="new-password" minlength="8" maxlength="128" required')}
+    <small>${t("Mindestens 8 Zeichen. Verwende ein eigenes, starkes Passwort.","At least 8 characters. Use a unique, strong password.")}</small>
     <div class="buttons"><button class="primary" type="submit">${t("Passwort speichern","Save password")}</button></div></form>`);
 }
 async function action(key,v){
   switch(key){
+    case "unmatched": return unmatchedDialog(v);
+    case "unmatched-dismiss":
+      if(confirm(t("Nur den lokalen Hinweis ausblenden? Die Nachricht bleibt in Gmail.","Dismiss the local finding only? The message stays in Gmail."))){
+        await api("inbox/unmatched/"+v,{action:"dismiss",confirm:true}); $("#modal").close(); await reload();
+      } return;
     case "password": return accountDialog();
     case "logout": await api("logout",{}); location.replace("/login"); return;
     case "go": return go(v,true);
@@ -819,7 +856,7 @@ document.addEventListener("input",({target})=>{
 });
 document.addEventListener("submit",e=>{
   e.preventDefault();
-  busy(e.submitter,()=>e.target.id==="password-form"?changePassword(e.target):e.target.id==="letter"?reviewLetter(e.target):e.target.id==="own-task"?ownTask(e.target):e.target.id==="wizard"?advance(e.target):["finding","watch"].includes(e.target.id)?saveWatch(e.target):executeTool(e.target));
+  busy(e.submitter,()=>e.target.id==="match-mail"?matchMail(e.target):e.target.id==="password-form"?changePassword(e.target):e.target.id==="letter"?reviewLetter(e.target):e.target.id==="own-task"?ownTask(e.target):e.target.id==="wizard"?advance(e.target):["finding","watch"].includes(e.target.id)?saveWatch(e.target):executeTool(e.target));
 });
 document.addEventListener("click",e=>{
   if(e.target.closest("[data-copy-form]")){void copyForm();return;}

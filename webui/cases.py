@@ -144,7 +144,7 @@ def categorize(text, learned):
         (r"captcha|webform|formular|online portal", "use_form"),
         (r"fristverlänger|monate länger|extend (the |our )?(time|deadline)|extension", "extension"),
         (r"ablehn|abgelehnt|nicht löschen|verweigern|declin(e|ed)|cannot delete", "refused"),
-        (r"klicken|bestätigungslink|click (here|the link)", "click_link"),
+        (r"klicken|bestätigungslink|click (here|the link)|one more step is required|confirm (?:your|the) (?:e-?mail|request)|verify your e-?mail", "click_link"),
     ]:
         if re.search(pattern, text, re.I):
             return kind
@@ -155,6 +155,8 @@ def categorize(text, learned):
     if re.search(r"\b(wir haben keine daten (zu|über) (sie|ihnen)|kein eintrag (zu ihnen )?gefunden)\b", text, re.I):
         return "no_record"
     if re.search(r"\b(wir haben ihre anfrage erhalten|eingang ihrer anfrage)\b", text, re.I):
+        return "received"
+    if re.search(r"\brequest (?:logged successfully|successfully (?:submitted|logged)|has been (?:successfully )?(?:submitted|logged))\b", text, re.I):
         return "received"
     kind = replies.classify(text, learned)
     if kind in replies.SETTLED and kind != replies.classify(text, ()):
@@ -169,14 +171,24 @@ def record(state, item):
         return "cancelled"
     text = item.get("text", "")
     kind = item["kind"]
+    prior_kind = r.get("category")
+    number = ""
     if text:
         text = replies.without_our_words(text, replies.our_letters(state, r))
         kind = categorize(text, state.get("learned", ())) if len(text) <= 12000 else "unclear"
         if len(set(re.findall(r"req-[0-9a-f]{8}", text.lower())) - {ref}):
             kind = "unclear"
         number = replies.their_ref(text, text)
-        if number:
-            r.setdefault("their_ref", number)
+    if item.get("candidate_kind"):
+        # Classification was made before masking. Never close an account from
+        # an excerpt merely because the owner associated it with a case.
+        kind = item["candidate_kind"]
+        if kind in replies.SETTLED:
+            kind = "unclear"
+        number = item.get("external_id") or ""
+    if number:
+        r.setdefault("their_ref", number)
+        r["their_refs"] = list(dict.fromkeys([r["their_ref"], *r.get("their_refs", []), number]))[-20:]
     document = item.get("document")
     if document:
         # Files may contain a data copy. Never treat attachment content as proof of deletion.
@@ -190,6 +202,23 @@ def record(state, item):
         if mentions:
             r["mentioned"] = sorted(set(r.get("mentioned", [])) | set(mentions))[:30]
     excerpt = local_ai.redact(text, state["profile"]) if text else ""
+    if item.get("candidate_kind") == "received" and prior_kind in ("unconfirmed", "stranger") and not (r.get("pending") or r.get("draft_reply") or r.get("supplement")):
+        r["review"] = False
+    if kind == "received" and r.get("review") and prior_kind in ("click_link", "wants_id", "wants_details", "document", "retention", "use_form"):
+        if r.get("pending"):
+            r["pending"]["new_reply"] = True
+        else:
+            r.pop("draft_reply", None)
+            r.pop("supplement", None)
+            records.clear_mail(state, lambda m: m["ref"] == ref, sent=False)
+        r.pop("ai_result", None)
+        r.pop("ai_retry", None)
+        r.pop("ai_attempts", None)
+        records.log(r, "Weitere Eingangsbestätigung erfasst; offene Prüfung bleibt erhalten.")
+        inbox = state.setdefault("inbox", [])
+        inbox.insert(0, {"ref": ref, "kind": kind, "at": clock.now(), "excerpt": excerpt})
+        del inbox[500:]
+        return kind
     if r.get("pending"):
         # A later message must survive the user's decision about an earlier SMTP handoff.
         r["pending"]["new_reply"] = True
@@ -242,9 +271,57 @@ def poll(cfg, state):
     if missing:
         raise Problem("Gmail-Posteingang nicht erreichbar.")
     for item in items:
-        record(copy, item)
+        if item["kind"] == "candidate":
+            store_candidate(copy, item)
+        else:
+            record(copy, item)
     state.update(copy)
     return len(items)
+
+
+def store_candidate(state, item):
+    queued = state.setdefault("unmatched_mail", [])
+    if any(entry["id"] == item["id"] for entry in queued):
+        return
+    text = item.get("text", "")
+    kind = "unreadable" if item.get("unreadable") else "document" if item.get("attachments") else categorize(text, ())
+    if kind in replies.SETTLED:
+        kind = "unclear"
+    identifier = item.get("external_id") or ""
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]{3,40}", identifier):
+        identifier = ""
+    # No raw messages, tracking URLs, credentials or full personal details
+    # are kept; the sender domain and vendor ticket are local case metadata.
+    queued.append({"id": item["id"], "at": item["at"], "domain": item["domain"],
+                   "subject": local_ai.redact(item.get("subject", ""), state["profile"])[:250],
+                   "external_id": identifier, "kind": kind, "authenticated": bool(item["authenticated"]),
+                   "excerpt": local_ai.redact(text, state["profile"]), "attachments": item.get("attachments", 0),
+                   "candidates": [ref for ref in item.get("candidates", []) if ref in state["requests"]][:100]})
+    queued.sort(key=lambda entry: (entry["kind"] != "click_link", -entry["at"]))
+
+
+def candidate_blocks(state, r):
+    # Until a potentially related reply has been checked, a stale draft or
+    # reminder must not be sent. Unknown providers are not assigned blindly.
+    return any(r["ref"] in item.get("candidates", []) for item in state.get("unmatched_mail", []))
+
+
+def decide_candidate(state, ident, action, ref=""):
+    queued = state.get("unmatched_mail", [])
+    item = next((entry for entry in queued if entry["id"] == ident), None)
+    if not item:
+        raise Problem("Nachricht bereits bearbeitet oder nicht gefunden.")
+    if action == "assign":
+        request = state["requests"].get(ref)
+        if not request or not request.get("sent_at") or request["state"] == "cancelled":
+            raise Problem("Nur einem bestehenden, versendeten Vorgang zuordnen.")
+        assigned = {"ref": ref, "kind": "manual", "text": item["excerpt"],
+                    "candidate_kind": item["kind"], "external_id": item["external_id"]}
+        if item.get("attachments"):
+            assigned["document"] = {"count": item["attachments"], "status": "manual"}
+        record(state, assigned)
+    queued.remove(item)
+
 
 
 def first_count(state, plan):
@@ -416,7 +493,7 @@ def minimal_case(state, r):
 
 def eligible(state, r, label):
     profile = state["profile"]
-    if (r.get("pending") or r.get("review") or r.get("draft_reply") or r.get("via") == "form"
+    if (candidate_blocks(state, r) or r.get("pending") or r.get("review") or r.get("draft_reply") or r.get("via") == "form"
             or not r.get("standard") or profile["place"] != "eu" or profile.get("alias_domain")
             or r["law"] != "gdpr" or r.get("owner") != profile["email"].lower()
             or not usable(state, r["broker"]) or state["brokers"][r["broker"]]["email"] != r["standard"]
@@ -464,7 +541,7 @@ def prepared_ai(state, r):
 
 def approval_message(cfg, state, r):
     """Offer one exact, independently validated email per case, without sending."""
-    if (held(state, r) or not control.mail_view(cfg, state)["sender_matches"] or not cfg["mail"].get("verified")
+    if (candidate_blocks(state, r) or held(state, r) or not control.mail_view(cfg, state)["sender_matches"] or not cfg["mail"].get("verified")
             or cfg["mail"].get("error") or r.get("pending") or r.get("followup")
             or r.get("last_delivery", 0) > clock.now() - 60):
         return None
@@ -530,6 +607,8 @@ def delivery_content(cfg, state, r, label, body=None, *, approve_ai=False):
     broker = state["brokers"][r["broker"]]
     address = broker.get("email", "")
     sender = cfg["mail"].get("address", "")
+    if candidate_blocks(state, r):
+        raise Problem("Zuerst die noch nicht zugeordnete Postfachantwort prüfen.")
     if (not sender or r["state"] == "cancelled" or r.get("pending") or not address or address != addresses.clean_email(address) or
             not addresses.plain_domain(address) or broker.get("unseen") or r["broker"] in state.get("skip", [])
             or r.get("owner", sender) != sender or r["state"] in replies.SETTLED or records.form_waiting(r)):

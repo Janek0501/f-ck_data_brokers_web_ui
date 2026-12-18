@@ -172,9 +172,9 @@ class LoginTests(Isolated):
         new = {"current_password": AUTH[1], "new_password": self.new}
         self.assertEqual(self.browser.post(route, json=new).status_code, 403)
         self.assertEqual(self.browser.post(route, json=dict(new, current_password="wrong"), headers=self.origin).status_code, 403)
-        short = self.browser.post(route, json=dict(new, new_password="short-secret"), headers=self.origin)
+        short = self.browser.post(route, json=dict(new, new_password="short"), headers=self.origin)
         self.assertEqual(short.status_code, 422)
-        self.assertNotIn("short-secret", short.text)
+        self.assertNotIn("short", short.text)
         r = self.browser.post(route, json=new, headers=self.origin)
         self.assertEqual(r.status_code, 200)
         self.assertNotEqual(self.browser.cookies.get(self.auth.COOKIE), old_cookie)
@@ -205,12 +205,118 @@ class LoginTests(Isolated):
         self.assertEqual(response.status_code, 429)
         self.assertIn("Retry-After", response.headers)
 
+    def test_eight_character_minimum_for_local_password(self):
+        self.assertEqual(self.login().status_code, 200)
+        route = "/api/account/password"
+        self.assertEqual(self.browser.post(route, json={"current_password": AUTH[1], "new_password": "seven77"},
+                                           headers=self.origin).status_code, 422)
+        self.assertEqual(self.browser.post(route, json={"current_password": AUTH[1], "new_password": "eight888"},
+                                           headers=self.origin).status_code, 200)
+        self.assertEqual(self.login(None, "eight888").status_code, 200)
+
     def test_reset_revokes_previous_session_and_keeps_new_hash(self):
         self.assertEqual(self.login().status_code, 200)
         with patch.object(self.auth, "getpass", side_effect=[self.new, self.new]):
             self.auth.reset()
         self.assertEqual(self.browser.get("/api/health").status_code, 401)
         self.assertEqual(self.login(password=self.new).status_code, 200)
+
+
+class MailDiscoveryTests(Isolated):
+    def setUp(self):
+        super().setUp()
+        self.state = storage.load()
+        person.set_profile(self.state, "Example Person", "avery@example.com", "", "", "", "eu")
+        self.state["brokers"] = {"b": {"name": "Example Broker", "email": "privacy@example.org"}}
+        self.r = tracker.prepare(self.state, 1)[0]
+        tracker.mark_sent(self.state, [self.r["ref"]])
+
+    def mail(self, subject, body, ident, domain="example.org", authenticated=True):
+        return (f"From: Example Privacy <sender@{domain}>\r\nSubject: {subject}\r\n"
+                f"Message-ID: <{ident}@example.org>\r\n"
+                f"Authentication-Results: mx.google.com; dmarc={'pass' if authenticated else 'fail'} header.from={domain}\r\n"
+                f"Content-Type: text/plain; charset=utf-8\r\n\r\n{body}").encode()
+
+    def poll(self, *messages):
+        mailbox = MagicMock()
+        box = mailbox.return_value.__enter__.return_value
+        box.select.return_value = ("OK", [])
+        numbers = {str(i + 1).encode(): raw for i, raw in enumerate(messages)}
+        box.search.return_value = ("OK", [b" ".join(numbers)])
+        def fetch(ids, query):
+            if "HEADER.FIELDS" in query:
+                return "OK", [(number + b" (BODY[HEADER])", numbers[number].split(b"\r\n\r\n")[0] + b"\r\n\r\n")
+                              for number in ids.split(b",")]
+            return "OK", [(ids + b" (BODY[])", numbers[ids])]
+        box.fetch.side_effect = fetch
+        result = inbound.inbox(self.state, gmail=mailbox, password="x")
+        box.select.assert_called_with("INBOX", readonly=True)
+        return result, box
+
+    def test_portal_confirmations_with_foreign_ids_and_previously_seen_mail(self):
+        one = self.mail("(Request ID: EXA123ABC) Your Privacy Request",
+                        "Dear Example Person, one more step is required. Verify your email at https://example.org/private-link.",
+                        "first")
+        two = self.mail("(Request ID: EXB456DEF) Request logged successfully",
+                        "Your request has been successfully submitted.", "second", domain="portal.example.net")
+        unrelated = self.mail("December invoice", "Other mail", "invoice", domain="unrelated.example.net")
+        self.state["read"] = ["<first@example.org>"]
+        found, box = self.poll(one, two, unrelated)
+        self.assertEqual([x["kind"] for x in found], ["candidate", "candidate"])
+        self.assertEqual(found[0]["candidates"], [self.r["ref"]])
+        self.assertEqual(found[1]["candidates"], [])
+        self.assertNotIn(b"3", [c.args[0] for c in box.fetch.call_args_list if "HEADER.FIELDS" not in c.args[1]])
+        for item in found:
+            cases.store_candidate(self.state, item)
+        entries = self.state["unmatched_mail"]
+        self.assertEqual([m["kind"] for m in entries], ["click_link", "received"])
+        self.assertTrue(cases.candidate_blocks(self.state, self.r))
+        self.assertNotIn("private-link", str(entries))
+        self.assertNotIn("Example Person", str(entries))
+        self.assertEqual(self.poll(one, two, unrelated)[0], [])
+        ref = self.r["ref"]
+        cases.decide_candidate(self.state, entries[0]["id"], "assign", ref)
+        self.assertEqual(self.r["category"], "click_link")
+        cases.decide_candidate(self.state, entries[0]["id"], "assign", ref)
+        self.assertEqual(self.r["category"], "click_link")
+        self.assertEqual(set(self.r["their_refs"]), {"EXA123ABC", "EXB456DEF"})
+        self.assertEqual(len(self.state["inbox"]), 2)
+        self.assertFalse(cases.candidate_blocks(self.state, self.r))
+
+    def test_known_ticket_only_matches_unique_authenticated_broker(self):
+        self.r["their_ref"] = "EXT987ABC"
+        self.r["their_refs"] = ["EXT987ABC"]
+        subject = "(Request ID: EXT987ABC) Your Privacy Request"
+        verified = self.mail(subject, "Your request has been successfully submitted.", "good")
+        spoof = self.mail(subject, "Your information has been deleted.", "spoof", authenticated=False)
+        third = self.mail(subject, "Your information has been deleted.", "portal", domain="portal.example.net")
+        found, _ = self.poll(verified, spoof, third)
+        self.assertEqual([item["kind"] for item in found], ["review", "candidate", "candidate"])
+        self.assertEqual(found[0]["ref"], self.r["ref"])
+        self.assertEqual(cases.record(self.state, found[0]), "received")
+        self.assertEqual(self.r["state"], "acknowledged")
+        for item in found[1:]:
+            cases.store_candidate(self.state, item)
+        self.assertEqual(self.r["state"], "acknowledged")
+        self.assertTrue(all(item["kind"] == "unclear" for item in self.state["unmatched_mail"]))
+
+    def test_discovery_even_without_case_and_queue_capacity(self):
+        self.state["requests"] = {}
+        raw = self.mail("(Request ID: ABC123DEF) Your Privacy Request", "Your request was received.", "new")
+        found, _ = self.poll(raw)
+        self.assertEqual(len(found), 1)
+        self.assertEqual(found[0]["candidates"], [])
+        cases.store_candidate(self.state, found[0])
+        entry = self.state["unmatched_mail"][0]
+        with self.assertRaises(control.Problem):
+            cases.decide_candidate(self.state, entry["id"], "assign", "req-00000000")
+        cases.decide_candidate(self.state, entry["id"], "dismiss")
+        self.assertEqual(self.poll(raw)[0], [])
+        self.state["unmatched_mail"] = [dict(entry, id=str(n)) for n in range(inbound.DISCOVERY_CAP)]
+        fresh = self.mail("Your Privacy Request", "We received your request.", "fresh")
+        self.assertEqual(self.poll(fresh)[0], [])
+        self.state["unmatched_mail"].clear()
+        self.assertEqual(len(self.poll(fresh)[0]), 1)
 
 
 class DeskTests(Isolated):
@@ -761,6 +867,31 @@ class DeskTests(Isolated):
         state = storage.load()
         state["requests"] = {r["ref"]: r for r in cases_to_sort}
         self.assertEqual([r["ref"] for r in ai_queue.waiting(state)], ["1", "0", "3"])
+
+    def test_unmatched_reply_visible_as_task_and_safe_one_click_assignment(self):
+        ref = self.send_one()
+        self.poll.return_value = [{"kind": "candidate", "id": "a" * 64, "at": self.now,
+                                  "domain": "example.org", "subject": "(Request ID: EXA123ABC) Your Privacy Request",
+                                  "external_id": "EXA123ABC", "authenticated": True,
+                                  "text": "Your request has been successfully submitted.",
+                                  "attachments": 0, "candidates": [ref]}]
+        self.assertTrue(automation.run("inbox")["ok"])
+        self.server.send_message.assert_called_once()
+        data = client.get("/api/desk", auth=AUTH).json()
+        self.assertEqual(len(data["unmatched_mail"]), 1)
+        self.assertTrue(any(t["source"] == "mail" for t in data["tasks"]["items"]))
+        state = storage.load()
+        with self.assertRaisesRegex(control.Problem, "Zuerst die noch nicht zugeordnete"):
+            cases.delivery_content(control.load(), state, state["requests"][ref], "reminder")
+        path = "/api/inbox/unmatched/" + "a" * 64
+        self.assertEqual(client.post(path, auth=AUTH, json={"action": "assign", "ref": ref}).status_code, 409)
+        self.assertEqual(client.post(path, auth=AUTH, json={"action": "assign", "ref": ref, "confirm": True}).status_code, 200)
+        state = storage.load()
+        self.assertEqual(state["requests"][ref]["state"], "acknowledged")
+        self.assertEqual(state["requests"][ref]["their_ref"], "EXA123ABC")
+        self.assertFalse(state["unmatched_mail"])
+        self.assertEqual(client.post(path, auth=AUTH, json={"action": "assign", "ref": ref, "confirm": True}).status_code, 409)
+        self.server.send_message.assert_called_once()
 
     def test_imap_review_does_not_allow_address_changes_or_unauthenticated_closures(self):
         ref = self.send_one()
@@ -2180,6 +2311,7 @@ class BrowserTest(Isolated):
         from webui.tests.browser_smoke import exercise
         ollama = {"online": True, "models": ["qwen2.5:3b", "qwen2.5:7b"], "loaded_mib": 0}
         catalog = dict(cases.bundled())
+        catalog["more-example-reply-broker"] = dict(name="Example Reply Broker", email="privacy@example.org", **VERIFIED_DE)
         # Exercise sequential form decisions independently of the size of the real German catalog.
         for i in range(4):
             catalog[f"more-example-form-{i}"] = dict(name=f"Example Form {i}", email="",

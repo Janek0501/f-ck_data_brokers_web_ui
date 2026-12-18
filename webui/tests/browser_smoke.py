@@ -118,6 +118,19 @@ def exercise(test, app, auth):
                 visible("[name=activate]")
                 click("#wizard [type=submit]")
                 visible(".stats")
+                # A portal receipt is intentionally not an automatic case mutation.
+                from fuck_data_brokers import clock, storage, tracker
+                from webui import cases, control
+                with control.exclusive():
+                    state = storage.load()
+                    sent = tracker.prepare(state, 1, match="Example Reply Broker")[0]
+                    tracker.mark_sent(state, [sent["ref"]])
+                    cases.store_candidate(state, {"kind": "candidate", "id": "b" * 64, "at": clock.now(),
+                        "domain": "example.org", "subject": "(Request ID: EXP123ABC) Your Privacy Request",
+                        "external_id": "EXP123ABC", "authenticated": True,
+                        "text": "Your request has been successfully submitted.", "attachments": 0,
+                        "candidates": [sent["ref"]]})
+                    storage.save(state)
                 test.assertTrue(js("return document.querySelector('#page').textContent.includes('37 Min.')"))
                 for width in (1360, 390):
                     post("/window/rect", width=width, height=890)
@@ -156,6 +169,14 @@ def exercise(test, app, auth):
                                                 "document.querySelector('#form-text').value !== arguments[0]", third))
                                 js("delete window.confirm")
                                 click("#close")
+                        if view == "inbox" and width == 1360:
+                            visible('.unmatched-mail [data-action="unmatched"]')
+                            click('.unmatched-mail [data-action="unmatched"]')
+                            visible("#match-mail")
+                            test.assertEqual(js("return document.querySelector('#match-mail [name=ref]').value"), sent["ref"])
+                            click('#match-mail [name=confirm]')
+                            click('#match-mail [type=submit]')
+                            wait(lambda: js("return !document.querySelector('.unmatched-mail') && !document.querySelector('#modal').open"))
                         if view == "review":
                             click("[data-action=live][data-value=status]")
                             wait(lambda: js("return document.querySelector('#live-output').textContent.includes('Verbunden')"))
@@ -227,7 +248,7 @@ def exercise(test, app, auth):
                 click('nav a[href="#settings"]')
                 click('[data-action="password"]')
                 visible("#password-form")
-                new_password = "new-browser-test-password-2026"
+                new_password = "eight" + "888"
                 js("const f=document.querySelector('#password-form').elements;"
                    "f.current_password.value=arguments[0];f.new_password.value=arguments[1];"
                    "f.confirm_password.value=arguments[1]", auth[1], new_password)

@@ -273,3 +273,5 @@ article:has(#live-controls:not([hidden])) [data-action=live][data-value=off]{dis
 .logout-button{margin:12px 0 4px;justify-content:flex-start;background:transparent;border-color:transparent;color:var(--soft);padding:11px 14px}
 .logout-button:hover{color:var(--text);border-color:var(--line)}
 #password-form .buttons{margin-top:18px}
+
+.unmatched-mail{margin-bottom:20px}

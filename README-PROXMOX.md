@@ -26,7 +26,7 @@ Der Befehl verwendet den Entwicklungszweig von PR #1. Nach Übernahme der Änder
 ## Anmeldung und Passwort ändern
 
 Unter **Einstellungen → Sicherheit & Zugang → Passwort ändern** das bisherige
-Passwort sowie zweimal das neue (16–128 Zeichen) eingeben. Danach bleibt die
+Passwort sowie zweimal das neue (8–128 Zeichen) eingeben. Danach bleibt die
 aktuelle Sitzung angemeldet; alle anderen Sitzungen und das alte Passwort
 werden ungültig. Das neue Passwort wird nur als gesalzener PBKDF2-Verifier im
 privaten Datenverzeichnis gespeichert, nicht in der Umgebungsdatei.
