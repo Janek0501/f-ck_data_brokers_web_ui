@@ -206,6 +206,8 @@ def record(state, item):
     # excerpt below remains the sole mail-content input to the AI.
     local_text = mailtext.display_text(item.get("local_text", item.get("body", display)))
     local_subject = mailtext.display_text(item.get("local_subject", item.get("subject", "")), 300)
+    if not local_text:
+        source_key = ""  # a blank history row is not a recorded message
     document = item.get("document")
     if document:
         # Files may contain a data copy. Never treat attachment content as proof of deletion.
@@ -313,9 +315,9 @@ def store_candidate(state, item):
     suggested = item.get("suggested_ref") if item.get("suggested_ref") in refs else ""
     if not item.get("refresh"):
         rows = state.get("inbox", [])
-        if any(row.get("source_key") == item["id"] for row in rows):
+        if any(row.get("source_key") == item["id"] and row.get("local_text") for row in rows):
             return
-        if any(r.get("source_key") == item["id"] for r in state["requests"].values()):
+        if any(r.get("source_key") == item["id"] and r.get("local_text") for r in state["requests"].values()):
             return
         # Older records lack a message identity. Only deduplicate a recovered
         # reply if the exact readable body is already present for its unique

@@ -338,8 +338,12 @@ def recover_mail(form: RecoverMail):
             if item["kind"] == "candidate":
                 cases.store_candidate(state, item)
         storage.save(state)
-        new = [m["id"] for m in state.get("unmatched_mail", []) if m["id"] not in before]
-        return {"ok": True, "found": len(found), "added": len(new), "ids": new}
+        queued = state.get("unmatched_mail", [])
+        new = [m["id"] for m in queued if m["id"] not in before]
+        subject = " ".join(form.subject.casefold().split())
+        present = [m["id"] for m in queued if m["id"] in before and form.ref in m.get("candidates", [])
+                   and (not subject or " ".join(m.get("local_subject", m.get("subject", "")).casefold().split()) == subject)]
+        return {"ok": True, "found": len(found), "added": len(new), "ids": new + present}
 
 
 @api.get("/inbox/message/{ident}")

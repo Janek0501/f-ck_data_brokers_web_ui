@@ -423,8 +423,8 @@ def inbox(state, password=None, connect=imaplib.IMAP4_SSL, missing=None, gmail=N
     if recover_ref and (not gmail or recover_ref not in sent):
         raise errors.Oops("Only a previously sent case can be recovered from Gmail.")
     target_subject = " ".join(recover_subject.casefold().split())
-    recorded_keys = ({row.get("source_key") for row in state.get("inbox", [])} |
-                     {r.get("source_key") for r in state["requests"].values()}) if recover_ref else set()
+    recorded_keys = ({row.get("source_key") for row in state.get("inbox", []) if row.get("local_text")} |
+                     {r.get("source_key") for r in state["requests"].values() if r.get("local_text")}) if recover_ref else set()
     discovery_seen = set(state.get("privacy_mail_seen", [])) if gmail else set()
     discovery_added = []
     # Re-read pending legacy previews independently of the discovery cap.
@@ -625,8 +625,15 @@ def inbox(state, password=None, connect=imaplib.IMAP4_SSL, missing=None, gmail=N
                             # A new exact/thread reply whose trust checks fail must
                             # still be readable to the owner, but not change a case.
                             report = how == "bounce" or any(piece.get_content_type() == "message/delivery-status" for piece in actual.walk())
-                            if (not report and how == "subject" and
-                                    found["kind"] in ("unconfirmed", "stranger", "unreadable")):
+                            doubtful = found["kind"] in ("unconfirmed", "stranger", "unreadable")
+                            correlated = how == "subject"
+                            if doubtful and not report and how == "domain":
+                                try:
+                                    body, _ = mailtext.visible_body(actual)
+                                    correlated = ref in set(re.findall(r"req-[a-f0-9]{8}", body.lower()))
+                                except Exception:
+                                    correlated = False
+                            if not report and correlated and doubtful:
                                 if capacity:
                                     candidate = candidate_message(state, profile, sent, mine, seen, raw, head, key, arrived,
                                                                   hint_ref=ref, manual=True)

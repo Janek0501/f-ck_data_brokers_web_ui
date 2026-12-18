@@ -372,6 +372,19 @@ class MailDiscoveryTests(Isolated):
         self.assertEqual(len(self.state["inbox"]), 1)
         self.assertEqual(json.dumps(self.r, sort_keys=True), before)
 
+    def test_targeted_search_can_replace_empty_history_even_with_source_key(self):
+        ref = self.r["ref"]
+        raw = self.form_reply("empty-history")
+        found, _ = self.poll(raw)
+        key = found[0]["source_key"]
+        self.state["inbox"] = [{"ref": ref, "kind": "unconfirmed", "at": clock.now(),
+                                "excerpt": "", "local_text": "", "source_key": key}]
+        self.r.update(source_key=key, local_text="", excerpt="")
+        recovered, _ = self.poll(raw, recover_ref=ref)
+        self.assertEqual(len(recovered), 1)
+        cases.store_candidate(self.state, recovered[0])
+        self.assertEqual(self.state["unmatched_mail"][0]["kind"], "use_form")
+
     def test_discovery_ledger_keeps_dismissed_thread_hidden(self):
         raw = self.form_reply("dismissed", domain="portal.example.net")
         found, _ = self.poll(raw)

@@ -239,7 +239,7 @@ async function recoverMail(form){
   const result=await api("inbox/recover",{ref:form.elements.ref.value,subject:form.elements.subject.value.trim()});
   $("#modal").close();await reload();
   if(result.ids.length===1){await go("inbox",true);await unmatchedDialog(result.ids[0]);}
-  else {await go("inbox",true);toast(result.added?t("Antworten erneut gefunden.","Replies recovered."):t("Keine zusätzliche Antwort gefunden. Betreff oder vorhandene Postfachnachrichten prüfen.","No additional reply found. Check the original subject or existing mailbox messages."));}
+  else {await go("inbox",true);toast(result.ids.length?t("Passende Antworten im Posteingang gefunden.","Matching replies found in the inbox."):t("Keine zusätzliche Antwort gefunden. Betreff oder vorhandene Postfachnachrichten prüfen.","No additional reply found. Check the original subject or existing mailbox messages."));}
 }
 async function inboxMessage(id){
   const m=await api("inbox/message/"+encodeURIComponent(id));
