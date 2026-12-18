@@ -14,7 +14,7 @@ const langButton=document.getElementById("language");
 langButton.textContent=t("EN","DE");
 langButton.addEventListener("click",()=>{
   const next=t("en","de");
-  if(document.querySelector("form:not(#login-form)")&&!confirm(t("Sprache wechseln? Nicht gespeicherte Änderungen gehen verloren.","Switch languages? Unsaved changes will be lost."))) return;
+  if([...document.querySelectorAll("form:not(#login-form)")].some(form=>form.getClientRects().length>0)&&!confirm(t("Sprache wechseln? Nicht gespeicherte Änderungen gehen verloren.","Switch languages? Unsaved changes will be lost."))) return;
   const url=new URL(location.href);
   url.search="";
   try { localStorage.setItem("desk-language",next); }
