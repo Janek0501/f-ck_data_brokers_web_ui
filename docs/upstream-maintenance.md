@@ -36,3 +36,8 @@ aktuelle erfolgreiche Statusprüfungen vorschreiben. Für ein Einzelprojekt
 keine zusätzliche Fremdfreigabe erzwingen. Merge-Commits müssen zulässig
 bleiben. Die Regeln gelten erst, nachdem sie in GitHub aktiv gespeichert
 wurden.
+
+## Nur beim Originalprojekt aktive Jobs
+
+Die geerbten Jobs für die Veröffentlichung des Originalpakets auf PyPI, automatisches DNS-Feedback und direkte Brokerlisten-Pushs laufen ausdrücklich nur im Upstream-Repository auf dessen `main`, nicht in diesem Fork. Das verhindert unnötige Veröffentlichungsversuche und direkte Pushs auf den geschützten Hauptzweig; die regulären CI-Tests und die monatlichen Prüfhinweise bleiben erhalten. Katalogänderungen werden hier über geprüfte Pull Requests übernommen. Es wird kein Deploy-Key benötigt.
+

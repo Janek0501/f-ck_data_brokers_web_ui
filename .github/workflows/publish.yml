@@ -28,6 +28,8 @@ concurrency:
 
 jobs:
   build:
+    # This inherited automation belongs to the upstream repository only.
+    if: github.repository == 'gary23w/f-ck_data_brokers' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 10
     outputs:
