@@ -1,8 +1,8 @@
 """Browser regression test for Ubuntu runners with the preinstalled Chrome/ChromeDriver pair."""
-import base64
 import socket
 import subprocess
 import threading
+import tempfile
 import time
 from contextlib import closing
 
@@ -23,27 +23,24 @@ def wait(check, timeout=12):
 
 
 def exercise(test, app, auth):
-    token = base64.b64encode(":".join(auth).encode())
-
-    async def fixture(scope, receive, send):
-        if scope["type"] == "http":
-            scope = dict(scope, headers=scope["headers"] + [(b"authorization", b"Basic " + token)])
-        await app(scope, receive, send)
-
-    with closing(socket.socket()) as sock, closing(socket.socket()) as ephemeral:
+    with tempfile.TemporaryDirectory() as tls, closing(socket.socket()) as sock, closing(socket.socket()) as ephemeral:
+        cert, key = tls + "/cert.pem", tls + "/key.pem"
+        subprocess.run(["openssl", "req", "-x509", "-newkey", "rsa:2048", "-nodes", "-days", "1",
+                        "-subj", "/CN=localhost", "-keyout", key, "-out", cert],
+                       check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         sock.bind(("127.0.0.1", 0))
         port = sock.getsockname()[1]
         ephemeral.bind(("127.0.0.1", 0))
         driver_port = ephemeral.getsockname()[1]
         ephemeral.close()
-        server = uvicorn.Server(uvicorn.Config(fixture, log_level="error", lifespan="off"))
+        server = uvicorn.Server(uvicorn.Config(app, log_level="error", lifespan="off", ssl_certfile=cert, ssl_keyfile=key))
         thread = threading.Thread(target=server.run, kwargs={"sockets": [sock]}, daemon=True)
         thread.start()
         driver = subprocess.Popen(["chromedriver", f"--port={driver_port}"], stdout=subprocess.DEVNULL)
         try:
             with httpx.Client(base_url=f"http://127.0.0.1:{driver_port}", trust_env=False, timeout=20) as client:
                 wait(lambda: server.started and client.get("/status").is_success)
-                opts = {"browserName": "chrome", "goog:chromeOptions": {
+                opts = {"browserName": "chrome", "acceptInsecureCerts": True, "goog:chromeOptions": {
                     "args": ["--headless=new", "--disable-dev-shm-usage", "--disable-background-networking"]}}
                 response = client.post("/session", json={"capabilities": {"alwaysMatch": opts}})
                 test.assertEqual(response.status_code, 200, response.text[:500])
@@ -64,7 +61,19 @@ def exercise(test, app, auth):
                     visible(selector)
                     js("document.querySelector(arguments[0]).click()", selector)
 
-                post("/url", url=f"http://127.0.0.1:{port}/")
+                post("/url", url=f"https://127.0.0.1:{port}/")
+                visible("#login-form")
+                test.assertTrue(js("return location.pathname==='/login'"))
+                for width in (1360, 390):
+                    post("/window/rect", width=width, height=890)
+                    test.assertTrue(js("return document.body.scrollWidth <= window.innerWidth"))
+                post("/window/rect", width=1360, height=890)
+                js("document.querySelector('[name=username]').value=arguments[0];"
+                   "document.querySelector('[name=password]').value='incorrect'", auth[0])
+                click("#login-submit")
+                wait(lambda: js("return !document.querySelector('#login-error').hidden"))
+                js("document.querySelector('[name=password]').value=arguments[0]", auth[1])
+                click("#login-submit")
                 visible('#wizard [name="name"]')
                 js("document.querySelector('[name=name]').value='Example Person';"
                    "document.querySelector('[name=email]').value='person@example.org'")
@@ -213,6 +222,27 @@ def exercise(test, app, auth):
                 click("[data-action=setup]")
                 visible('#wizard [name="letter_language"]')
                 test.assertIn("Profile name", js("return document.querySelector('#wizard').textContent"))
+                # Change the password from the real settings UI, then sign out.
+                click("#menu")
+                click('nav a[href="#settings"]')
+                click('[data-action="password"]')
+                visible("#password-form")
+                new_password = "new-browser-test-password-2026"
+                js("const f=document.querySelector('#password-form').elements;"
+                   "f.current_password.value=arguments[0];f.new_password.value=arguments[1];"
+                   "f.confirm_password.value=arguments[1]", auth[1], new_password)
+                click("#password-form [type=submit]")
+                wait(lambda: js("return !document.querySelector('#modal').open"))
+                click('#logout')
+                visible("#login-form")
+                js("document.querySelector('[name=username]').value=arguments[0];"
+                   "document.querySelector('[name=password]').value=arguments[1]", auth[0], auth[1])
+                click("#login-submit")
+                wait(lambda: js("return !document.querySelector('#login-error').hidden"))
+                js("document.querySelector('[name=password]').value=arguments[0]", new_password)
+                click("#login-submit")
+                visible("#page")
+                test.assertNotEqual(js("return location.pathname"), "/login")
                 client.delete(session)
         finally:
             driver.terminate()

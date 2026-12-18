@@ -18,6 +18,7 @@ const icons = {
   reload:"M20 5v5h-5M4 19v-5h5M5 9a8 8 0 0 1 14-2l1 3M4 14l1 3a8 8 0 0 0 14-2",
   close:"m6 6 12 12M18 6 6 18", menu:"M3 6h18M3 12h18M3 18h18",
   right:"m9 6 6 6-6 6", check:"m5 12 4 4L19 6", time:"M12 7v5l3 2M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0",
+  logout:"M10 17l5-5-5-5M15 12H3M12 3h8v18h-8",
   lock:"M5 10h14v11H5zM8 10V7a4 4 0 0 1 8 0v3M12 14v3",
   send:"m3 10 18-7-7 18-3-8zM11 13 21 3", play:"M7 4v16l13-8z", pause:"M8 5v14m8-14v14",
   person:"M16 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0M4 21a8 7 0 1 1 16 0",
@@ -81,6 +82,7 @@ function toast(msg, error=false) {
 }
 async function api(path, body, method="POST") {
   const res = await fetch("/api/"+path, body===undefined?{}:{method,headers:{"Content-Type":"application/json"},body:JSON.stringify(body)});
+  if(res.status===401){location.replace("/login");throw Error(t("Sitzung abgelaufen.","Session expired."));}
   const data = await res.json().catch(()=>({}));
   if (!res.ok || (data.ok===false && !data.results)) throw Error(systemText(data.detail || data.error) || t("Anfrage fehlgeschlagen. Systemstatus prüfen.","Request failed. Check system status."));
   return data;
@@ -101,6 +103,7 @@ function navigation() {
   $("#nav").innerHTML=Object.entries(routes).map(([id,title])=>
     (id==="overview"?t('<small>Arbeitsbereich</small>','<small>Workspace</small>'):id==="settings"?t('<small>Verwaltung</small>','<small>Administration</small>'):"")+
     `<a href="#${id}" ${view===id?'aria-current="page"':""}>${icon(id)}${title}${id==="tasks" && D.tasks.active?`<b>${D.tasks.active}</b>`:id==="approvals"&&D.approvals.length?`<b>${D.approvals.length}</b>`:""}</a>`).join("");
+  $("#logout").innerHTML=icon("logout")+esc(t("Abmelden","Sign out"));
   $("#section").textContent=routes[view] || t("Einrichtung","Setup");
   $("#status").innerHTML=pill(D.schedule.enabled?t("Automatik aktiv","Automation on"):t("Automatik pausiert","Automation paused"),D.schedule.enabled?"green":"");
   $("#server").innerHTML=`${icon("system")}<div>${t("Lokaler Betrieb","Local instance")}<small>${D.system.timer?t("Timer erreichbar","Timer online"):t("Timer prüfen","Check timer")}</small></div>`;
@@ -237,7 +240,7 @@ function system(){
 }
 function settings(){
   const s=D.schedule;
-  return heading(t("Einstellungen","Settings"),t("Profil, Postfach und Automatik verwalten.","Manage your profile, inbox and automation."),btn(t("Assistent öffnen","Open wizard"),"setup","","settings","primary"))+
+  return heading(t("Einstellungen","Settings"),t("Zugang, Profil, Postfach und Automatik verwalten.","Manage access, profile, inbox and automation."),btn(t("Assistent öffnen","Open wizard"),"setup","","settings","primary"))+
     `<div class="columns"><div class="stack">${card(t("Datenschutzprofil","Privacy profile"),line("Name",esc(D.profile.name||"–"))+line(t("Absender","Sender"),esc(D.profile.email||"–"))+
     line(t("Weitere Adressen","Other addresses"),fmt(Math.max(0,profileEmails().length-1)))+
     line(t("Rechtsraum","Jurisdiction"),D.profile.place==="eu"?t("Deutschland / EU / EWR","Germany / EU / EEA"):esc(D.profile.place)),btn(t("Bearbeiten","Edit"),"setup","0","","flat"))}
@@ -250,6 +253,7 @@ function settings(){
       line(t("Neue Schreiben","New letters"),s.weekly_limit+t(" je Zeitraum"," per period"))+line(t("Versand","Delivery"),s.send_automatically?t("Automatisch","Automatic"):t("Entwürfe","Drafts"))+
       line(t("Erinnerungen","Reminders"),s.reminders&&s.reminder_limit?t("Aktiviert","Enabled"):t("Aus","Off"))+btnRow(s.enabled?btn(t("Pausieren","Pause"),"pause","","pause"):btn(t("Aktivierung prüfen","Review activation"),"setup","4","play","primary")),
       btn(t("Bearbeiten","Edit"),"setup","2","","flat"))}
+      ${card(t("Sicherheit & Zugang","Security & access"),note(t("Deine Sitzung endet nach 12 Stunden. Eine Passwortänderung meldet andere Geräte ab.","Your session expires after 12 hours. Changing your password signs out other devices."))+btnRow(btn(t("Passwort ändern","Change password"),"password","","lock"),btn(t("Abmelden","Sign out"),"logout","","logout")))}
       ${card(t("Weitere Funktionen","More features"),t("<p>Formulare, Plattformen, Kontaktregeln und Werkzeuge der ursprünglichen Anwendung.</p>","<p>Forms, platforms, contact rules and advanced tools.</p>")+btn(t("Werkzeuge öffnen","Open tools"),"tools","","settings"))}</div></div>`+laws();
 }
 function wizard(){
@@ -660,8 +664,31 @@ async function go(target,refresh=false){
   if (refresh||view==="brokers"||view==="monitor") await reload(); else draw();
   window.scrollTo(0,0);
 }
+async function changePassword(form){
+  const f=form.elements;
+  if(f.new_password.value!==f.confirm_password.value){
+    throw Error(t("Die neuen Passwörter stimmen nicht überein.","The new passwords do not match."));
+  }
+  try{
+    await api("account/password",{current_password:f.current_password.value,new_password:f.new_password.value});
+    $("#modal").close();
+    toast(t("Passwort geändert. Andere Sitzungen wurden abgemeldet.","Password changed. Other sessions signed out."));
+  }finally{form.reset();}
+}
+async function accountDialog(){
+  const info=await api("account");
+  dialog(t("Webpasswort ändern","Change web password"),
+    `<form id="password-form"><input type="text" name="username" autocomplete="username" value="${esc(info.username)}" hidden readonly>
+    ${field("current_password",t("Aktuelles Passwort","Current password"),"","password",'autocomplete="current-password" required maxlength="256"')}
+    ${field("new_password",t("Neues Passwort","New password"),"","password",'autocomplete="new-password" minlength="16" maxlength="128" required')}
+    ${field("confirm_password",t("Neues Passwort wiederholen","Repeat new password"),"","password",'autocomplete="new-password" minlength="16" maxlength="128" required')}
+    <small>${t("Mindestens 16 Zeichen. Verwende ein eigenes, starkes Passwort.","At least 16 characters. Use a unique, strong password.")}</small>
+    <div class="buttons"><button class="primary" type="submit">${t("Passwort speichern","Save password")}</button></div></form>`);
+}
 async function action(key,v){
   switch(key){
+    case "password": return accountDialog();
+    case "logout": await api("logout",{}); location.replace("/login"); return;
     case "go": return go(v,true);
     case "catalog-contact": {
       const b=brokerList.find(x=>x.key===v);
@@ -792,7 +819,7 @@ document.addEventListener("input",({target})=>{
 });
 document.addEventListener("submit",e=>{
   e.preventDefault();
-  busy(e.submitter,()=>e.target.id==="letter"?reviewLetter(e.target):e.target.id==="own-task"?ownTask(e.target):e.target.id==="wizard"?advance(e.target):["finding","watch"].includes(e.target.id)?saveWatch(e.target):executeTool(e.target));
+  busy(e.submitter,()=>e.target.id==="password-form"?changePassword(e.target):e.target.id==="letter"?reviewLetter(e.target):e.target.id==="own-task"?ownTask(e.target):e.target.id==="wizard"?advance(e.target):["finding","watch"].includes(e.target.id)?saveWatch(e.target):executeTool(e.target));
 });
 document.addEventListener("click",e=>{
   if(e.target.closest("[data-copy-form]")){void copyForm();return;}
@@ -829,4 +856,5 @@ $("#shade").onclick=closeMenu;
 $("#close").onclick=()=>$("#modal").close();
 $("#reload").onclick=()=>busy($("#reload"),()=>action("reload"));
 window.addEventListener("keydown",e=>{if(e.key==="Escape") closeMenu();});
+window.addEventListener("pageshow",e=>{if(e.persisted) location.reload();});
 reload().catch(e=>{ $("#page").textContent=e.message+t(" Bitte Ansicht aktualisieren."," Refresh the view."); });

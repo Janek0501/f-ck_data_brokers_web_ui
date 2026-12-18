@@ -42,6 +42,10 @@ const englishRules={
   77:"You may lodge a complaint with a supervisory authority, including where you live or work or where the alleged violation occurred."
 };
 const messages = new Map([
+  ["Aktuelles Passwort falsch.","Incorrect current password."],
+  ["Zu viele Anmeldeversuche. Bitte eine Minute warten.","Too many attempts. Wait one minute."],
+  ["Anmeldedaten prüfen. Neues Passwort: 16–128 Zeichen.","Check credentials. New password: 16–128 characters."],
+  ["Passwortänderung nur in einer angemeldeten Sitzung.","Sign in to change the password."],
   ["KI-Datenstrom vorzeitig beendet. Dienst und RAM-Limit prüfen.","AI stream ended early. Check service and memory cap."],
   ["Ollama meldet einen Modellfehler. Dienst und RAM-Limit prüfen.","Ollama reported a model error. Check service and memory cap."],
   ["KI-Antwort überschreitet das Größenlimit.","AI response exceeds the size limit."],

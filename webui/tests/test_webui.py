@@ -115,6 +115,104 @@ def stamp(text):
     return int(datetime.fromisoformat(text).replace(tzinfo=ZoneInfo("Europe/Berlin")).timestamp())
 
 
+class LoginTests(Isolated):
+    def setUp(self):
+        super().setUp()
+        from webui import web_auth
+        self.auth = web_auth
+        self.origin = {"Origin": "https://testserver", "Sec-Fetch-Site": "same-origin"}
+        self.browser = TestClient(app, base_url="https://testserver")
+        self.addCleanup(self.browser.close)
+        self.new = "A completely new test password"
+
+    def login(self, browser=None, password=AUTH[1], headers=None):
+        return (browser or self.browser).post("/api/login", json={"username": AUTH[0], "password": password},
+                                               headers=self.origin if headers is None else headers)
+
+    def test_login_redirect_no_challenge_and_secure_cookie(self):
+        r = self.browser.get("/", follow_redirects=False)
+        self.assertEqual(r.status_code, 303)
+        self.assertEqual(r.headers["location"], "/login")
+        self.assertIn("login-form", self.browser.get("/login").text)
+        for headers in ({}, {"Authorization": "Basic not-base64"},
+                        {"Sec-Fetch-Mode": "navigate", "Authorization": "Basic Zm9vOmJhcg=="}):
+            r = self.browser.get("/api/health", headers=headers)
+            self.assertEqual(r.status_code, 401)
+            self.assertNotIn("www-authenticate", r.headers)
+        self.assertEqual(self.login(password="incorrect").status_code, 401)
+        self.assertEqual(self.login(headers={}).status_code, 403)
+        self.assertEqual(self.login(headers={"Origin": "https://attacker.example"}).status_code, 403)
+        r = self.login()
+        self.assertEqual(r.status_code, 200)
+        cookie = r.headers["set-cookie"].lower()
+        for value in ("secure", "httponly", "samesite=strict", "path=/", "max-age=43200"):
+            self.assertIn(value, cookie)
+        self.assertNotIn("domain=", cookie)
+        self.assertNotIn(AUTH[1], r.text)
+        self.assertEqual(self.browser.get("/api/health").status_code, 200)
+        self.assertIn("Privacy Desk", self.browser.get("/").text)
+        self.assertEqual(self.browser.get("/api/account").json()["username"], AUTH[0])
+
+    def test_csrf_logout_and_replay(self):
+        self.assertEqual(self.login().status_code, 200)
+        cookie = self.browser.cookies.get(self.auth.COOKIE)
+        for headers in ({}, {"Origin": "http://testserver"}, {"Origin": "https://attacker.example"}):
+            self.assertEqual(self.browser.post("/api/logout", json={}, headers=headers).status_code, 403)
+        self.assertEqual(self.browser.post("/api/logout", json={}, headers=self.origin).status_code, 200)
+        self.assertEqual(self.browser.get("/api/health").status_code, 401)
+        self.assertEqual(self.browser.get("/api/health", headers={"Cookie": f"{self.auth.COOKIE}={cookie}"}).status_code, 401)
+
+    def test_password_change_requires_current_and_rotates_every_session(self):
+        other = TestClient(app, base_url="https://testserver")
+        self.addCleanup(other.close)
+        self.assertEqual(self.login().status_code, 200)
+        self.assertEqual(self.login(other).status_code, 200)
+        old_cookie = self.browser.cookies.get(self.auth.COOKIE)
+        route = "/api/account/password"
+        new = {"current_password": AUTH[1], "new_password": self.new}
+        self.assertEqual(self.browser.post(route, json=new).status_code, 403)
+        self.assertEqual(self.browser.post(route, json=dict(new, current_password="wrong"), headers=self.origin).status_code, 403)
+        short = self.browser.post(route, json=dict(new, new_password="short-secret"), headers=self.origin)
+        self.assertEqual(short.status_code, 422)
+        self.assertNotIn("short-secret", short.text)
+        r = self.browser.post(route, json=new, headers=self.origin)
+        self.assertEqual(r.status_code, 200)
+        self.assertNotEqual(self.browser.cookies.get(self.auth.COOKIE), old_cookie)
+        self.assertEqual(other.get("/api/health").status_code, 401)
+        self.assertEqual(self.browser.get("/api/health").status_code, 200)
+        self.assertEqual(other.get("/api/health", headers={"Cookie": f"{self.auth.COOKIE}={old_cookie}"}).status_code, 401)
+        self.assertEqual(self.login(other).status_code, 401)
+        self.assertEqual(self.login(other, self.new).status_code, 200)
+        path = storage.home() / self.auth.FILE
+        self.assertEqual(path.stat().st_mode & 0o777, 0o600)
+        self.assertNotIn(self.new, path.read_text())
+        self.assertNotIn(AUTH[1], path.read_text())
+        api_client = TestClient(app, base_url="https://testserver")
+        self.addCleanup(api_client.close)
+        self.assertEqual(api_client.get("/api/health", auth=AUTH).status_code, 401)
+        self.assertEqual(api_client.get("/api/health", auth=(AUTH[0], self.new)).status_code, 200)
+        # Missing or damaged credentials never reactivate the bootstrap.
+        path.unlink()
+        self.assertEqual(self.login(other).status_code, 409)
+
+    def test_session_expiration_and_rate_limit(self):
+        self.assertEqual(self.login().status_code, 200)
+        with patch.object(self.auth.time, "monotonic", return_value=self.auth.time.monotonic() + self.auth.SESSION_SECONDS + 1):
+            self.assertEqual(self.browser.get("/api/health").status_code, 401)
+        for _ in range(self.auth.PEER_LIMIT):
+            self.assertEqual(self.login(password="wrong").status_code, 401)
+        response = self.login()
+        self.assertEqual(response.status_code, 429)
+        self.assertIn("Retry-After", response.headers)
+
+    def test_reset_revokes_previous_session_and_keeps_new_hash(self):
+        self.assertEqual(self.login().status_code, 200)
+        with patch.object(self.auth, "getpass", side_effect=[self.new, self.new]):
+            self.auth.reset()
+        self.assertEqual(self.browser.get("/api/health").status_code, 401)
+        self.assertEqual(self.login(password=self.new).status_code, 200)
+
+
 class DeskTests(Isolated):
     def setUp(self):
         super().setUp()
@@ -1560,7 +1658,8 @@ class DeskTests(Isolated):
             self.assertNotIn(self.address, result.text)
 
     def test_roadmap_periodic_backup_verified_without_key(self):
-        from webui import backup, periodic_backup
+        from webui import backup, periodic_backup, web_auth
+        web_auth._store("backup-test-password-123456")
         from io import BytesIO
         import tarfile
         key = (storage.home() / ".desk.key").read_text().strip()
@@ -1575,6 +1674,8 @@ class DeskTests(Isolated):
                 self.assertIn("state.json", tar.getnames())
                 self.assertIn("desk.json", tar.getnames())
                 self.assertNotIn(".desk.key", tar.getnames())
+                self.assertIn("web-auth.json", tar.getnames())
+                self.assertIn(".web-auth-configured", tar.getnames())
             self.assertTrue(periodic_backup.run(target))
             self.assertEqual(len(list(Path(target).glob("*.pd"))), 1)
 

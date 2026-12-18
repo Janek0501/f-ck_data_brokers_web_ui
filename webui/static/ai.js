@@ -338,6 +338,7 @@ async function startLive(text){
   let unavailable=false;
   try{
     const response=await fetch("/api/ai/live",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify({text}),cache:"no-store",signal:feed.controller.signal});
+    if(response.status===401){location.replace("/login");return;}
     if(!response.ok||!response.body) throw Error();
     const reader=response.body.getReader(), decoder=new TextDecoder();
     let buffer="";

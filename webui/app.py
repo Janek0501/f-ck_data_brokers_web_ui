@@ -9,25 +9,19 @@ from zoneinfo import ZoneInfo
 from urllib.parse import urlsplit
 from pathlib import Path
 
-from fastapi import APIRouter, Depends, FastAPI, HTTPException, Query, Request, status
-from fastapi.responses import FileResponse, JSONResponse, StreamingResponse
+from fastapi import APIRouter, Depends, FastAPI, HTTPException, Query, Request, Response
+from fastapi.responses import FileResponse, JSONResponse, RedirectResponse, StreamingResponse
 from fastapi.exceptions import RequestValidationError
-from fastapi.security import HTTPBasic, HTTPBasicCredentials
 from pydantic import BaseModel, ConfigDict, Field
 from starlette.staticfiles import StaticFiles
 
 from fuck_data_brokers import addresses, clock, errors, formcheck, laws, mcp_server, person, records, replies, roster, storage, tracker
-from . import ai_live, ai_resources, automation, cases, control, disclosures, local_ai, monitor, ollama_manager, tasks, views
+from . import ai_live, ai_resources, automation, cases, control, disclosures, local_ai, monitor, ollama_manager, tasks, views, web_auth
 from .control import AutomationRequest, Input, Problem
 
 BASE = Path(__file__).resolve().parent
 STATIC = BASE / "static"
-USERNAME = os.environ.get("FDB_WEB_USER", "admin")
-PASSWORD = os.environ.get("FDB_WEB_PASSWORD", "")
-if len(PASSWORD) < 20:
-    raise RuntimeError("FDB_WEB_PASSWORD must be set to a random value of at least 20 characters")
-
-security = HTTPBasic(auto_error=False)
+require_auth = web_auth.require_auth
 app = FastAPI(title="Privacy Desk", docs_url=None, redoc_url=None, openapi_url=None)
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
 SEND_TOOL = "fdb_send"
@@ -37,16 +31,6 @@ class ToolRequest(BaseModel):
     arguments: dict[str, Any] = Field(default_factory=dict)
     confirm_send: bool = False
     confirm_fetch: bool = False
-
-
-def require_auth(credentials: HTTPBasicCredentials | None = Depends(security)) -> str:
-    if credentials is None:
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, headers={"WWW-Authenticate": "Basic"})
-    user_ok = hmac.compare_digest(credentials.username.encode(), USERNAME.encode())
-    pass_ok = hmac.compare_digest(credentials.password.encode(), PASSWORD.encode())
-    if not (user_ok and pass_ok):
-        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, headers={"WWW-Authenticate": "Basic"})
-    return credentials.username
 
 
 @app.middleware("http")
@@ -74,8 +58,41 @@ async def security_headers(request: Request, call_next):
 
 
 @app.get("/", include_in_schema=False)
-def index(_: str = Depends(require_auth)):
+def index(request: Request):
+    if not web_auth.signed_in(request):
+        return RedirectResponse("/login", status_code=303)
     return FileResponse(STATIC / "index.html")
+
+
+@app.get("/login", include_in_schema=False)
+def login_page(request: Request):
+    if web_auth.signed_in(request):
+        return RedirectResponse("/", status_code=303)
+    return FileResponse(STATIC / "login.html")
+
+
+@app.post("/api/login")
+def login(request: Request, response: Response, form: web_auth.Login):
+    web_auth.login(request, response, form)
+    return {"ok": True}
+
+
+@app.post("/api/logout")
+def logout(request: Request, response: Response, _: str = Depends(require_auth)):
+    web_auth.logout(request, response)
+    return {"ok": True}
+
+
+@app.post("/api/account/password")
+def change_password(request: Request, response: Response, form: web_auth.Change,
+                    _: str = Depends(require_auth)):
+    web_auth.change(request, response, form)
+    return {"ok": True}
+
+
+@app.get("/api/account")
+def account(_: str = Depends(require_auth)):
+    return {"username": web_auth.USERNAME, "session_hours": web_auth.SESSION_SECONDS // 3600}
 
 
 @app.get("/api/health")
@@ -269,7 +286,9 @@ def profile(_: str = Depends(require_auth)):
 
 
 @app.exception_handler(RequestValidationError)
-def validation_error(_, exc):
+def validation_error(request, exc):
+    if request.url.path in ("/api/login", "/api/account/password"):
+        return JSONResponse({"detail": "Anmeldedaten prüfen. Neues Passwort: 16–128 Zeichen."}, 422)
     # FastAPI's default detail can echo the original input, including a secret.
     return JSONResponse({"detail": "Eingaben prüfen. Zeit als HH:MM, positive Anzahl und gültige Zeitzone verwenden."}, 422)
 

@@ -17,7 +17,7 @@ def run(target):
         home = storage.home()
         storage.load()
         control.load()
-        names = [name for name in ("state.json", "state.bak", "desk.json", ".sealed", "paused")
+        names = [name for name in ("state.json", "state.bak", "desk.json", ".sealed", "paused", "web-auth.json", ".web-auth-configured")
                  if (home / name).is_file() and not (home / name).is_symlink()]
         if not {"state.json", "desk.json"}.issubset(names):
             return False

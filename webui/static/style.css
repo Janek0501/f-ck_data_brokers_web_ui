@@ -251,3 +251,25 @@ pre{font:inherit;font-size:.93rem}
 #live-output{border-top:1px solid var(--border,#344354);padding-top:14px}
 #review-live,#live-output pre{max-height:14rem;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;unicode-bidi:plaintext}
 article:has(#live-controls:not([hidden])) [data-action=live][data-value=off]{display:none}
+
+/* Login shares the desktop application's palette, without the dashboard chrome. */
+.login-page{min-height:100vh;min-height:100dvh;display:grid;place-items:center;padding:24px;
+  background:radial-gradient(ellipse at 50% 12%,#18332f 0,transparent 54%),var(--base)}
+.login-shell{width:min(100%,440px)}
+.login-top{display:flex;justify-content:space-between;align-items:center;margin-bottom:22px;gap:12px}
+.login-brand{display:flex;align-items:center;gap:12px;font-size:1.35rem;font-weight:700;letter-spacing:-.7px}
+.login-card{padding:clamp(23px,5vw,36px);background:var(--card);border:1px solid var(--line);border-radius:20px;box-shadow:0 20px 70px #0005}
+.login-card h1{font-size:clamp(1.65rem,5vw,2rem)}
+.login-card form{margin-top:24px}
+.login-card label{margin-bottom:17px}
+.login-card input{width:100%;margin-top:7px;min-height:46px}
+.password-input{position:relative;display:block}
+.password-input input{padding-right:96px}
+.password-input button{position:absolute;right:5px;bottom:5px;min-width:76px;height:36px;font-size:.81rem;padding:5px 8px;background:transparent;border:0;color:var(--mint)}
+#login-submit{width:100%;margin-top:6px;min-height:46px}
+#login-error{padding:10px 12px;border:1px solid #6a4c32;background:#33271c;color:var(--amber);border-radius:8px;margin:12px 0}
+.login-local{text-align:center;border-top:1px solid var(--line);padding-top:17px;margin:22px 0 0;font-size:.8rem}
+.login-foot{text-align:center;font-size:.84rem;margin-top:18px}
+.logout-button{margin:12px 0 4px;justify-content:flex-start;background:transparent;border-color:transparent;color:var(--soft);padding:11px 14px}
+.logout-button:hover{color:var(--text);border-color:var(--line)}
+#password-form .buttons{margin-top:18px}

@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="de" translate="no" spellcheck="false">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <title>Privacy Desk · Anmeldung</title>
+  <link rel="icon" href="/static/shield.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/static/style.css">
+  <script defer src="/static/language.js"></script>
+  <script defer src="/static/login.js"></script>
+</head>
+<body class="login-page">
+  <div class="login-shell">
+    <div class="login-top">
+      <span class="login-brand"><img src="/static/shield.svg" alt="" width="34" height="38">Privacy Desk</span>
+      <button id="language" type="button" aria-label="Sprache wechseln / Switch language">EN</button>
+    </div>
+    <div class="login-card">
+      <h1 id="login-title">Willkommen zurück</h1>
+      <p id="login-intro">Melde dich an, um deine Datenschutzanfragen zu verwalten.</p>
+      <form id="login-form" method="post" action="/api/login">
+        <label><span id="username-label">Benutzername</span><input name="username" autocomplete="username" placeholder="admin" required maxlength="128" autofocus></label>
+        <label><span id="password-label">Passwort</span><span class="password-input"><input name="password" type="password" autocomplete="current-password" maxlength="256" required><button id="reveal" type="button" aria-label="Passwort anzeigen" aria-pressed="false">Anzeigen</button></span></label>
+        <div id="login-error" role="alert" hidden></div>
+        <button id="login-submit" class="primary" type="submit">Anmelden</button>
+      </form>
+      <p class="login-local" id="login-local">Lokale Instanz · Geschützte HTTPS-Verbindung</p>
+    </div>
+    <p class="login-foot" id="login-foot">Deine Zugangsdaten bleiben auf deinem Server.</p>
+  </div>
+  <noscript>Bitte JavaScript für die Anmeldung aktivieren. Enable JavaScript to sign in.</noscript>
+</body>
+</html>

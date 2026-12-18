@@ -19,9 +19,35 @@ Der Befehl verwendet den Entwicklungszweig von PR #1. Nach Übernahme der Änder
 
 1. Adresse, Login und Kennwort bei der Neuinstallation sicher aufbewahren. Vorhandene Webzugänge bleiben erhalten. Die Konfigurationsdatei enthält auch den Schlüssel für Daten, Gmail und neue Installationsarchive und gehört in keinen Chat.
 2. Das Zertifikat über einen vertrauenswürdigen Weg prüfen. Im CT zeigt `openssl x509 -in /etc/privacy-desk-tls/crt -noout -fingerprint -sha256` den Fingerabdruck. Das selbstsignierte Zertifikat für das eigene Gerät als vertrauenswürdig einrichten oder einen TLS-Proxy mit überprüftem Backend einsetzen. Zugriff in der Firewall auf das eigene Netz oder VPN begrenzen.
-3. Die ausgegebene HTTPS-Adresse öffnen und mit HTTP Basic anmelden. Die Sitzung bleibt im Browser zwischengespeichert. Auf gemeinsam genutzten Geräten ein privates Fenster öffnen und anschließend schließen.
+3. Die ausgegebene HTTPS-Adresse öffnen und auf der eigenen Privacy-Desk-Loginseite anmelden. Der bisherige Benutzername und das alte Passwort gelten bis zur ersten Änderung. Die Sitzung verwendet ein sicheres HTTPS-Cookie, endet nach 12 Stunden oder beim Neustart des Webdienstes und kann über „Abmelden“ beendet werden.
 4. Den Assistenten vollständig durchlaufen. „Automatik aktivieren“ erst nach Prüfung der Daten wählen. **Ohne Gmail fortfahren** erlaubt den manuellen Betrieb. Vor dem ersten Versand kann man die Liste im Bereich Datenbroker aktualisieren, nach Firmen suchen und geeignete Adressen einzeln freigeben. [Datenschutz, Online-Check und Fortschritt](docs/privacy-check.md)
 5. Unter **System & Wartung** das Timersignal kontrollieren. Es kann bis zum nächsten Fünfminutentakt dauern.
+
+## Anmeldung und Passwort ändern
+
+Unter **Einstellungen → Sicherheit & Zugang → Passwort ändern** das bisherige
+Passwort sowie zweimal das neue (16–128 Zeichen) eingeben. Danach bleibt die
+aktuelle Sitzung angemeldet; alle anderen Sitzungen und das alte Passwort
+werden ungültig. Das neue Passwort wird nur als gesalzener PBKDF2-Verifier im
+privaten Datenverzeichnis gespeichert, nicht in der Umgebungsdatei.
+Die ursprüngliche Umgebungsdatei bleibt für die Einrichtung sowie zum Schutz
+der übrigen Schlüssel unverändert. **Nach der Änderung gilt das Passwort aus
+der Umgebungsdatei nicht mehr.** Eine Rückkehr zu Versionen, die den neuen
+Verifier nicht kennen, ist nach einer Passwortänderung gesperrt.
+Explizite Basic-Header für API-Clients bleiben kompatibel, jedoch ohne
+Browser-Challenge. Home Assistant nutzt unverändert seinen separaten Status-Token.
+
+Wenn das neue Passwort vergessen wurde, als root direkt im CT zurücksetzen
+(keine Zugangsdaten ausgeben oder in Befehlsargumenten mitgeben):
+
+```bash
+systemd-run --quiet --wait --collect --pty -p User=privacydesk -p WorkingDirectory=/opt/privacy-desk -p EnvironmentFile=/etc/privacy-desk.env /opt/privacy-desk/.venv/bin/python -m webui.web_auth reset
+```
+
+Der Befehl fragt das neue Passwort zweimal verdeckt ab. Ein Neustart des
+Webdienstes ist nicht erforderlich. Alle alten Sitzungen werden ungültig.
+Der geänderte Verifier wird in den verschlüsselten täglichen und Installations-
+Sicherungen mitgeführt; der Datenverschlüsselungsschlüssel bleibt separat.
 
 ## E-Mails einzeln freigeben
 

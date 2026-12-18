@@ -55,6 +55,9 @@ restore_code() {
   if { [[ -f "$DATA/.sealed" ]] || [[ "$(head -c 4 "$DATA/desk.json" 2>/dev/null || true)" == PD1. ]]; } && ! grep -q '^class Vault:' "$previous/webui/control.py"; then
     die "Die alte Version unterstützt keine verschlüsselten Daten. Aktuellen Stand und Schlüssel behalten. Wiederherstellung siehe Dokumentation."
   fi
+  if [[ -e "$DATA/web-auth.json" || -e "$DATA/.web-auth-configured" ]] && [[ ! -f "$previous/webui/web_auth.py" ]]; then
+    die "Die Vorgängerversion kennt das geänderte Webpasswort nicht. Rückkehr gesperrt; Webzugang und Daten behalten."
+  fi
   stop_jobs
   ln -s "$previous" "$APP.revert.$$"
   mv -Tf "$APP.revert.$$" "$APP"
