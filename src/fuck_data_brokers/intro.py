@@ -4,7 +4,7 @@ import os
 import sys
 import time
 
-from . import prompts, storage
+from . import errors, prompts, storage
 
 
 # Compressed 105 x 120 luminance samples of the side-profile icon.
@@ -104,7 +104,7 @@ def show_first_run_agent():
         if (directory / 'state.json').exists():
             return
         (directory / 'intro-seen').touch(exist_ok=False)
-    except (OSError, UnicodeEncodeError):
+    except (errors.Oops, OSError, UnicodeEncodeError):
         return
 
     import base64

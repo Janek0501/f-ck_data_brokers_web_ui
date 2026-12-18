@@ -111,3 +111,20 @@ class McpTests(FdbCase):
         self.assertEqual(after['requests'][draft['ref']]['state'], 'sent')
         self.assertEqual(after['requests'][form_req['ref']]['state'], 'draft')
         self.assertTrue(any('Reminder sent.' in entry for entry in after['requests'][ref]['log']))
+
+    def test_mcp_mark_sent_takes_a_list_and_refuses_an_unknown_reference(self):
+        self.person()
+        first, second = tracker.prepare(self.state, 2)
+        storage.save(self.state)
+
+        def mark(refs):
+            result = mcp_server.mcp_reply({'jsonrpc': '2.0', 'id': 1, 'method': 'tools/call', 'params': {'name': 'fdb_mark_sent', 'arguments': {'refs': refs}}})['result']
+            return result['isError'], result['content'][0]['text']
+
+        failed, text = mark(first['ref'] + ', req-nope')
+        self.assertTrue(failed)
+        self.assertIn('No request with reference req-nope', text)
+        self.assertEqual({r['state'] for r in storage.load()['requests'].values()}, {'draft'})
+        failed, text = mark([first['ref'], second['ref']])
+        self.assertFalse(failed)
+        self.assertEqual(json.loads(text)['marked_sent'], [first['ref'], second['ref']])

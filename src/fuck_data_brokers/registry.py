@@ -156,8 +156,12 @@ def read_more(problems=None):
         for entry in json.loads(file.read_text(encoding='utf-8')).get(group, []) if file.exists() else []:
             name, email = ' '.join(addresses.printable(entry.get('name', '')).split()), addresses.clean_email(entry.get('email'))
             if name_key(name) and (email or addresses.web_address(entry.get('rights_url')) or addresses.web_address(entry.get('website'))) and addresses.web_address(entry.get('evidence')):
-                brokers[prefix + name_key(name).replace(' ', '-')] = {'name': name[:200], 'email': email, 'website': str(entry.get('website') or '')[:300], 'rights_url': str(entry.get('rights_url') or '')[:300], 'source': source,
-                                                                    **{k: addresses.web_address(entry.get(k)) for k in ('delete_url', 'export_url') if addresses.web_address(entry.get(k))}, **({'only': sorted(set(entry['only']) & set(laws.PLACES))} if entry.get('only') else {}), **({'business': True} if entry.get('business') is True else {}), 'evidence': addresses.web_address(entry['evidence']), 'checked': str(entry.get('checked', ''))[:10], 'market': [m for m in entry.get('market', []) if m in ('DE', 'EEA-DE')], 'category': entry.get('category', 'platform' if prefix == 'app-' else 'broker'), 'language': entry.get('language', ''), 'contact_source': addresses.web_address(entry.get('contact_source', ''))}
+                key = prefix + name_key(name).replace(' ', '-')
+                brokers[key] = {'name': name[:200], 'email': email, 'website': str(entry.get('website') or '')[:300], 'rights_url': str(entry.get('rights_url') or '')[:300], 'source': source,
+                                **{k: addresses.web_address(entry.get(k)) for k in ('delete_url', 'export_url') if addresses.web_address(entry.get(k))}, **({'only': sorted(set(entry['only']) & set(laws.PLACES))} if entry.get('only') else {}), **({'business': True} if entry.get('business') is True else {}), 'evidence': addresses.web_address(entry['evidence']), 'checked': str(entry.get('checked', ''))[:10], 'market': [m for m in entry.get('market', []) if m in ('DE', 'EEA-DE')], 'category': entry.get('category', 'platform' if prefix == 'app-' else 'broker'), 'language': entry.get('language', ''), 'contact_source': addresses.web_address(entry.get('contact_source', ''))}
+                # Some published email routes specify the wording to use in the subject (issue 24).
+                if group == 'brokers' and email and entry.get('request_subject'):
+                    brokers[key]['request_subject'] = ' '.join(addresses.printable(entry['request_subject']).split())[:150]
             elif problems is not None:
                 if not name_key(name):
                     reason = 'it has no name'
@@ -256,8 +260,10 @@ def designated(listed):
 def usable(brokers):
     """One entry per company. An address in "dead" (more_brokers.json) cannot receive mail, or answers that it is not read
     for privacy requests: the company keeps the address another registry lists for it, or none, and then its form is the way in.
-    A company left with no address takes the one in "found", read on its own pages; a registry address that works always wins.
-    A "found" with a page and no address is a company that takes requests only there: its form is the way in.
+    A company left with no address takes the one in "found", read on its own pages. A registry address normally wins.
+    A "found" marked "preferred" follows the company's own current privacy instructions instead: its email or form
+    replaces the registry route, even if the registry still lists another address.
+    A "preferred_page" changes just the form for the named company on its own domain, preserving its email.
     A registrant in "left_out" is not written to: it has closed, or its own pages show a business that does not trade people's data."""
     fixes = corrections()
     # An entry that lists no address keeps none: its registry names a page, and that page is the way in.
@@ -266,8 +272,26 @@ def usable(brokers):
     out = {key: {k: ((v if v.lower() not in dead else "") if germany(broker) else designated(listed(key))) if k == 'email' and v else v for k, v in broker.items() if k != 'same_as'} for key, broker in brokers.items() if not broker.get('same_as') and key not in fixes.get('left_out', {})}
     for key, fix in found.items():
         email, page = addresses.clean_email(fix.get('email')), addresses.web_address(fix.get('rights_url'))
-        if key in out and not germany(out[key]) and not out[key].get('email') and (email or page) and email not in dead:
-            out[key].update(**({'email': email} if email else {}), **({'rights_url': page} if page else {}))
+        if key in out and germany(out[key]):
+            continue  # preserve separately verified German contacts; dead/left_out were already applied
+        if fix.get('preferred_page') is True:
+            if (key in out and page.startswith('https://') and out[key]['name'] == fix.get('name')
+                    and domains({'rights_url': page}) & (domains(out[key]) - SHARED_DOMAINS)):
+                out[key]['rights_url'] = page
+            continue
+        if key in out and (not out[key].get('email') or fix.get('preferred') is True) and (email or page) and email not in dead:
+            if email or fix.get('preferred') is True:
+                out[key]['email'] = email
+            if page:
+                out[key]['rights_url'] = page
+            if email and fix.get('request_subject'):
+                out[key]['request_subject'] = ' '.join(addresses.printable(fix['request_subject']).split())[:150]
+    if 'ca-1460' in out:
+        broker = out['ca-1460']
+        old = addresses.web_address(broker.get('rights_url'))
+        page = addresses.published_form(old, broker)
+        if page != old:
+            broker['rights_url'] = page
     return out
 
 

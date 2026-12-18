@@ -6,7 +6,7 @@ strangers, and then act confused when you object. This tool makes them delete yo
 No dependencies. Everything stays on your computer.
 
     fuck-data-brokers          manual mode: a menu, no AI needed
-    fuck-data-brokers mcp      let your AI drive it over MCP
+    fuck-data-brokers mcp      start the built-in MCP server locally over stdin and stdout
     fuck-data-brokers auto     the whole routine in one go; schedule it
     fuck-data-brokers --help   every command
 
@@ -29,7 +29,6 @@ How the code is laid out, from the bottom up:
   outbound, records, pages          sending, each request's record, the send and forms pages
   formcheck, roster, replies        reading forms, your copy of the list, reading replies
   inbound, tracker                  reading your mailbox, each request from draft to done
-  browser, persona                  driving a browser on your computer, and the made-up people it reads as
   mcp_server, commands, menu, cli   the ways in: an AI, a menu, the command line
   prompts, intro                    the console, and the agent on first launch
 """

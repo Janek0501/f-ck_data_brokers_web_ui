@@ -9,13 +9,13 @@ Die folgenden Befehle laufen als root **im vorhandenen Container**. Unterstützt
 ```bash
 apt-get update
 apt-get install -y git ca-certificates
-export FDB_BRANCH=feature/privacy-desk-mail-automation
+export FDB_BRANCH=main
 work="$(mktemp -d)"
 git clone --depth 1 --branch "$FDB_BRANCH" https://github.com/Janek0501/f-ck_data_brokers_web_ui.git "$work/desk" &&
   FDB_COMMIT="$(git -C "$work/desk" rev-parse HEAD)" bash "$work/desk/deploy/proxmox/install-in-ct.sh"
 ```
 
-Der Befehl verwendet den Entwicklungszweig von PR #1. Nach Übernahme der Änderungen kann `FDB_BRANCH=main` verwendet werden. Für eine bestimmte geprüfte Version vor Ausführung die Commit-ID des lokalen Klons kontrollieren. Der Installer bricht ab, wenn der Zweig beim zweiten Abruf einen anderen Stand hat.
+Der Befehl verwendet den stabilen Zweig `main`. Für eine bestimmte geprüfte Version vor Ausführung die Commit-ID des lokalen Klons kontrollieren. Der Installer bricht ab, wenn der Zweig beim zweiten Abruf einen anderen Stand hat.
 
 1. Adresse, Login und Kennwort bei der Neuinstallation sicher aufbewahren. Vorhandene Webzugänge bleiben erhalten. Die Konfigurationsdatei enthält auch den Schlüssel für Daten, Gmail und neue Installationsarchive und gehört in keinen Chat.
 2. Das Zertifikat über einen vertrauenswürdigen Weg prüfen. Im CT zeigt `openssl x509 -in /etc/privacy-desk-tls/crt -noout -fingerprint -sha256` den Fingerabdruck. Das selbstsignierte Zertifikat für das eigene Gerät als vertrauenswürdig einrichten oder einen TLS-Proxy mit überprüftem Backend einsetzen. Zugriff in der Firewall auf das eigene Netz oder VPN begrenzen.
@@ -65,7 +65,7 @@ Die Schaltfläche **Auf Updates prüfen** fragt bei GitHub den aktuellen Commit 
 privacy-desk-update
 ```
 
-Der letzte Zweig wird beibehalten. Nach dem Merge kann einmalig `FDB_BRANCH=main privacy-desk-update` verwendet werden. Optional mit `FDB_COMMIT` eine erwartete Commit-ID festlegen. Jede Installation landet separat unter `/opt/privacy-desk-releases`. Der Installer prüft Python-Import und Syntax vor dem Wechsel, stoppt die alten Timer, wartet auf laufende Hintergrundaufgaben und sichert Programmverweis, Units, Release-Metadaten und Daten unter `/var/backups/privacy-desk`. Der Datenstrom wird direkt als `data.tar.gz.pd` mit AES-256-GCM verschlüsselt und geprüft. Die Datei `/etc/privacy-desk.env` und der TLS-Schlüssel werden nicht mitkopiert. Für sie eine eigene verschlüsselte Sicherung erstellen. Ohne den ursprünglichen Wert von `FDB_SECRET_KEY` sind die verschlüsselten Daten und Archive nicht wiederherstellbar. Nach dem Wechsel muss der HTTPS-Endpunkt ohne Anmeldung HTTP 401 liefern. Alte Versionen und Sicherungen bleiben erhalten. Speicherverbrauch regelmäßig prüfen.
+Der letzte Zweig wird beibehalten. Bei einer Installation vom früheren Entwicklungszweig kann einmalig `FDB_BRANCH=main privacy-desk-update` verwendet werden. Optional mit `FDB_COMMIT` eine erwartete Commit-ID festlegen. Jede Installation landet separat unter `/opt/privacy-desk-releases`. Der Installer prüft Python-Import und Syntax vor dem Wechsel, stoppt die alten Timer, wartet auf laufende Hintergrundaufgaben und sichert Programmverweis, Units, Release-Metadaten und Daten unter `/var/backups/privacy-desk`. Der Datenstrom wird direkt als `data.tar.gz.pd` mit AES-256-GCM verschlüsselt und geprüft. Die Datei `/etc/privacy-desk.env` und der TLS-Schlüssel werden nicht mitkopiert. Für sie eine eigene verschlüsselte Sicherung erstellen. Ohne den ursprünglichen Wert von `FDB_SECRET_KEY` sind die verschlüsselten Daten und Archive nicht wiederherstellbar. Nach dem Wechsel muss der HTTPS-Endpunkt ohne Anmeldung HTTP 401 liefern. Alte Versionen und Sicherungen bleiben erhalten. Speicherverbrauch regelmäßig prüfen.
 
 Bestehende Daten liegen weiterhin unter `/var/lib/fuck_data_brokers`. Die erste Offline-Migration verschlüsselt die Falldateien, die Vorgängerkopie, vorhandene EML- und HTML-Dateien im Postausgang sowie die Einstellungen. Die Anwendung erzeugt anschließend keine neuen EML- oder HTML-Entwurfsdateien. Frühere Gmail-Einstellungen aus `automation.json` oder der zweiteiligen Konfiguration werden übernommen. Alte Zugangskonfigurationen entfernt der Import nach erfolgreichem Speichern und Prüfen. Physische Reste auf dem Datenträger und Kopien außerhalb des Verzeichnisses bleiben möglich.
 
@@ -78,7 +78,7 @@ Eine [Schritt-für-Schritt-Anleitung](docs/lokale-ki.md) beschreibt die Einricht
 Nur für die **Erstellung eines weiteren CT** kann man die Optionen schon beim Aufruf des Hilfsskripts setzen. Im überprüften Klon auf dem PVE-Host vorab die lokalen Speicher- und Netzwerknamen kontrollieren. Ohne `CTID` wird die nächste verfügbare Nummer abgefragt.
 
 ```bash
-LOCAL_AI=1 PVE_METRICS=1 FDB_BRANCH=feature/privacy-desk-mail-automation \
+LOCAL_AI=1 PVE_METRICS=1 FDB_BRANCH=main \
   bash deploy/proxmox/create-ct.sh
 ```
 

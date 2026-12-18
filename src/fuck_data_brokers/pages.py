@@ -10,7 +10,7 @@ def refresh_pages(state):
     """A page that was written once is written again whenever what it shows changes, so it never offers a letter
     that already went out, or one with details you have since changed."""
     if state.get('profile'):
-        for name, write in (('send.html', write_send_page), ('forms.html', write_forms_page)):
+        for name, write in (('send.html', write_send_page), ('forms.html', write_forms_page), ('status.html', write_status_page)):
             if (storage.home() / 'outbox' / name).exists():
                 write(state)
 
@@ -36,6 +36,11 @@ def write_send_page(state):
     follow_ups = [item['ref'] for item in items if item['label'] != 'request']
     for item in items:
         to, subject, body = item['to'], item['subject'], item['body']
+        if state.get('simplelogin'):
+            cards.append('<section><h2>' + e(item['broker']) + ' <small>' + e(item['ref']) + '</small></h2>'
+                         '<p>Use <code>send</code> for SimpleLogin. Opening a draft manually sends directly to the broker.</p>'
+                         '<p>' + e(subject) + '</p><pre>' + e(body) + '</pre></section>')
+            continue
         link, paste = mail_link(to, subject, body)
         # A mail link cannot choose the From address, and the letter says which one it is written from
         sender = person.for_broker(state['profile'], state['brokers'][state['requests'][item['ref']]['broker']])['email']
@@ -49,7 +54,10 @@ def write_send_page(state):
                      + ('<p><strong>This letter is too long for some mail apps to open in one go.</strong> If it opens empty, press Copy letter and paste it in.</p>' if paste else '') +
                      '<p>Or copy and paste: <button data-copy="' + e(to) + '">Copy address</button> <button data-copy="' + e(subject) + '">Copy subject</button> '
                      '<button data-copy="' + e(body) + '">Copy letter</button></p><pre>' + e(body) + '</pre></section>')
-    return write_page('send.html', 'Letters to send', 'letters to send', 'Each button opens a ready letter in your own email. Press send, then come back for the next one. '
+    heading = 'letter' + 's' * (len(cards) != 1) + ' to send'
+    if state.get('simplelogin'):
+        return write_page('send.html', 'Letters to send', heading, 'SimpleLogin is on. Review these letters, then run <code>send</code>.', cards)
+    return write_page('send.html', 'Letters to send', heading, 'Each button opens a ready letter in your own email. Press send, then come back for the next one. '
                       'If "Open in my mail app" does nothing, use the copy buttons and paste the letter into the mail you use in your browser. '
                       'When you are done, run <code>sent all</code> so the clock starts (in the menu: &quot;' + MENU_SEND + '&quot;, then yes). To leave one out, run <code>skip</code> with its reference first.', cards)
 
@@ -63,8 +71,10 @@ PAGE = ('<!doctype html><meta charset="utf-8"><meta name="viewport" content="wid
 def write_page(name, title, heading, intro, cards):
     if storage.codec:
         return ''
-    storage.outbox(name).write_text(PAGE % (title, len(cards), heading, intro, ''.join(cards)) + COPY_SCRIPT, encoding='utf-8')
-    return str(storage.outbox(name))
+    path = storage.outbox(name)
+    with storage.private_output(path) as page:
+        page.write((PAGE % (title, len(cards), heading, intro, ''.join(cards)) + COPY_SCRIPT).encode('utf-8'))
+    return str(path)
 
 
 def mailto(to, subject, body):
@@ -94,14 +104,57 @@ def write_forms_page(state):
             continue
         broker = state['brokers'][request['broker']]
         kind = ' <small>reminder</small>' if request.get('reminded') else ''
+        note, hold = formcheck.saved_check(state, request)
+        if hold:
+            cards.append('<section><h2>' + e(broker['name']) + ' <small>' + e(request['ref']) + '</small>' + kind + '</h2>'
+                         '<p>' + e(note) + '</p><p><a href="' + e(formcheck.request_form(state, request)) +
+                         '" target="_blank" rel="noopener noreferrer">Inspect the page</a></p></section>')
+            continue
         cards.append('<section><h2>' + e(broker['name']) + ' <small>' + e(request['ref']) + '</small>' + kind + '</h2>'
                      '<p><a class="go" href="' + e(formcheck.request_form(state, request)) + '" target="_blank" rel="noopener noreferrer">Open their form</a></p>'
-                     + ('<p><b>What it asks:</b> ' + e(request['form_check']['meaning']) + '</p>' if request.get('form_check') else '') +
+                     + ('<p><b>What it asks:</b> ' + e(note) + '</p>' if note else '') +
                      '<p>Paste as needed: <button data-copy="' + e(profile['name']) + '">Copy name</button> '
                      + ''.join('<button data-copy="' + e(address) + '">Copy ' + 'other ' * bool(n) + 'email</button> ' for n, address in enumerate(person.lookup_emails(profile)))
                      + location_buttons + '<button data-copy="' + e(request['body']) + '">Copy request text</button></p>'
                      '<pre>' + e(request['body']) + '</pre></section>')
-    return write_page('forms.html', 'Forms to fill in', 'brokers that hide behind a form', 'These ones will not act on an email, so you fill in their form. Open it, pick "delete" and "do not sell or share", '
-                      'paste your details, do their CAPTCHA, submit. Give them only what is on this page. If a form demands a photo of your ID, close the tab '
+    return write_page('forms.html', 'Forms to fill in', ('broker that hides' if len(cards) == 1 else 'brokers that hide') + ' behind a form', 'First confirm the page takes privacy requests. Avoid signup and trial forms. Check each step before entering personal details. '
+                      'Choose "delete" and "do not sell or share" where offered. Give them only what is on this page. If you proceed, do their CAPTCHA and submit the request yourself. '
+                      'If a form demands a photo of your ID, close the tab '
                       'and run <code>noid</code> with that reference: the request carries on without the form. '
+                      'For a broken form or verification link, run <code>formproblem REF broken</code>. To decline other required personal details, run '
+                      '<code>formproblem REF details</code>. Replace REF with the reference beside the broker. '
                       'When you are done, run <code>sent</code> with the references you submitted (in the menu: &quot;' + MENU_SEND + '&quot;, then yes).', cards)
+
+
+# Type to narrow the table to the rows that contain the words, in any column.
+FILTER_SCRIPT = ('<script>document.getElementById("q").addEventListener("input",function(){var w=this.value.toLowerCase();'
+                 'document.querySelectorAll("tbody tr").forEach(function(r){r.hidden=r.textContent.toLowerCase().indexOf(w)<0})});</script>')
+
+
+def write_status_page(state, hide=False):
+    """Every request on one page: what "list" shows, with the totals and the last thing that happened, to read in a
+    browser instead of a terminal. With hide it carries no company, number or note, so it can be shared."""
+    if storage.codec:
+        return ''
+    from . import tracker  # tracker imports this module
+    e, rows = html.escape, tracker.listing(state, hide=hide, size=len(state['requests']) or 1)['rows']
+    totals = {}
+    for row in rows:
+        totals[row['state']] = totals.get(row['state'], 0) + 1
+    last = lambda ref: '' if hide else ((state['requests'][ref].get('log') or [''])[-1])
+    body = ''.join('<tr><td>' + e(r['company']) + ('<br><small>' + e(r['shared']) + '</small>' if r['shared'] and not hide else '')
+                   + '</td><td>' + e(r['state']) + '</td><td>' + e(r['sent'] or 'not sent') + '</td><td>' + e(r['theirs'])
+                   + '</td><td><code>' + e(r['ref']) + '</code></td><td>' + e(last(r['ref'])) + '</td></tr>' for r in rows)
+    table = ('<p>' + ' · '.join(e(k) + ': ' + str(n) for k, n in sorted(totals.items(), key=lambda t: -t[1])) + '</p>'
+             '<p><input id="q" type="search" placeholder="Filter" aria-label="Filter the requests"></p>'
+             '<table><thead><tr><th>Company</th><th>Where it stands</th><th>Sent</th><th>Their number</th><th>Reference</th><th>Last note</th></tr></thead>'
+             '<tbody>' + body + '</tbody></table>'
+             '<style>body{max-width:none}table{border-collapse:collapse;width:100%}th,td{text-align:left;vertical-align:top;padding:.3rem .5rem;border-bottom:1px solid #ccc}'
+             'th{position:sticky;top:0;background:#fff}</style>' + FILTER_SCRIPT)
+    # A page to share is its own file and never refreshed: refreshing it in place would put the companies back in.
+    path = storage.outbox('status-shared.html' if hide else 'status.html')
+    with storage.private_output(path) as page:
+        page.write((PAGE % ('Where your requests stand', len(rows), 'request' + 's' * (len(rows) != 1),
+                            'Companies, their numbers and notes are left out, to share it. Run <code>list --html --hide</code> again to bring it up to date.' if hide
+                            else 'It is brought up to date whenever the tool changes what it shows, or with <code>list --html</code>.', table)).encode('utf-8'))
+    return str(path)

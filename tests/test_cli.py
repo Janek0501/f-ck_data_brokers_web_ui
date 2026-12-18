@@ -14,6 +14,37 @@ from .support import FdbCase
 
 
 class CliTests(FdbCase):
+    def test_redirected_streams_keep_mcp_output_clean(self):
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err), \
+                mock.patch.object(err, 'reconfigure', create=True, side_effect=io.UnsupportedOperation('fixed encoding')), \
+                mock.patch.object(mcp_server, 'mcp_serve', return_value=0) as serve:
+            self.assertEqual(cli.main(['mcp']), 0)
+        serve.assert_called_once_with()
+        self.assertEqual((out.getvalue(), err.getvalue()), ('', ''))
+
+    def test_a_stream_error_inside_reconfigure_is_not_mistaken_for_a_missing_method(self):
+        with contextlib.redirect_stdout(io.StringIO()) as out, \
+                mock.patch.object(out, 'reconfigure', create=True, side_effect=AttributeError('stream failure')), \
+                mock.patch.object(mcp_server, 'mcp_serve') as serve:
+            with self.assertRaisesRegex(AttributeError, 'stream failure'):
+                cli.main(['mcp'])
+        serve.assert_not_called()
+
+    def test_help_explains_how_to_choose_the_output_folder(self):
+        with contextlib.redirect_stdout(io.StringIO()) as shown, self.assertRaises(SystemExit) as stop:
+            cli.main(['--help'])
+        self.assertEqual(stop.exception.code, 0)
+        self.assertIn('FDB_HOME', shown.getvalue())
+        self.assertIn('~/.fuck_data_brokers', shown.getvalue())
+
+    def test_inbox_help_says_how_to_read_other_folders(self):
+        # Issue 174: replies filed into a folder by a mail rule are read once FDB_IMAP_FOLDERS names it.
+        with contextlib.redirect_stdout(io.StringIO()) as shown, self.assertRaises(SystemExit):
+            cli.main(['inbox', '--help'])
+        self.assertIn('read the brokers\' replies', shown.getvalue())
+        self.assertIn('FDB_IMAP_FOLDERS', shown.getvalue())
+
     def test_nothing_ends_in_a_stack_trace(self):
         def run(argv, typed=()):
             answers, shown = iter(typed), io.StringIO()
@@ -37,6 +68,7 @@ class CliTests(FdbCase):
     def test_a_console_that_cannot_print_a_broker_name_does_not_crash(self):
         person.set_profile(self.state, 'Avery Exampleton', 'avery@example.com', '', '', '', 'other')
         roster.add_broker(self.state, 'Caf\u00e9 Data \u2019Broker\u2019', 'privacy@broker.example.com')
+        tracker.accept_letters_warning(self.state)
         storage.save(self.state)
         plain = io.TextIOWrapper(io.BytesIO(), encoding='ascii')
         with mock.patch.object(sys, 'stdout', plain):
@@ -44,6 +76,7 @@ class CliTests(FdbCase):
 
     def test_the_new_choices_work_from_the_command_line_and_for_an_ai(self):
         self.person()
+        tracker.accept_letters_warning(self.state)
         storage.save(self.state)
         with contextlib.redirect_stdout(io.StringIO()) as shown:
             self.assertEqual(cli.main(['find', 'broker 7']), 0)
@@ -71,13 +104,39 @@ class CliTests(FdbCase):
         self.assertIn('matching "nobody"', shown.getvalue())
         with contextlib.redirect_stdout(io.StringIO()) as shown:
             self.assertEqual(cli.main(['forms', '--match', 'beta']), 0)
-        self.assertIn('1 brokers insist on their own form', shown.getvalue())
+        self.assertIn('1 broker insists on their own form', shown.getvalue())
         loaded = storage.load()
         self.assertEqual([loaded['brokers'][r['broker']]['name'] for r in loaded['requests'].values()], ['Beta Lookup LLC'])
         page = Path(storage.home(), 'outbox', 'forms.html').read_text(encoding='utf-8')
         self.assertIn('Beta Lookup LLC', page)
         self.assertNotIn('Alpha Forms Inc', page)
         self.assertNotIn('Gamma Forms Ltd', page)
+
+    def test_form_sheets_are_never_advertised_as_unsent_email(self):
+        self.person()
+        self.state['brokers'] = {'me-form': {'name': 'Form Only', 'email': '', 'website': 'https://form.example.com'}}
+        sheet = tracker.prepare_forms(self.state)[0]
+        storage.save(self.state)
+
+        def run(*args):
+            with contextlib.redirect_stdout(io.StringIO()) as shown:
+                self.assertEqual(cli.main(args), 0)
+            return shown.getvalue()
+
+        for command in ('list', 'find', 'status'):
+            shown = run(command)
+            self.assertIn('form sheet written, not submitted', shown)
+            self.assertNotIn('letter written, not sent', shown)
+        with mock.patch('builtins.input', side_effect=AssertionError), mock.patch.object(outbound, 'smtp_send') as send:
+            for command in ('letters', 'send'):
+                self.assertIn('forms --limit 0', run(command))
+            self.assertEqual(tracker.send_all(self.state), [])
+            send.assert_not_called()
+        run('sent', 'all')
+        self.assertIn('form sheet written', run('list'))
+        run('sent', sheet['ref'])
+        self.assertIn('sent, waiting', run('list'))
+        self.assertNotIn('forms --limit 0', run('send'))
 
     def test_cli_list_shows_every_request_with_the_brokers_own_number_and_hides_the_companies_to_share(self):
         # Issue 115: one line per request, the broker's number beside ours; --hide leaves the companies out of a list to share.
@@ -101,6 +160,13 @@ class CliTests(FdbCase):
         self.assertNotIn('DSR-10447', hidden)
         self.assertIn('on record', hidden)
         self.assertIn('company 1', hidden)
+        # The same list as a page in the outbox; hidden, it carries no company, number or note.
+        page = storage.outbox('status.html')
+        self.assertIn('status.html', run('--html'))
+        self.assertTrue(all(part in page.read_text() for part in (broker['name'], 'DSR-10447', ref, 'not sent')))
+        self.assertIn('status-shared.html', run('--html', '--hide'))
+        self.assertEqual([part for part in (broker['name'], 'DSR-10447', 'Their reference') if part in storage.outbox('status-shared.html').read_text()], [])
+        self.assertIn(broker['name'], page.read_text())
         self.assertIn('No requests to a company whose name contains', run('no company is called this'))
         self.assertIn('Noted: ' + ref + ' is CASE 4411 to them.', run('--theirs', ref, 'CASE 4411'))
         self.assertEqual(storage.load()['requests'][ref]['their_ref'], 'CASE 4411')
@@ -143,3 +209,13 @@ class CliTests(FdbCase):
         reloaded = storage.load()
         self.assertEqual(reloaded['mail'], [])
         self.assertTrue(any('Answer wants id sent.' in entry for entry in reloaded['requests'][ref]['log']))
+
+    def test_cli_sent_with_a_mistyped_reference_says_so_and_records_nothing(self):
+        self.person()
+        draft = tracker.prepare(self.state, 1)[0]
+        storage.save(self.state)
+        with contextlib.redirect_stdout(io.StringIO()) as shown:
+            self.assertEqual(cli.main(['sent', draft['ref'], 'req-nope']), 1)
+        self.assertIn('No request with reference req-nope. Nothing was changed.', shown.getvalue())
+        self.assertNotIn('Marked as sent', shown.getvalue())
+        self.assertEqual(storage.load()['requests'][draft['ref']]['state'], 'draft')

@@ -8,6 +8,7 @@ import json
 import os
 import re
 import socket
+import stat
 import subprocess
 import sys
 import time
@@ -15,7 +16,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from fuck_data_brokers import cli, errors, inbound, mcp_server, replies, storage, tracker
+from fuck_data_brokers import cli, errors, inbound, mcp_server, outbound, pages, replies, storage, tracker
 
 from .support import FdbCase
 
@@ -30,6 +31,106 @@ def another_run(code):
 
 
 class SafekeepingTests(FdbCase):
+    def test_saving_never_writes_through_an_existing_link(self):
+        self.person()
+        home = Path(self.folder.name)
+        original = home / 'unrelated.txt'
+        original.write_bytes(b'keep me')
+        storage.save(self.state)
+        before = (home / 'state.json').read_bytes()
+        for path in (home / 'state.tmp', home / 'state.bak', storage.outbox('send.html'),
+                     storage.outbox('req-12345678-request.eml')):
+            os.link(original, path)
+        storage.save(self.state)
+        pages.write_send_page(self.state)
+        outbound.write_draft(self.state['profile'], 'broker@example.com', 'Subject', 'Body', 'req-12345678', 'request')
+        self.assertEqual(original.read_bytes(), b'keep me')
+        self.assertEqual((home / 'state.bak').read_bytes(), before)
+        self.assertEqual(storage.load()['profile'], self.state['profile'])
+
+    def test_profiles_cannot_share_a_linked_state_or_lock(self):
+        home = Path(self.folder.name)
+        other = home / 'other.json'
+        other.write_bytes(b'{"profile": null}')
+        os.link(other, home / 'state.json')
+        os.link(other, home / 'state.lock')
+        with self.assertRaises(errors.Oops):
+            storage.load()
+        with self.assertRaises(errors.Oops):
+            storage.save(self.state)
+        with self.assertRaises(errors.Oops), storage.one_at_a_time():
+            self.fail('A linked lock must stop the run')
+        self.assertEqual(other.read_bytes(), b'{"profile": null}')
+
+    def test_private_folders_cannot_redirect_writes(self):
+        self.person()
+        home = Path(self.folder.name)
+        other = home / 'other'
+        other.mkdir()
+        try:
+            (home / 'outbox').symlink_to(other, target_is_directory=True)
+        except OSError as problem:
+            self.skipTest(str(problem))
+        with self.assertRaises(errors.Oops):
+            pages.write_send_page(self.state)
+        self.assertEqual(list(other.iterdir()), [])
+
+    @unittest.skipUnless(os.name == 'nt', 'Windows directory junctions')
+    def test_a_windows_junction_is_not_a_private_folder(self):
+        folder = Path(self.folder.name)
+        junction = mock.Mock(st_mode=folder.stat().st_mode, st_reparse_tag=stat.IO_REPARSE_TAG_MOUNT_POINT)
+        with mock.patch.object(Path, 'lstat', return_value=junction), self.assertRaises(errors.Oops):
+            storage.private_folder(folder)
+
+    @unittest.skipUnless(os.name == 'posix', 'POSIX file permissions')
+    def test_a_chosen_folder_keeps_its_mode_but_must_be_safe_to_write_in(self):
+        folder = Path(self.folder.name, 'chosen')
+        folder.mkdir()
+        os.environ['FDB_HOME'] = str(folder)
+        folder.chmod(0o750)
+        storage.save(self.state)
+        self.assertEqual(stat.S_IMODE(folder.stat().st_mode), 0o750)
+        folder.chmod(0o770)
+        with self.assertRaises(errors.Oops):
+            storage.load()
+        self.assertEqual(stat.S_IMODE(folder.stat().st_mode), 0o770)
+
+    def test_a_draft_name_is_one_portable_filename(self):
+        for name in ('../letter.eml', r'..\letter.eml', r'C:letter.eml', '/letter.eml', 'draft.eml:other', 'a' * 200 + '.eml'):
+            with self.subTest(name=name), self.assertRaises(errors.Oops):
+                storage.outbox(name)
+        self.assertEqual(storage.outbox('req-12345678-answer-need_id.eml').parent, Path(self.folder.name, 'outbox').resolve())
+
+    def test_the_profile_cannot_move_outside_the_chosen_folder(self):
+        home = Path(self.folder.name)
+        with mock.patch.dict(os.environ, {'FDB_HOME': str(home / 'profile' / '..' / 'other')}):
+            with self.assertRaisesRegex(errors.Oops, 'FDB_HOME'):
+                storage.home()
+        self.assertFalse((home / 'other').exists())
+
+    def test_a_profile_link_is_refused_before_any_records_are_created(self):
+        home = Path(self.folder.name)
+        other = home / 'different profile'
+        other.mkdir()
+        link = home / 'profile'
+        try:
+            link.symlink_to(other, target_is_directory=True)
+        except OSError as problem:
+            self.skipTest(str(problem))
+        with mock.patch.dict(os.environ, {'FDB_HOME': str(link)}), self.assertRaises(errors.Oops):
+            storage.save(self.state)
+        self.assertEqual(list(other.iterdir()), [])
+
+    def test_a_failed_replace_leaves_the_previous_record_and_no_temporary_file(self):
+        storage.save(self.state)
+        self.person()
+        home = Path(self.folder.name)
+        before = (home / 'state.json').read_bytes()
+        with mock.patch.object(os, 'replace', side_effect=PermissionError), self.assertRaises(PermissionError):
+            storage.save(self.state)
+        self.assertEqual((home / 'state.json').read_bytes(), before)
+        self.assertEqual(list(home.iterdir()), [home / 'state.json'])
+
     def test_two_runs_at_once_never_save_over_each_other(self):
         self.person()
         letter = tracker.prepare(self.state, 1)[0]

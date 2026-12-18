@@ -7,7 +7,8 @@
    "rights_url": "https://www.acxiom.de/datenschutzanfragen/",
    "evidence": "https://www.acxiom.de/datenschutz/datenschutzinformationen-fuer-verbraucher-und-firmendatenbank/",
    "only": [
-    "eu"
+    "eu",
+    "spain"
    ],
    "checked": "2026-12-18",
    "market": [
@@ -34,7 +35,8 @@
    "website": "https://www.addressvitt.it",
    "evidence": "https://www.addressvitt.it/avviso-agli-abbonati-al-telefono/",
    "only": [
-    "eu"
+    "eu",
+    "spain"
    ],
    "checked": "2026-12-02"
   },
@@ -54,7 +56,8 @@
    "website": "https://zielgruppenmarketing.de",
    "evidence": "https://zielgruppenmarketing.de/adressen/privatadressen.html",
    "only": [
-    "eu"
+    "eu",
+    "spain"
    ],
    "checked": "2026-12-02",
    "market": [
@@ -91,7 +94,8 @@
    "website": "https://www.avanci.fr",
    "evidence": "https://www.avanci.fr/expertises/data-activation/acquisition/calculette-btoc/",
    "only": [
-    "eu"
+    "eu",
+    "spain"
    ],
    "checked": "2026-12-02"
   },
@@ -102,7 +106,8 @@
    "rights_url": "https://www.az-direct.com/site/ib/",
    "evidence": "https://www.az-direct.com/site/multichannel-marketing-produkte/postalische-werbung",
    "only": [
-    "eu"
+    "eu",
+    "spain"
    ],
    "checked": "2026-12-18",
    "market": [
@@ -119,7 +124,8 @@
    "rights_url": "https://at.az-direct.com/links/datenschutz-adressverlag",
    "evidence": "https://at.az-direct.com/links/datenschutz-adressverlag",
    "only": [
-    "eu"
+    "eu",
+    "spain"
    ],
    "checked": "2026-12-02"
   },
@@ -129,7 +135,8 @@
    "website": "https://www.bedirect-online.de",
    "evidence": "https://www.bedirect-online.de/datenschutz/",
    "only": [
-    "eu"
+    "eu",
+    "spain"
    ],
    "checked": "2026-12-02",
    "market": [
@@ -166,7 +173,8 @@
    "rights_url": "https://www.bpost.be/en/forms/personal_data/step1",
    "evidence": "https://www.bpost.be/en/data-supply",
    "only": [
-    "eu"
+    "eu",
+    "spain"
    ],
    "checked": "2026-12-02"
   },
@@ -199,7 +207,8 @@
    "website": "https://capaneo.de",
    "evidence": "https://capaneo.de/b2c/",
    "only": [
-    "eu"
+    "eu",
+    "spain"
    ],
    "checked": "2026-12-02",
    "market": [
@@ -260,6 +269,23 @@
     "australia"
    ],
    "checked": "2026-12-02"
+  },
+  {
+   "name": "Cotality NZ (CoreLogic NZ Limited, formerly CoreLogic)",
+   "email": "NZ-Privacy@cotality.com",
+   "website": "https://www.cotality.com/nz",
+   "evidence": "https://www.cotality.com/nz/legal/privacy-policy",
+   "only": [
+    "new_zealand"
+   ],
+   "checked": "2026-12-12"
+  },
+  {
+   "name": "LeadsBlue (leadsblue.com)",
+   "email": "contact@leadsblue.com",
+   "website": "https://leadsblue.com",
+   "evidence": "https://leadsblue.com/sales-leads/buy-consumer-email-list-and-sales-leads/",
+   "checked": "2026-12-12"
   },
   {
    "name": "Creditsafe (UK Trace)",
@@ -348,7 +374,8 @@
    "website": "https://www.datacentric.es",
    "evidence": "https://www.datacentric.es/bases-de-datos-telefonos-particulares/",
    "only": [
-    "eu"
+    "eu",
+    "spain"
    ],
    "checked": "2026-12-02"
   },
@@ -369,7 +396,8 @@
    "website": "https://www.postdirekt.de",
    "evidence": "https://www.deutschepost.de/de/d/deutsche-post-direkt/consumer-adressen.html",
    "only": [
-    "eu"
+    "eu",
+    "spain"
    ],
    "checked": "2026-12-02",
    "market": [
@@ -385,7 +413,8 @@
    "website": "https://dp-it.at",
    "evidence": "https://dp-it.at/datenschutz/",
    "only": [
-    "eu"
+    "eu",
+    "spain"
    ],
    "checked": "2026-12-02"
   },
@@ -395,7 +424,8 @@
    "rights_url": "https://www.dnb.com/da-dk/hvorfor-dnb/data-gennemsigtighed/privatpersoner.html",
    "evidence": "https://www.dnb.com/da-dk/hvorfor-dnb/data-gennemsigtighed/privatpersoner.html",
    "only": [
-    "eu"
+    "eu",
+    "spain"
    ],
    "checked": "2026-12-02"
   },
@@ -405,7 +435,8 @@
    "rights_url": "https://submit-irm.trustarc.eu/services/validation/ba81b98f-997d-4216-b4cc-d64cf261b082",
    "evidence": "https://www.dnb.com/fi-fi/miksi-dnb/tietojen-lapinakyvyys/henkilotiedot/yhteystieto-ja-henkilomarkkinointirekisterin-tietosuojaseloste.html",
    "only": [
-    "eu"
+    "eu",
+    "spain"
    ],
    "checked": "2026-12-02"
   },
@@ -415,7 +446,8 @@
    "website": "https://www.ediscom.it",
    "evidence": "https://www.ediscom.it/privacy.htm",
    "only": [
-    "eu"
+    "eu",
+    "spain"
    ],
    "checked": "2026-12-02"
   },
@@ -432,7 +464,8 @@
    "website": "https://www.indirizzi.it",
    "evidence": "https://www.indirizzi.it/liste_b2c.asp",
    "only": [
-    "eu"
+    "eu",
+    "spain"
    ],
    "checked": "2026-12-02"
   },
@@ -442,7 +475,8 @@
    "website": "https://aimon.it",
    "evidence": "https://aimon.it/noleggio-liste/",
    "only": [
-    "eu"
+    "eu",
+    "spain"
    ],
    "checked": "2026-12-06"
   },
@@ -452,7 +486,8 @@
    "website": "https://www.vinciadesso.com",
    "evidence": "https://www.vinciadesso.com/privacy",
    "only": [
-    "eu"
+    "eu",
+    "spain"
    ],
    "checked": "2026-12-06"
   },
@@ -462,7 +497,8 @@
    "website": "https://www.thetopwinners.eu",
    "evidence": "https://www.thetopwinners.eu/informativa.php",
    "only": [
-    "eu"
+    "eu",
+    "spain"
    ],
    "checked": "2026-12-06"
   },
@@ -472,7 +508,8 @@
    "website": "https://www.offertegratis.com",
    "evidence": "https://www.offertegratis.com/informativaCessione",
    "only": [
-    "eu"
+    "eu",
+    "spain"
    ],
    "checked": "2026-12-06"
   },
@@ -555,7 +592,8 @@
    "website": "https://www.geno-media-circle.de",
    "evidence": "https://www.geno-media-circle.de/datenschutz.php",
    "only": [
-    "eu"
+    "eu",
+    "spain"
    ],
    "checked": "2026-12-02",
    "market": [
@@ -571,7 +609,8 @@
    "rights_url": "https://www.global-group.de/de-weitere-betroffenenrechte",
    "evidence": "https://cdn.prod.website-files.com/699dc238abf2cf5dff7dae8d/69dce64efcf059f076cb6d96_global-group-datenschutzhinweise-personen-mai-2024.pdf",
    "only": [
-    "eu"
+    "eu",
+    "spain"
    ],
    "checked": "2026-12-02",
    "market": [
@@ -587,7 +626,8 @@
    "website": "https://www.easyfichiers.com",
    "evidence": "https://www.easyfichiers.com/fr/politique-de-donnees-personnelles",
    "only": [
-    "eu"
+    "eu",
+    "spain"
    ],
    "checked": "2026-12-02"
   },
@@ -598,7 +638,8 @@
    "rights_url": "https://www.informa.es/textos-legales#privacidadbd",
    "evidence": "https://www.informa.es/marketing-ventas/bases-de-datos-de-particulares",
    "only": [
-    "eu"
+    "eu",
+    "spain"
    ],
    "checked": "2026-12-02"
   },
@@ -608,7 +649,8 @@
    "website": "https://www.itl.fr",
    "evidence": "https://www.itl.fr/service/prospection/fichier-prospect/",
    "only": [
-    "eu"
+    "eu",
+    "spain"
    ],
    "checked": "2026-12-02"
   },
@@ -618,7 +660,8 @@
    "rights_url": "https://aide.laposte.fr/mesdonneespersonnelles",
    "evidence": "https://www.laposte.fr/professionnel/media-relationnel/solutions-ciblage",
    "only": [
-    "eu"
+    "eu",
+    "spain"
    ],
    "checked": "2026-12-02"
   },
@@ -684,13 +727,14 @@
   },
   {
    "name": "Marknadsinformation Analys MIA AB",
-   "email": "dininfo.se@dnb.com",
    "website": "https://www.dnb.com/sv-se/",
    "evidence": "https://www.dnb.com/sv-se/varfor-dnb/dataskydd/personuppgifter/personuppgifter-mia.html",
    "only": [
-    "eu"
+    "eu",
+    "spain"
    ],
-   "checked": "2026-12-02"
+   "checked": "2026-12-15",
+   "rights_url": "https://www.dnb.com/sv-se/varfor-dnb/dataskydd/personuppgifter/personuppgifter-mia.html"
   },
   {
    "name": "Mdeg Limited",
@@ -708,7 +752,8 @@
    "website": "https://www.mediainformationsystems.de",
    "evidence": "https://www.mediainformationsystems.de",
    "only": [
-    "eu"
+    "eu",
+    "spain"
    ],
    "checked": "2026-12-02",
    "market": [
@@ -724,7 +769,8 @@
    "website": "https://www.mediaposte.fr",
    "evidence": "https://www.mediaposte.fr/solutions/location-base-donnees-postales-btob-btoc/",
    "only": [
-    "eu"
+    "eu",
+    "spain"
    ],
    "checked": "2026-12-02"
   },
@@ -766,7 +812,8 @@
    "website": "https://www.panadress.de",
    "evidence": "https://www.panadress.de/datenschutz/",
    "only": [
-    "eu"
+    "eu",
+    "spain"
    ],
    "checked": "2026-12-02",
    "market": [
@@ -797,23 +844,6 @@
    "checked": "2026-12-02"
   },
   {
-   "name": "QUADRESS GmbH",
-   "email": "datenschutz@quadress.de",
-   "website": "https://www.quadress.de",
-   "rights_url": "https://www.quadress.de/daten-sperren.html",
-   "evidence": "https://www.quadress.de/leistungen/daten/zielgruppendaten.html",
-   "only": [
-    "eu"
-   ],
-   "checked": "2026-12-18",
-   "market": [
-    "DE"
-   ],
-   "category": "broker",
-   "language": "de",
-   "contact_source": "https://quadress.de/daten-sperren.html"
-  },
-  {
    "name": "Ramper Desenvolvimento de Software Ltda",
    "email": "privacidade@ramper.com.br",
    "website": "https://www.ramper.com.br",
@@ -830,7 +860,8 @@
    "website": "https://rbinformationservices.de",
    "evidence": "https://rbinformationservices.de/Das-Unternehmen/Datenschutz",
    "only": [
-    "eu"
+    "eu",
+    "spain"
    ],
    "checked": "2026-12-02",
    "market": [
@@ -922,7 +953,8 @@
    "website": "https://comprarbasesdedatos.com",
    "evidence": "https://comprarbasesdedatos.com/aspectos-legales/",
    "only": [
-    "eu"
+    "eu",
+    "spain"
    ],
    "checked": "2026-12-02"
   },
@@ -943,7 +975,8 @@
    "rights_url": "https://mydata.zecible.fr",
    "evidence": "https://www.zecible.fr/nos-prestations/fichiers-de-particuliers-location-vente-enrichissement-email-mobile-fixe-postal/",
    "only": [
-    "eu"
+    "eu",
+    "spain"
    ],
    "checked": "2026-12-02"
   },
@@ -954,7 +987,8 @@
    "rights_url": "https://www.post.at/datenschutz",
    "evidence": "https://www.post.at/i/c/datenschutz-marketing",
    "only": [
-    "eu"
+    "eu",
+    "spain"
    ],
    "checked": "2026-12-02"
   },
@@ -965,7 +999,8 @@
    "rights_url": "https://iper.no/en/",
    "evidence": "https://iper.no/gdpr-policy/",
    "only": [
-    "eu"
+    "eu",
+    "spain"
    ],
    "checked": "2026-12-02"
   },
@@ -975,7 +1010,8 @@
    "website": "https://selekt.no",
    "evidence": "https://selekt.no/personvern/",
    "only": [
-    "eu"
+    "eu",
+    "spain"
    ],
    "checked": "2026-12-02"
   },
@@ -986,7 +1022,8 @@
    "rights_url": "https://markedsdata.no/slett-mine-opplysninger/",
    "evidence": "https://markedsdata.no/personvern/",
    "only": [
-    "eu"
+    "eu",
+    "spain"
    ],
    "checked": "2026-12-02"
   },
@@ -997,7 +1034,8 @@
    "rights_url": "https://www.dnb.com/no/hvorfor-dnb/data-transparens/dette-kan-du-gjore.html",
    "evidence": "https://www.dnb.com/no/hvorfor-dnb/data-transparens/personvern-privat.html",
    "only": [
-    "eu"
+    "eu",
+    "spain"
    ],
    "checked": "2026-12-02"
   },
@@ -1007,7 +1045,8 @@
    "website": "https://ja.is",
    "evidence": "https://um.ja.is/skraning-hja-ja-og-medferd-personuupplysinga",
    "only": [
-    "eu"
+    "eu",
+    "spain"
    ],
    "checked": "2026-12-02"
   },
@@ -1017,7 +1056,8 @@
    "website": "https://1819.is",
    "evidence": "https://1819.is/um/fyrirtaekid/medferd-personuupplysinga/",
    "only": [
-    "eu"
+    "eu",
+    "spain"
    ],
    "checked": "2026-12-02"
   },
@@ -1082,6 +1122,23 @@
    "only": [
     "california",
     "new_jersey",
+    "virginia",
+    "minnesota",
+    "nebraska",
+    "new_hampshire",
+    "oregon",
+    "delaware",
+    "montana",
+    "iowa",
+    "texas",
+    "utah",
+    "indiana",
+    "kentucky",
+    "maryland",
+    "rhode_island",
+    "colorado",
+    "connecticut",
+    "tennessee",
     "us_other"
    ],
    "checked": "2026-12-02"
@@ -1129,7 +1186,8 @@
    "website": "https://adress.se",
    "evidence": "https://adress.se/",
    "only": [
-    "eu"
+    "eu",
+    "spain"
    ],
    "checked": "2026-12-02"
   },
@@ -1140,7 +1198,8 @@
    "rights_url": "https://adressleverantoren.se/gdpr/",
    "evidence": "https://adressleverantoren.se/adresser-till-privatpersoner/",
    "only": [
-    "eu"
+    "eu",
+    "spain"
    ],
    "checked": "2026-12-02"
   },
@@ -1151,7 +1210,8 @@
    "rights_url": "https://beleader.com/es/baja",
    "evidence": "https://beleader.com/es/base-de-datos/particulares",
    "only": [
-    "eu"
+    "eu",
+    "spain"
    ],
    "checked": "2026-12-02"
   },
@@ -1162,7 +1222,8 @@
    "rights_url": "https://opplysning.byndle.no/er-du-oppfort",
    "evidence": "https://byndle.no/personvern",
    "only": [
-    "eu"
+    "eu",
+    "spain"
    ],
    "checked": "2026-12-02"
   },
@@ -1172,7 +1233,8 @@
    "website": "https://companyinfo.nl",
    "evidence": "https://companyinfo.nl/privacy/privacy-dataverwerking/",
    "only": [
-    "eu"
+    "eu",
+    "spain"
    ],
    "checked": "2026-12-02"
   },
@@ -1182,7 +1244,8 @@
    "website": "https://direct100.mobi",
    "evidence": "https://direct100.mobi/base-de-dados-email",
    "only": [
-    "eu"
+    "eu",
+    "spain"
    ],
    "checked": "2026-12-02"
   },
@@ -1193,7 +1256,8 @@
    "rights_url": "https://dbms.com.pl/iod/",
    "evidence": "https://dmsales.com/konsumenckie-bazy-danych-b2c/",
    "only": [
-    "eu"
+    "eu",
+    "spain"
    ],
    "checked": "2026-12-02"
   },
@@ -1203,7 +1267,8 @@
    "website": "https://www.fonecta.fi",
    "evidence": "https://tuki.fonecta.com/tietosuojaseloste",
    "only": [
-    "eu"
+    "eu",
+    "spain"
    ],
    "checked": "2026-12-02"
   },
@@ -1214,7 +1279,8 @@
    "rights_url": "https://www.optimalkommunikation.se/integritetspolicy",
    "evidence": "https://www.optimalkommunikation.se/tjanster/adressregister-privatpersoner",
    "only": [
-    "eu"
+    "eu",
+    "spain"
    ],
    "checked": "2026-12-02"
   },
@@ -1225,7 +1291,8 @@
    "rights_url": "https://panoramadanych.pl/obowiazek-informacyjny-2/",
    "evidence": "https://panoramadanych.pl/udostepnianie-bazy-danych/bazy-danych-panorama-firm/",
    "only": [
-    "eu"
+    "eu",
+    "spain"
    ],
    "checked": "2026-12-02"
   },
@@ -1235,7 +1302,8 @@
    "website": "https://www.yasni.de",
    "evidence": "https://www.yasni.de/datenschutz",
    "only": [
-    "eu"
+    "eu",
+    "spain"
    ],
    "checked": "2026-12-02",
    "market": [
@@ -1276,6 +1344,23 @@
    "only": [
     "california",
     "new_jersey",
+    "virginia",
+    "minnesota",
+    "nebraska",
+    "new_hampshire",
+    "oregon",
+    "delaware",
+    "montana",
+    "iowa",
+    "texas",
+    "utah",
+    "indiana",
+    "kentucky",
+    "maryland",
+    "rhode_island",
+    "colorado",
+    "connecticut",
+    "tennessee",
     "us_other"
    ],
    "checked": "2026-12-04"
@@ -1288,6 +1373,23 @@
    "only": [
     "california",
     "new_jersey",
+    "virginia",
+    "minnesota",
+    "nebraska",
+    "new_hampshire",
+    "oregon",
+    "delaware",
+    "montana",
+    "iowa",
+    "texas",
+    "utah",
+    "indiana",
+    "kentucky",
+    "maryland",
+    "rhode_island",
+    "colorado",
+    "connecticut",
+    "tennessee",
     "us_other"
    ],
    "checked": "2026-12-04"
@@ -1300,6 +1402,23 @@
    "only": [
     "california",
     "new_jersey",
+    "virginia",
+    "minnesota",
+    "nebraska",
+    "new_hampshire",
+    "oregon",
+    "delaware",
+    "montana",
+    "iowa",
+    "texas",
+    "utah",
+    "indiana",
+    "kentucky",
+    "maryland",
+    "rhode_island",
+    "colorado",
+    "connecticut",
+    "tennessee",
     "us_other"
    ],
    "checked": "2026-12-04"
@@ -1312,6 +1431,23 @@
    "only": [
     "california",
     "new_jersey",
+    "virginia",
+    "minnesota",
+    "nebraska",
+    "new_hampshire",
+    "oregon",
+    "delaware",
+    "montana",
+    "iowa",
+    "texas",
+    "utah",
+    "indiana",
+    "kentucky",
+    "maryland",
+    "rhode_island",
+    "colorado",
+    "connecticut",
+    "tennessee",
     "us_other"
    ],
    "checked": "2026-12-04"
@@ -1324,6 +1460,23 @@
    "only": [
     "california",
     "new_jersey",
+    "virginia",
+    "minnesota",
+    "nebraska",
+    "new_hampshire",
+    "oregon",
+    "delaware",
+    "montana",
+    "iowa",
+    "texas",
+    "utah",
+    "indiana",
+    "kentucky",
+    "maryland",
+    "rhode_island",
+    "colorado",
+    "connecticut",
+    "tennessee",
     "us_other"
    ],
    "checked": "2026-12-04"
@@ -1336,6 +1489,23 @@
    "only": [
     "california",
     "new_jersey",
+    "virginia",
+    "minnesota",
+    "nebraska",
+    "new_hampshire",
+    "oregon",
+    "delaware",
+    "montana",
+    "iowa",
+    "texas",
+    "utah",
+    "indiana",
+    "kentucky",
+    "maryland",
+    "rhode_island",
+    "colorado",
+    "connecticut",
+    "tennessee",
     "us_other"
    ],
    "checked": "2026-12-04"
@@ -1349,6 +1519,23 @@
    "only": [
     "california",
     "new_jersey",
+    "virginia",
+    "minnesota",
+    "nebraska",
+    "new_hampshire",
+    "oregon",
+    "delaware",
+    "montana",
+    "iowa",
+    "texas",
+    "utah",
+    "indiana",
+    "kentucky",
+    "maryland",
+    "rhode_island",
+    "colorado",
+    "connecticut",
+    "tennessee",
     "us_other"
    ],
    "checked": "2026-12-04"
@@ -1357,13 +1544,30 @@
    "name": "OpenPeopleSearch",
    "website": "https://openpeoplesearch.com",
    "rights_url": "https://openpeoplesearch.com/Consumer",
-   "evidence": "https://openpeoplesearch.com/privacy",
+   "evidence": "https://openpeoplesearch.com/Consumer",
    "only": [
     "california",
     "new_jersey",
+    "virginia",
+    "minnesota",
+    "nebraska",
+    "new_hampshire",
+    "oregon",
+    "delaware",
+    "montana",
+    "iowa",
+    "texas",
+    "utah",
+    "indiana",
+    "kentucky",
+    "maryland",
+    "rhode_island",
+    "colorado",
+    "connecticut",
+    "tennessee",
     "us_other"
    ],
-   "checked": "2026-12-04"
+   "checked": "2026-12-14"
   },
   {
    "name": "PropertyRec",
@@ -1373,6 +1577,23 @@
    "only": [
     "california",
     "new_jersey",
+    "virginia",
+    "minnesota",
+    "nebraska",
+    "new_hampshire",
+    "oregon",
+    "delaware",
+    "montana",
+    "iowa",
+    "texas",
+    "utah",
+    "indiana",
+    "kentucky",
+    "maryland",
+    "rhode_island",
+    "colorado",
+    "connecticut",
+    "tennessee",
     "us_other"
    ],
    "checked": "2026-12-04"
@@ -1385,6 +1606,23 @@
    "only": [
     "california",
     "new_jersey",
+    "virginia",
+    "minnesota",
+    "nebraska",
+    "new_hampshire",
+    "oregon",
+    "delaware",
+    "montana",
+    "iowa",
+    "texas",
+    "utah",
+    "indiana",
+    "kentucky",
+    "maryland",
+    "rhode_island",
+    "colorado",
+    "connecticut",
+    "tennessee",
     "us_other"
    ],
    "checked": "2026-12-04"
@@ -1397,6 +1635,23 @@
    "only": [
     "california",
     "new_jersey",
+    "virginia",
+    "minnesota",
+    "nebraska",
+    "new_hampshire",
+    "oregon",
+    "delaware",
+    "montana",
+    "iowa",
+    "texas",
+    "utah",
+    "indiana",
+    "kentucky",
+    "maryland",
+    "rhode_island",
+    "colorado",
+    "connecticut",
+    "tennessee",
     "us_other"
    ],
    "checked": "2026-12-04"
@@ -1409,6 +1664,23 @@
    "only": [
     "california",
     "new_jersey",
+    "virginia",
+    "minnesota",
+    "nebraska",
+    "new_hampshire",
+    "oregon",
+    "delaware",
+    "montana",
+    "iowa",
+    "texas",
+    "utah",
+    "indiana",
+    "kentucky",
+    "maryland",
+    "rhode_island",
+    "colorado",
+    "connecticut",
+    "tennessee",
     "us_other"
    ],
    "checked": "2026-12-04"
@@ -1422,6 +1694,23 @@
    "only": [
     "california",
     "new_jersey",
+    "virginia",
+    "minnesota",
+    "nebraska",
+    "new_hampshire",
+    "oregon",
+    "delaware",
+    "montana",
+    "iowa",
+    "texas",
+    "utah",
+    "indiana",
+    "kentucky",
+    "maryland",
+    "rhode_island",
+    "colorado",
+    "connecticut",
+    "tennessee",
     "us_other"
    ],
    "checked": "2026-12-04"
@@ -1434,6 +1723,23 @@
    "only": [
     "california",
     "new_jersey",
+    "virginia",
+    "minnesota",
+    "nebraska",
+    "new_hampshire",
+    "oregon",
+    "delaware",
+    "montana",
+    "iowa",
+    "texas",
+    "utah",
+    "indiana",
+    "kentucky",
+    "maryland",
+    "rhode_island",
+    "colorado",
+    "connecticut",
+    "tennessee",
     "us_other"
    ],
    "checked": "2026-12-04"
@@ -1458,6 +1764,23 @@
    "only": [
     "california",
     "new_jersey",
+    "virginia",
+    "minnesota",
+    "nebraska",
+    "new_hampshire",
+    "oregon",
+    "delaware",
+    "montana",
+    "iowa",
+    "texas",
+    "utah",
+    "indiana",
+    "kentucky",
+    "maryland",
+    "rhode_island",
+    "colorado",
+    "connecticut",
+    "tennessee",
     "us_other"
    ],
    "checked": "2026-12-04"
@@ -1468,9 +1791,7 @@
    "rights_url": "https://www.localcrimenews.com/welcome/faq",
    "evidence": "https://www.localcrimenews.com/welcome/faq",
    "only": [
-    "california",
-    "new_jersey",
-    "us_other"
+    "california"
    ],
    "checked": "2026-12-04"
   },
@@ -1482,6 +1803,23 @@
    "only": [
     "california",
     "new_jersey",
+    "virginia",
+    "minnesota",
+    "nebraska",
+    "new_hampshire",
+    "oregon",
+    "delaware",
+    "montana",
+    "iowa",
+    "texas",
+    "utah",
+    "indiana",
+    "kentucky",
+    "maryland",
+    "rhode_island",
+    "colorado",
+    "connecticut",
+    "tennessee",
     "us_other"
    ],
    "checked": "2026-12-04"
@@ -1494,6 +1832,23 @@
    "only": [
     "california",
     "new_jersey",
+    "virginia",
+    "minnesota",
+    "nebraska",
+    "new_hampshire",
+    "oregon",
+    "delaware",
+    "montana",
+    "iowa",
+    "texas",
+    "utah",
+    "indiana",
+    "kentucky",
+    "maryland",
+    "rhode_island",
+    "colorado",
+    "connecticut",
+    "tennessee",
     "us_other"
    ],
    "checked": "2026-12-04"
@@ -1506,6 +1861,23 @@
    "only": [
     "california",
     "new_jersey",
+    "virginia",
+    "minnesota",
+    "nebraska",
+    "new_hampshire",
+    "oregon",
+    "delaware",
+    "montana",
+    "iowa",
+    "texas",
+    "utah",
+    "indiana",
+    "kentucky",
+    "maryland",
+    "rhode_island",
+    "colorado",
+    "connecticut",
+    "tennessee",
     "us_other"
    ],
    "checked": "2026-12-05"
@@ -1518,6 +1890,23 @@
    "only": [
     "california",
     "new_jersey",
+    "virginia",
+    "minnesota",
+    "nebraska",
+    "new_hampshire",
+    "oregon",
+    "delaware",
+    "montana",
+    "iowa",
+    "texas",
+    "utah",
+    "indiana",
+    "kentucky",
+    "maryland",
+    "rhode_island",
+    "colorado",
+    "connecticut",
+    "tennessee",
     "us_other"
    ],
    "checked": "2026-12-05"
@@ -1546,6 +1935,23 @@
    "only": [
     "california",
     "new_jersey",
+    "virginia",
+    "minnesota",
+    "nebraska",
+    "new_hampshire",
+    "oregon",
+    "delaware",
+    "montana",
+    "iowa",
+    "texas",
+    "utah",
+    "indiana",
+    "kentucky",
+    "maryland",
+    "rhode_island",
+    "colorado",
+    "connecticut",
+    "tennessee",
     "us_other"
    ],
    "checked": "2026-12-05"
@@ -1566,6 +1972,23 @@
    "only": [
     "california",
     "new_jersey",
+    "virginia",
+    "minnesota",
+    "nebraska",
+    "new_hampshire",
+    "oregon",
+    "delaware",
+    "montana",
+    "iowa",
+    "texas",
+    "utah",
+    "indiana",
+    "kentucky",
+    "maryland",
+    "rhode_island",
+    "colorado",
+    "connecticut",
+    "tennessee",
     "us_other"
    ],
    "checked": "2026-12-05"
@@ -1574,8 +1997,8 @@
    "name": "Fastbase",
    "email": "compliance@fastbase.com",
    "website": "https://www.fastbase.com",
-   "evidence": "https://www.fastbase.com/privacy-policy",
-   "checked": "2026-12-05",
+   "evidence": "https://m.fastbase.com/privacy_policy_new.aspx",
+   "checked": "2026-12-15",
    "business": true
   },
   {
@@ -1586,6 +2009,23 @@
    "only": [
     "california",
     "new_jersey",
+    "virginia",
+    "minnesota",
+    "nebraska",
+    "new_hampshire",
+    "oregon",
+    "delaware",
+    "montana",
+    "iowa",
+    "texas",
+    "utah",
+    "indiana",
+    "kentucky",
+    "maryland",
+    "rhode_island",
+    "colorado",
+    "connecticut",
+    "tennessee",
     "us_other"
    ],
    "checked": "2026-12-05"
@@ -1606,6 +2046,23 @@
    "only": [
     "california",
     "new_jersey",
+    "virginia",
+    "minnesota",
+    "nebraska",
+    "new_hampshire",
+    "oregon",
+    "delaware",
+    "montana",
+    "iowa",
+    "texas",
+    "utah",
+    "indiana",
+    "kentucky",
+    "maryland",
+    "rhode_island",
+    "colorado",
+    "connecticut",
+    "tennessee",
     "us_other"
    ],
    "checked": "2026-12-05"
@@ -1618,6 +2075,23 @@
    "only": [
     "california",
     "new_jersey",
+    "virginia",
+    "minnesota",
+    "nebraska",
+    "new_hampshire",
+    "oregon",
+    "delaware",
+    "montana",
+    "iowa",
+    "texas",
+    "utah",
+    "indiana",
+    "kentucky",
+    "maryland",
+    "rhode_island",
+    "colorado",
+    "connecticut",
+    "tennessee",
     "us_other"
    ],
    "checked": "2026-12-05"
@@ -1630,21 +2104,56 @@
    "only": [
     "california",
     "new_jersey",
+    "virginia",
+    "minnesota",
+    "nebraska",
+    "new_hampshire",
+    "oregon",
+    "delaware",
+    "montana",
+    "iowa",
+    "texas",
+    "utah",
+    "indiana",
+    "kentucky",
+    "maryland",
+    "rhode_island",
+    "colorado",
+    "connecticut",
+    "tennessee",
     "us_other"
    ],
    "checked": "2026-12-05"
   },
   {
    "name": "PublicRecords.us",
+   "email": "support@publicrecords.us",
    "website": "https://www.publicrecords.us",
-   "rights_url": "https://www.publicrecords.us/",
-   "evidence": "https://www.publicrecords.us/",
+   "rights_url": "https://dashboard.mypublicrecords.us/opt-out",
+   "evidence": "https://www.publicrecords.us/privacy",
    "only": [
     "california",
     "new_jersey",
+    "virginia",
+    "minnesota",
+    "nebraska",
+    "new_hampshire",
+    "oregon",
+    "delaware",
+    "montana",
+    "iowa",
+    "texas",
+    "utah",
+    "indiana",
+    "kentucky",
+    "maryland",
+    "rhode_island",
+    "colorado",
+    "connecticut",
+    "tennessee",
     "us_other"
    ],
-   "checked": "2026-12-05"
+   "checked": "2026-12-14"
   },
   {
    "name": "Sprouts.ai",
@@ -1663,6 +2172,23 @@
    "only": [
     "california",
     "new_jersey",
+    "virginia",
+    "minnesota",
+    "nebraska",
+    "new_hampshire",
+    "oregon",
+    "delaware",
+    "montana",
+    "iowa",
+    "texas",
+    "utah",
+    "indiana",
+    "kentucky",
+    "maryland",
+    "rhode_island",
+    "colorado",
+    "connecticut",
+    "tennessee",
     "us_other"
    ],
    "checked": "2026-12-06"
@@ -1673,7 +2199,8 @@
    "website": "https://www.optinplay.com",
    "evidence": "https://www.optinplay.com/fichier-email-btoc-location.html",
    "only": [
-    "eu"
+    "eu",
+    "spain"
    ],
    "checked": "2026-12-08"
   },
@@ -1683,7 +2210,8 @@
    "website": "https://mkdgroupe.com",
    "evidence": "https://mkdgroupe.com/fichiers-btoc/",
    "only": [
-    "eu"
+    "eu",
+    "spain"
    ],
    "checked": "2026-12-08"
   },
@@ -1693,7 +2221,8 @@
    "website": "https://www.mv-group.fr",
    "evidence": "https://www.mv-group.fr/expertises/megabases/",
    "only": [
-    "eu"
+    "eu",
+    "spain"
    ],
    "checked": "2026-12-08"
   },
@@ -1703,7 +2232,8 @@
    "website": "https://www.rekkolt.com",
    "evidence": "https://www.rekkolt.com/megabase-location-enrichissement",
    "only": [
-    "eu"
+    "eu",
+    "spain"
    ],
    "checked": "2026-12-08"
   },
@@ -1713,7 +2243,8 @@
    "website": "https://www.cleverbigdata.com",
    "evidence": "https://www.cleverbigdata.com/notre-offre/fichiers-b2c/",
    "only": [
-    "eu"
+    "eu",
+    "spain"
    ],
    "checked": "2026-12-08"
   },
@@ -1723,7 +2254,8 @@
    "website": "https://www.marketespace.fr",
    "evidence": "https://www.marketespace.fr/vie-privee/",
    "only": [
-    "eu"
+    "eu",
+    "spain"
    ],
    "checked": "2026-12-08"
   },
@@ -1733,17 +2265,8 @@
    "website": "https://www.prismamedia.com",
    "evidence": "https://www.prismamedia.com/espace-confidentialite/",
    "only": [
-    "eu"
-   ],
-   "checked": "2026-12-08"
-  },
-  {
-   "name": "Reworld Media (Unify Group)",
-   "email": "dpd@reworldmedia.com",
-   "website": "https://www.reworldmedia.com",
-   "evidence": "https://www.reworldmedia.com/mentions-legales/politique-des-donnees-a-caractere-personnel-et-cookies",
-   "only": [
-    "eu"
+    "eu",
+    "spain"
    ],
    "checked": "2026-12-08"
   },
@@ -1753,7 +2276,8 @@
    "website": "https://www.tresordupatrimoine.fr",
    "evidence": "https://www.tresordupatrimoine.fr/content/82-reglement-general-sur-la-protection-des-donnees",
    "only": [
-    "eu"
+    "eu",
+    "spain"
    ],
    "checked": "2026-12-08"
   },
@@ -1763,7 +2287,8 @@
    "website": "https://isoskele.fr",
    "evidence": "https://isoskele.fr/politique-de-confidentialite/",
    "only": [
-    "eu"
+    "eu",
+    "spain"
    ],
    "checked": "2026-12-08"
   },
@@ -1773,7 +2298,8 @@
    "website": "https://www.assurland.com",
    "evidence": "https://www.assurland.com/donnees-personnelles.html",
    "only": [
-    "eu"
+    "eu",
+    "spain"
    ],
    "checked": "2026-12-08"
   },
@@ -1783,7 +2309,8 @@
    "website": "https://www.weendeal.com",
    "evidence": "https://www.weendeal.com/fr/privacy-policy.html",
    "only": [
-    "eu"
+    "eu",
+    "spain"
    ],
    "checked": "2026-12-08"
   },
@@ -1793,7 +2320,8 @@
    "website": "https://www.tagadamedia.com",
    "evidence": "https://www.tagadamedia.com/fr/",
    "only": [
-    "eu"
+    "eu",
+    "spain"
    ],
    "checked": "2026-12-08"
   },
@@ -1803,7 +2331,8 @@
    "website": "https://www.habitatpresto.com",
    "evidence": "https://www.habitatpresto.com/mentions-legales",
    "only": [
-    "eu"
+    "eu",
+    "spain"
    ],
    "checked": "2026-12-08"
   },
@@ -1813,7 +2342,8 @@
    "website": "https://bonjourdata.io",
    "evidence": "https://bonjourdata.io/base-de-donnees-qualifiees-et-volumineuse/",
    "only": [
-    "eu"
+    "eu",
+    "spain"
    ],
    "checked": "2026-12-08"
   },
@@ -1823,7 +2353,8 @@
    "website": "https://www.thewave.digital",
    "evidence": "https://www.thewave.digital/nl/data/location-fichiers",
    "only": [
-    "eu"
+    "eu",
+    "spain"
    ],
    "checked": "2026-12-08"
   },
@@ -1853,7 +2384,8 @@
    "website": "https://www.foryouweb.it",
    "evidence": "https://www.foryouweb.it/liste-contatti-privati-per-telemarketing/",
    "only": [
-    "eu"
+    "eu",
+    "spain"
    ],
    "checked": "2026-12-08"
   },
@@ -1863,7 +2395,8 @@
    "website": "https://www.firmenliste.net",
    "evidence": "https://www.firmenliste.net/datenschutz.php",
    "only": [
-    "eu"
+    "eu",
+    "spain"
    ],
    "business": true,
    "checked": "2026-12-11",
@@ -1888,7 +2421,8 @@
    "website": "https://www.b2b-datenbank.de",
    "evidence": "https://www.b2b-datenbank.de/",
    "only": [
-    "eu"
+    "eu",
+    "spain"
    ],
    "business": true,
    "checked": "2026-12-11",
@@ -1913,7 +2447,8 @@
    "website": "https://www.vainu.com",
    "evidence": "https://vainu.com/legal-stuff/database-privacy-statement",
    "only": [
-    "eu"
+    "eu",
+    "spain"
    ],
    "business": true,
    "checked": "2026-12-11"
@@ -1933,7 +2468,8 @@
    "rights_url": "https://adressbar.de/datenschutz-anfrage/",
    "evidence": "https://adressbar.de/datenschutz-anfrage/",
    "only": [
-    "eu"
+    "eu",
+    "spain"
    ],
    "business": true,
    "checked": "2026-12-11",
@@ -1951,7 +2487,8 @@
    "rights_url": "https://www.dnb.com/de-de/warum-dnb/datenschutz/ihre-rechte-als-betroffener/selbstauskunft-widerspruch/werbewiderspruch-fuer-privatpersonen-und-unternehmen.html",
    "evidence": "https://www.dnb.com/content/dam/web/int/de/misc/pdfs/DnB-DSGVO-Auskunftsdatenbestand-DE-2024_07_X3.pdf",
    "only": [
-    "eu"
+    "eu",
+    "spain"
    ],
    "business": true,
    "checked": "2026-12-11",
@@ -1976,7 +2513,8 @@
    "website": "https://www.firmen-radar.de",
    "evidence": "https://www.firmen-radar.de/datenschutz",
    "only": [
-    "eu"
+    "eu",
+    "spain"
    ],
    "business": true,
    "checked": "2026-12-11",
@@ -1994,6 +2532,747 @@
    "evidence": "https://www.solutions.kompass.com/general-policy-of-personal-data-use/",
    "business": true,
    "checked": "2026-12-11"
+  },
+  {
+   "name": "CallerSmart",
+   "website": "https://www.callersmart.com",
+   "rights_url": "https://www.callersmart.com/data",
+   "evidence": "https://www.callersmart.com/data",
+   "only": [
+    "california",
+    "new_jersey",
+    "virginia",
+    "minnesota",
+    "nebraska",
+    "new_hampshire",
+    "oregon",
+    "delaware",
+    "montana",
+    "iowa",
+    "texas",
+    "utah",
+    "indiana",
+    "kentucky",
+    "maryland",
+    "rhode_island",
+    "colorado",
+    "connecticut",
+    "tennessee",
+    "us_other"
+   ],
+   "checked": "2026-12-14"
+  },
+  {
+   "name": "GladIKnow",
+   "website": "https://gladiknow.com",
+   "rights_url": "https://gladiknow.com/opt-out",
+   "evidence": "https://gladiknow.com/opt-out",
+   "only": [
+    "california",
+    "new_jersey",
+    "virginia",
+    "minnesota",
+    "nebraska",
+    "new_hampshire",
+    "oregon",
+    "delaware",
+    "montana",
+    "iowa",
+    "texas",
+    "utah",
+    "indiana",
+    "kentucky",
+    "maryland",
+    "rhode_island",
+    "colorado",
+    "connecticut",
+    "tennessee",
+    "us_other"
+   ],
+   "checked": "2026-12-14"
+  },
+  {
+   "name": "PhoneLookup",
+   "website": "https://www.phonelookup.com",
+   "rights_url": "https://www.phonelookup.com/opt",
+   "evidence": "https://www.phonelookup.com/opt",
+   "only": [
+    "california",
+    "new_jersey",
+    "virginia",
+    "minnesota",
+    "nebraska",
+    "new_hampshire",
+    "oregon",
+    "delaware",
+    "montana",
+    "iowa",
+    "texas",
+    "utah",
+    "indiana",
+    "kentucky",
+    "maryland",
+    "rhode_island",
+    "colorado",
+    "connecticut",
+    "tennessee",
+    "us_other"
+   ],
+   "checked": "2026-12-14"
+  },
+  {
+   "name": "TruthViewer",
+   "website": "https://www.truthviewer.com",
+   "rights_url": "https://www.truthviewer.com/api/helper/optOutLight/search",
+   "evidence": "https://www.truthviewer.com/api/helper/optOutLight/search",
+   "only": [
+    "california",
+    "new_jersey",
+    "virginia",
+    "minnesota",
+    "nebraska",
+    "new_hampshire",
+    "oregon",
+    "delaware",
+    "montana",
+    "iowa",
+    "texas",
+    "utah",
+    "indiana",
+    "kentucky",
+    "maryland",
+    "rhode_island",
+    "colorado",
+    "connecticut",
+    "tennessee",
+    "us_other"
+   ],
+   "checked": "2026-12-14"
+  },
+  {
+   "name": "Wyty",
+   "website": "https://www.wyty.com",
+   "rights_url": "https://www.wyty.com/remove/",
+   "evidence": "https://www.wyty.com/remove/",
+   "only": [
+    "california",
+    "new_jersey",
+    "virginia",
+    "minnesota",
+    "nebraska",
+    "new_hampshire",
+    "oregon",
+    "delaware",
+    "montana",
+    "iowa",
+    "texas",
+    "utah",
+    "indiana",
+    "kentucky",
+    "maryland",
+    "rhode_island",
+    "colorado",
+    "connecticut",
+    "tennessee",
+    "us_other"
+   ],
+   "checked": "2026-12-14"
+  },
+  {
+   "name": "ZLOOKUP",
+   "website": "https://www.zlookup.com",
+   "rights_url": "https://www.zlookup.com/opt_out",
+   "evidence": "https://www.zlookup.com/opt_out",
+   "checked": "2026-12-14"
+  },
+  {
+   "name": "Leadit Online Nordic AB",
+   "website": "https://leadit-online.se",
+   "rights_url": "https://leadit-online.se/kontakta-oss/",
+   "evidence": "https://leadit-online.se/adressregister-privatpersoner/",
+   "only": [
+    "eu",
+    "spain"
+   ],
+   "checked": "2026-12-09"
+  },
+  {
+   "name": "Geomatic A/S",
+   "email": "legal@geomatic.dk",
+   "website": "https://www.geomatic.dk",
+   "rights_url": "https://www.geomatic.dk/cookie-og-persondatapolitik",
+   "evidence": "https://www.geomatic.dk/cookie-og-persondatapolitik",
+   "only": [
+    "eu",
+    "spain"
+   ],
+   "checked": "2026-12-09"
+  },
+  {
+   "name": "AllPeople",
+   "website": "https://allpeople.com",
+   "rights_url": "https://allpeople.com/removal",
+   "evidence": "https://allpeople.com/",
+   "only": [
+    "california",
+    "new_jersey",
+    "virginia",
+    "minnesota",
+    "nebraska",
+    "new_hampshire",
+    "oregon",
+    "delaware",
+    "montana",
+    "iowa",
+    "texas",
+    "utah",
+    "indiana",
+    "kentucky",
+    "maryland",
+    "rhode_island",
+    "colorado",
+    "connecticut",
+    "tennessee",
+    "us_other"
+   ],
+   "business": true,
+   "checked": "2026-12-14"
+  },
+  {
+   "name": "Data-IQ",
+   "email": "privacy@data-iq.co.nz",
+   "website": "https://data-iq.co.nz",
+   "rights_url": "https://data-iq.co.nz/privacy-policy/",
+   "evidence": "https://data-iq.co.nz/privacy-policy/",
+   "only": [
+    "new_zealand"
+   ],
+   "checked": "2026-12-14"
+  },
+  {
+   "name": "RecordOwl",
+   "website": "https://recordowl.com",
+   "rights_url": "https://recordowl.com/contact?topic=data",
+   "evidence": "https://recordowl.com/privacy",
+   "only": [
+    "singapore"
+   ],
+   "business": true,
+   "checked": "2026-12-14"
+  },
+  {
+   "name": "Kerko",
+   "website": "https://kerko.com/en",
+   "rights_url": "https://kerko.com/en/privacy",
+   "evidence": "https://kerko.com/en/blog/te-dhenat-personale-dhe-publike",
+   "only": [
+    "kosovo"
+   ],
+   "business": true,
+   "checked": "2026-12-14"
+  },
+  {
+   "name": "TodosBiz",
+   "website": "https://www.todosbiz.com/en/",
+   "rights_url": "https://www.todosbiz.com/en/contact",
+   "evidence": "https://www.todosbiz.com/en/",
+   "only": [
+    "costa_rica",
+    "el_salvador",
+    "nicaragua",
+    "panama",
+    "dominican_republic",
+    "jamaica",
+    "barbados",
+    "bahamas",
+    "belize",
+    "guatemala",
+    "honduras",
+    "trinidad_tobago",
+    "guyana",
+    "suriname"
+   ],
+   "business": true,
+   "checked": "2026-12-14"
+  },
+  {
+   "name": "Dateas",
+   "website": "https://www.dateas.com/es/servicios/buscar-personas",
+   "rights_url": "https://www.dateas.com/es/baja_datos",
+   "evidence": "https://www.dateas.com/es/servicios/buscar-personas",
+   "only": [
+    "argentina",
+    "paraguay"
+   ],
+   "checked": "2026-12-14"
+  },
+  {
+   "name": "Riesgo Online",
+   "email": "info@riesgoonline.com",
+   "website": "https://riesgoonline.com",
+   "rights_url": "https://riesgoonline.com/legal/",
+   "evidence": "https://riesgoonline.com/soluciones/prospecting-marketing/",
+   "request_subject": "DERECHO DE RECTIFICACIÓN, ACTUALIZACIÓN O SUPRESIÓN",
+   "only": [
+    "argentina"
+   ],
+   "checked": "2026-12-14"
+  },
+  {
+   "name": "B2BHint",
+   "website": "https://b2bhint.com/es/data-sources/mexico--155",
+   "rights_url": "https://b2bhint.com/es/contact-us",
+   "evidence": "https://b2bhint.com/es",
+   "only": [
+    "mexico"
+   ],
+   "business": true,
+   "checked": "2026-12-14"
+  },
+  {
+   "name": "AddressPoint AB",
+   "email": "dpo@adressandring.se",
+   "website": "https://www.adressandring.se/",
+   "rights_url": "https://www.adressandring.se/publicfiles/integritetspolicy.pdf",
+   "evidence": "https://www.adressandring.se/info/addresspoint",
+   "only": [
+    "eu",
+    "spain"
+   ],
+   "checked": "2026-12-15"
+  },
+  {
+   "name": "Dun & Bradstreet Czech Republic and Slovakia",
+   "email": "gdpr.cz@dnb.com",
+   "website": "https://www.dnb.com/cs-cz/",
+   "rights_url": "https://www.dnb.com/cs-cz/proc-dnb/privacy/form.html",
+   "evidence": "https://www.dnb.com/content/dam/web/int/czechia/legal/vseobecne-informace-o-ochrane-osobnich-udaju.pdf",
+   "only": [
+    "eu",
+    "spain"
+   ],
+   "checked": "2026-12-15"
+  },
+  {
+   "name": "Infoservice i Kalmar AB",
+   "email": "info@infoserviceab.se",
+   "website": "https://infoserviceab.se",
+   "rights_url": "https://infoserviceab.se/data-policy/",
+   "evidence": "https://infoserviceab.se/print-och-tryckeri/adresserad-direktreklam/adr-till-privatpersoner/",
+   "only": [
+    "eu",
+    "spain"
+   ],
+   "checked": "2026-12-15"
+  },
+  {
+   "name": "SUPEReROI AB (AdressFakta, Mailadresser.se)",
+   "website": "https://adressfakta.se",
+   "rights_url": "https://adressfakta.se/registerutdrag/",
+   "evidence": "https://adressfakta.se/integritetspolicy/",
+   "only": [
+    "eu",
+    "spain"
+   ],
+   "checked": "2026-12-15"
+  },
+  {
+   "name": "TSmedia (Telefonski imenik Slovenije, TIS)",
+   "email": "imenik@tsmedia.si",
+   "website": "https://itis.siol.net/",
+   "rights_url": "https://itis.siol.net/Page_LegalNotices.aspx",
+   "evidence": "https://itis.siol.net/Tis-na-DVDju_FAQ.aspx",
+   "only": [
+    "eu",
+    "spain"
+   ],
+   "checked": "2026-12-15"
+  },
+  {
+   "name": "Serasa",
+   "website": "https://www.serasa.com.br/",
+   "rights_url": "https://www.serasa.com.br/protecao-dados-pessoais/gerenciar-preferencias",
+   "evidence": "https://www.serasa.com.br/app/politica-de-privacidade/",
+   "only": [
+    "brazil"
+   ],
+   "checked": "2026-12-15"
+  },
+  {
+   "name": "Conexum Pty Ltd",
+   "email": "consumeroptout@conexum.com.au",
+   "website": "https://conexum.com.au",
+   "rights_url": "https://conexum.com.au/privacy/",
+   "evidence": "https://conexum.com.au/data-rental-products/",
+   "only": [
+    "australia",
+    "new_zealand"
+   ],
+   "checked": "2026-12-16"
+  },
+  {
+   "name": "Data Solutions Australia Pty Limited",
+   "email": "privacy@dsadata.com.au",
+   "website": "https://dsadata.com.au",
+   "rights_url": "https://dsadata.com.au/privacy/",
+   "evidence": "https://dsadata.com.au/privacy/",
+   "only": [
+    "australia"
+   ],
+   "checked": "2026-12-16"
+  },
+  {
+   "name": "iD4me Pty Ltd",
+   "website": "https://id4me.me/",
+   "rights_url": "https://admin.id4me.me/remove",
+   "evidence": "https://id4me.me/",
+   "only": [
+    "australia",
+    "new_zealand"
+   ],
+   "checked": "2026-12-16"
+  },
+  {
+   "name": "Person Lookup",
+   "website": "https://personlookup.com.au",
+   "rights_url": "https://personlookup.com.au/removals",
+   "evidence": "https://personlookup.com.au/about",
+   "only": [
+    "australia"
+   ],
+   "checked": "2026-12-16"
+  },
+  {
+   "name": "Thryv Australia Pty Ltd (Thryv Data, formerly Sensis Data Solutions)",
+   "email": "ThryvPrivacy_au@thryv.com",
+   "website": "https://www.sensisdata.com.au/",
+   "rights_url": "https://www.thryv.com/privacy/",
+   "evidence": "https://corporate.thryv.com.au/pdfs/Privacy-Policy-Feb-2022.pdf",
+   "only": [
+    "australia"
+   ],
+   "checked": "2026-12-16"
+  },
+  {
+   "name": "Publiactivos Comunicación y Marketing, S.L.",
+   "email": "derechosRGPD@publiactivos.com",
+   "website": "https://publiactivos.com",
+   "rights_url": "https://publiactivos.com/politica-de-privacidad",
+   "evidence": "https://publiactivos.com/bases",
+   "only": [
+    "eu",
+    "spain"
+   ],
+   "checked": "2026-12-16"
+  },
+  {
+   "name": "Coregistros, S.L.U.",
+   "email": "dpo@coregistros.com",
+   "website": "https://www.coregistros.com",
+   "rights_url": "https://www.coregistros.com/politica-de-privacidad/",
+   "evidence": "https://www.coregistros.com/comprar-base-de-datos/",
+   "only": [
+    "eu",
+    "spain"
+   ],
+   "checked": "2026-12-16"
+  },
+  {
+   "name": "Miqado (Baysync Solutions S.L.)",
+   "email": "dpo@miqado.com",
+   "website": "https://www.miqado.com",
+   "rights_url": "https://www.miqado.com/es/aviso-legal/",
+   "evidence": "https://www.miqado.com/es/alquiler-bases-de-datos/",
+   "only": [
+    "eu",
+    "spain"
+   ],
+   "checked": "2026-12-16"
+  },
+  {
+   "name": "Meydis, S.L.",
+   "email": "dpo@meydis.com",
+   "website": "https://www.meydis.com",
+   "rights_url": "https://www.meydis.com/politica-privacidad",
+   "evidence": "https://www.meydis.com/marketing-directo/alquiler-bases-de-datos/",
+   "only": [
+    "eu",
+    "spain"
+   ],
+   "checked": "2026-12-16"
+  },
+  {
+   "name": "SMSpubli (Commify Iberia S.L.)",
+   "email": "proteccion.datos@smspubli.com",
+   "website": "https://www.smspubli.com",
+   "rights_url": "https://www.smspubli.com/politica-privacidad/",
+   "evidence": "https://www.smspubli.com/base-de-datos-sms/",
+   "only": [
+    "eu",
+    "spain"
+   ],
+   "checked": "2026-12-16"
+  },
+  {
+   "name": "Zinkdirect, S.L.",
+   "email": "masinfo@zinkdirect.com",
+   "website": "https://zinkdirect.com",
+   "rights_url": "https://zinkdirect.com/politica-de-privacidad/",
+   "evidence": "https://zinkdirect.com/bases-datos-particulares/",
+   "only": [
+    "argentina",
+    "chile",
+    "eu",
+    "mexico",
+    "spain"
+   ],
+   "checked": "2026-12-16"
+  },
+  {
+   "name": "Z99M Digital Consulting, S.L.",
+   "email": "privacidad@z99m.com",
+   "website": "https://z99m.com",
+   "rights_url": "https://z99m.com/politica-de-privacidad/",
+   "evidence": "https://z99m.com/bases-de-datos-de-particulares/",
+   "only": [
+    "eu",
+    "spain"
+   ],
+   "checked": "2026-12-16"
+  },
+  {
+   "name": "Globo Digital, S.L.",
+   "email": "info@globodigitalagency.com",
+   "website": "https://globodigitalagency.com",
+   "rights_url": "https://globodigitalagency.com/politica-de-privacidad/",
+   "evidence": "https://globodigitalagency.com/",
+   "only": [
+    "eu",
+    "spain"
+   ],
+   "checked": "2026-12-16"
+  },
+  {
+   "name": "Sfera Media Group (Sfera Editores España, S.L.U.)",
+   "email": "info@sfera.es",
+   "website": "https://sfera.es",
+   "rights_url": "https://sfera.es/aviso-legal/",
+   "evidence": "https://sfera.es/medios-de-communicacion/base-de-datos/",
+   "only": [
+    "eu",
+    "spain"
+   ],
+   "checked": "2026-12-16"
+  },
+  {
+   "name": "Axesor (Axesor Conocer para Decidir, S.A.U.)",
+   "email": "dpospain@experian.com",
+   "website": "https://www.axesor.es",
+   "rights_url": "https://www.axesor.es/politica-seguridad-privacidad.aspx",
+   "evidence": "https://www.axesor.es/bases-datos-marketing/multicanal-particulares",
+   "only": [
+    "eu",
+    "spain"
+   ],
+   "checked": "2026-12-16"
+  },
+  {
+   "name": "Camerdata, S.A.",
+   "email": "informacion@camerdata.es",
+   "website": "https://www.camerdata.es",
+   "rights_url": "https://www.camerdata.es/avisoLegal",
+   "evidence": "https://www.camerdata.es/avisoLegal",
+   "only": [
+    "eu",
+    "spain"
+   ],
+   "checked": "2026-12-16",
+   "business": true
+  },
+  {
+   "name": "Iberinform Internacional, S.A.U.",
+   "email": "infoprotecciondatosiber@iberinform.es",
+   "website": "https://www.iberinform.es",
+   "rights_url": "https://www.iberinform.es/gdpr",
+   "evidence": "https://www.iberinform.es/gdpr",
+   "only": [
+    "eu",
+    "spain"
+   ],
+   "checked": "2026-12-16",
+   "business": true
+  },
+  {
+   "name": "Brekiadata, S.L.",
+   "email": "info@brekiadata.com",
+   "website": "https://www.brekiadata.com",
+   "rights_url": "https://www.brekiadata.com/privacidad/empresas-y-profesionales/",
+   "evidence": "https://www.brekiadata.com/",
+   "only": [
+    "eu",
+    "spain"
+   ],
+   "checked": "2026-12-16",
+   "business": true
+  },
+  {
+   "name": "Infoempresa Europa, S.L.",
+   "email": "privacy@infoempresa.com",
+   "website": "https://www.infoempresa.com",
+   "rights_url": "https://www.infoempresa.com/es-es/es/privacidad",
+   "evidence": "https://www.infoempresa.com/es-es/es/privacidad",
+   "request_subject": "Protección de Datos",
+   "only": [
+    "eu",
+    "spain"
+   ],
+   "checked": "2026-12-16",
+   "business": true
+  },
+  {
+   "name": "192.com Ltd",
+   "email": "feedback@192.com",
+   "website": "https://www.192.com",
+   "rights_url": "https://www.192.com/c01/new-request/",
+   "evidence": "https://www.192.com/info/privacy-policy/",
+   "only": [
+    "uk"
+   ],
+   "checked": "2026-12-16"
+  },
+  {
+   "name": "Click Laboratories Limited (Click Labs Group)",
+   "email": "compliance@clicklabsgroup.com",
+   "website": "https://clicklabsgroup.com",
+   "rights_url": "https://clicklabsgroup.com/privacy-policy",
+   "evidence": "https://clicklabsgroup.com/privacy-policy",
+   "only": [
+    "uk"
+   ],
+   "checked": "2026-12-16"
+  },
+  {
+   "name": "Creative Flow Ltd",
+   "email": "compliance@creative-flow.co.uk",
+   "website": "https://www.creative-flow.co.uk",
+   "rights_url": "https://www.creative-flow.co.uk/privacy-policy/",
+   "evidence": "https://www.creative-flow.co.uk/privacy-policy/",
+   "only": [
+    "uk"
+   ],
+   "checked": "2026-12-16"
+  },
+  {
+   "name": "D2 Media Grp Uk Ltd (GetYaOffers)",
+   "email": "compliance@d2mediagroup.co.uk",
+   "website": "https://getyaoffers.co.uk",
+   "rights_url": "https://getyaoffers.co.uk/privacy-policy.html",
+   "evidence": "https://getyaoffers.co.uk/privacy-policy.html",
+   "only": [
+    "uk"
+   ],
+   "checked": "2026-12-16"
+  },
+  {
+   "name": "Datatrac Limited",
+   "email": "compliance@datatrac.co.uk",
+   "website": "https://www.datatrac.co.uk",
+   "rights_url": "https://www.datatrac.co.uk/privacy-policy",
+   "evidence": "https://www.datatrac.co.uk/privacy-policy",
+   "only": [
+    "uk"
+   ],
+   "checked": "2026-12-16"
+  },
+  {
+   "name": "DDS Marketing Ltd (Direct Data Squad)",
+   "email": "compliance@directdatasquad.com",
+   "website": "https://directdatasquad.com",
+   "rights_url": "https://directdatasquad.com/opt-out-page/",
+   "evidence": "https://directdatasquad.com/wp-content/uploads/2026/07/DDSMDDS-DATA-PROTECTION-PRIVACY-POLICY-JAN-2021.pdf",
+   "only": [
+    "uk"
+   ],
+   "checked": "2026-12-16"
+  },
+  {
+   "name": "DM Data Ltd",
+   "email": "compliance@dmdata.co.uk",
+   "website": "https://www.dmdata.co.uk",
+   "rights_url": "https://www.dmdata.co.uk/consumer/",
+   "evidence": "https://www.dmdata.co.uk/policies/dm-data-privacy-policy.pdf",
+   "only": [
+    "uk"
+   ],
+   "checked": "2026-12-16"
+  },
+  {
+   "name": "Emailmovers Limited",
+   "email": "compliance@emailmovers.com",
+   "website": "https://emailmovers.com",
+   "rights_url": "https://emailmovers.com/privacy/",
+   "evidence": "https://emailmovers.com/",
+   "only": [
+    "uk"
+   ],
+   "business": true,
+   "checked": "2026-12-16"
+  },
+  {
+   "name": "GetYa Marketing Management FZCO (DataMembership)",
+   "email": "support@datamembership.com",
+   "website": "https://datamembership.com",
+   "rights_url": "https://datamembership.com/privacy.php",
+   "evidence": "https://datamembership.com/privacy.php",
+   "only": [
+    "uk"
+   ],
+   "checked": "2026-12-16"
+  },
+  {
+   "name": "Latch Media Ltd",
+   "email": "customer.services@latchmedia.co.uk",
+   "website": "https://latchmedia.co.uk",
+   "rights_url": "https://latchmedia.co.uk/privacy",
+   "evidence": "https://latchmedia.co.uk/privacy",
+   "request_subject": "Information Request",
+   "only": [
+    "uk"
+   ],
+   "checked": "2026-12-16"
+  },
+  {
+   "name": "The Data Partnership Ltd (TDP Agency)",
+   "email": "compliance@tdp.agency",
+   "website": "https://tdp.agency",
+   "rights_url": "https://tdp.agency/compliance/",
+   "evidence": "https://tdp.agency/privacy-policy/",
+   "only": [
+    "uk"
+   ],
+   "checked": "2026-12-16"
+  },
+  {
+   "name": "Veriform Ltd",
+   "email": "info@veriform.co.uk",
+   "website": "https://veriform.co.uk",
+   "rights_url": "https://veriform.co.uk/privacy-policy.php",
+   "evidence": "https://veriform.co.uk/privacy-policy.php",
+   "only": [
+    "uk"
+   ],
+   "checked": "2026-12-16"
+  },
+  {
+   "name": "We Breathe Media Limited",
+   "email": "compliance@webreathemedia.com",
+   "website": "https://webreathemedia.com",
+   "rights_url": "https://webreathemedia.com/privacy-policy",
+   "evidence": "https://webreathemedia.com/privacy-policy",
+   "only": [
+    "uk"
+   ],
+   "checked": "2026-12-16"
   },
   {
    "name": "SCHUFA Holding AG",
@@ -2116,7 +3395,6 @@
   "PropTrack (REA Group)": "Read 2026-11-29. Its pages describe property data and valuations; nothing showed named consumer data being sold.",
   "illion": "Read 2026-11-29. Now part of Experian; its privacy pages redirect to Experian Australia, which is listed.",
   "Australia Post data services": "Read 2026-11-29. Its movers data is de-identified and aggregated.",
-  "Thryv Australia Pty Ltd (Thryv Data, formerly Sensis Data Solutions)": "Read 2026-11-29. Its pages describe a database of over 19 million consumer records, but the evidence page given returned not found and the privacy address could not be read on its own pages. Add it once both are confirmed.",
   "ABIS GmbH": "The directory lists no website for it, so there are no pages of its own to read.",
   "E2Ma GmbH": "The directory lists no website for it, so there are no pages of its own to read.",
   "Active Leads AB": "Read 2026-11-29. Its site sells consumer leads and telemarketing lists, but shows no privacy policy and no address for privacy requests.",
@@ -2179,8 +3457,7 @@
   "CIAL Dun & Bradstreet": "Read 2026-11-29. A commercial database of Latin American companies with a privacy request form (https://es.cialdnb.com/privacy-request); nothing read says what it holds about people.",
   "Sección Amarilla": "Read 2026-11-29. A business advertising directory; its privacy page is the advertising contract and prints no privacy address.",
   "Cosmos Online": "Read 2026-11-29. A directory of industrial suppliers; its ARCO route is for its own registered users.",
-  "EUREK": "Read 2026-11-29. A directory of supplier companies; it holds a person's details only when a listing is a sole trader's, and removal goes by the listing's address (hola@eurek.com.mx).",
-  "B2BHint": "Read 2026-11-29. Its pages turned the reader away, so nothing could be confirmed.",
+  "EUREK": "Read 2026-12-14. https://eurek.com.mx/aviso-privacidad-directorio/ describes business listings, with removal by listing. It says the data are neither sold nor transferred.",
   "ATIA Buró": "Read 2026-11-29. Background or tenant screening ordered by an employer or landlord, a consumer report like credit reporting, which this tool does not cover.",
   "Revisame": "Read 2026-11-29. Background or tenant screening ordered by an employer or landlord, a consumer report like credit reporting, which this tool does not cover.",
   "Buró de Crédito": "Read 2026-11-29. Credit reporting, which this tool does not cover.",
@@ -2202,9 +3479,8 @@
   "CRIF Information Services Bahamas": "Read 2026-11-29. Credit reporting, which this tool does not cover.",
   "EveryData ECCU": "Read 2026-11-29. Credit reporting, which this tool does not cover.",
   "Caribbean Credit Bureau (CCB)": "Read 2026-11-29. Credit reporting, which this tool does not cover.",
-  "Yello Media Group (FindYello)": "Read 2026-11-29. Its privacy page turned the reader away, and the tool has no place for the Caribbean yet.",
+  "Yello Media Group (FindYello)": "Checked 2026-12-14. The privacy notice describes withdrawal of consent, but no specific route for removing a residential directory listing could be verified.",
   "TSTT / bmobile": "Read 2026-11-29. A phone company's directory: an unlisted number is asked of the phone company by its own customer.",
-  "TodosBiz": "Read 2026-11-29. Its pages turned the reader away, so nothing could be confirmed.",
   "ServiYaPR": "Read 2026-11-29. A Puerto Rico directory of service businesses; its removal page is for business listings.",
   "First Advantage": "Read 2026-11-29. Background or tenant screening ordered by an employer or landlord, a consumer report like credit reporting, which this tool does not cover.",
   "Greenlight Background Checks": "Read 2026-11-29. Background or tenant screening ordered by an employer or landlord, a consumer report like credit reporting, which this tool does not cover.",
@@ -2224,29 +3500,26 @@
   "Ukrainian Bureau of Credit Histories (UBKI)": "Read 2026-11-29. Credit reporting, which this tool does not cover.",
   "First All-Ukrainian Bureau of Credit Histories (PVBKI)": "Read 2026-11-29. Credit reporting, which this tool does not cover.",
   "International Bureau of Credit Histories (MBKI)": "Read 2026-11-29. Credit reporting, which this tool does not cover.",
-  "CompanyWall Business": "Read 2026-11-29. Company records that can name owners and managers. The tool has no place for the Western Balkans yet.",
+  "CompanyWall Business": "Checked 2026-12-14. It publishes company data including managers, but the group contact page does not establish a privacy route for named individuals in each national database.",
   "LRC BIS": "Read 2026-11-29. Business reports about companies; nothing read shows data about private people.",
   "Open Corporates Albania": "Read 2026-11-29. Its pages turned the reader away, so nothing could be confirmed.",
-  "Kerko": "Read 2026-11-29. It republishes the owners named in the Kosovo business registry; a person named there can use the \"Request name removal\" button on the profile, or write to info@kerko.com. The tool has no place for Kosovo yet.",
-  "InfoBiz": "Read 2026-11-29. Business information reports. The tool has no place for Moldova yet.",
-  "YouControl": "Read 2026-11-29. Its pages turned the reader away, so nothing could be confirmed.",
+  "InfoBiz": "Read 2026-12-14. Business information reports. The security policy describes data supplied by site users. No confirmed individual removal route for the reports.",
+  "YouControl": "Read 2026-12-14. It offers checks on individuals. Its data protection policy identifies website visitors and registered users as the people covered. No confirmed request route for individuals who appear only in a report.",
   "Opendatabot": "Read 2026-11-29. Its pages turned the reader away, so nothing could be confirmed.",
   "BH Telecom": "Read 2026-11-29. A phone company's own directory: a listing is changed or hidden by asking the phone company as its customer.",
   "Telekom Srbija (11811)": "Read 2026-11-29. A phone company's own directory: a listing is changed or hidden by asking the phone company as its customer.",
   "Orion Telekom Crna Gora": "Read 2026-11-29. A phone company's own directory: a listing is changed or hidden by asking the phone company as its customer.",
-  "Kyivstar": "Read 2026-11-29. A mobile operator's targeted SMS product built on its own subscribers' data. The tool has no place for Ukraine yet.",
-  "Vodafone Ukraine (Big Data Scoring)": "Read 2026-11-29. A mobile operator's scoring product built on its own subscribers' data. The tool has no place for Ukraine yet.",
+  "Kyivstar": "Read 2026-11-29. A mobile operator's targeted SMS product built on its own subscribers' data.",
+  "Vodafone Ukraine (Big Data Scoring)": "Read 2026-11-29. A mobile operator's scoring product built on its own subscribers' data.",
   "Intimate Merger (IM-DMP)": "Read 2026-11-29. An advertising audience platform keyed to browsers; its opt-out page offers browser tracking refusal, which a letter cannot do.",
   "Tokyo Shoko Research (TSR)": "Read 2026-11-29. It sells data on company executives and stops third-party provision on request, but its request address is shown only as an image and the request must come with an identity document. The tool never hands over ID.",
-  "SK Planet (Planet AD DMP)": "Read 2026-11-29. An advertising data platform. The tool has no place for South Korea yet.",
-  "Data-IQ": "Read 2026-11-29. Its pages turned the reader away, so nothing could be confirmed.",
+  "SK Planet (Planet AD DMP)": "Advertising audience segments. No verified route for looking up a person's record by name or email.",
   "Data Insight": "Read 2026-11-29. It works on its clients' own customer data; nothing read shows it selling data about people.",
-  "Dun & Bradstreet Singapore": "Read 2026-11-29. A business database with professional contacts. The tool has no place for Singapore yet.",
-  "RecordOwl": "Read 2026-11-29. Company profiles naming corporate roles from Singapore records. The tool has no place for Singapore yet.",
+  "Dun & Bradstreet Singapore": "Read 2026-12-14. The B2B database includes professional contacts. https://dnb.com.sg/privacy/ gives officers for queries, access and correction. No verified removal address or form for the marketing database.",
   "SGPBusiness / HKGBusiness": "Read 2026-11-29. Its pages turned the reader away, so nothing could be confirmed.",
-  "Taiwan Economic Journal (TEJ)": "Read 2026-11-29. A financial database of directors' holdings; its pages failed the secure connection check. The tool has no place for Taiwan yet.",
+  "Taiwan Economic Journal (TEJ)": "Read 2026-12-14. The director holdings product tracks individuals, but the privacy notice covers visitors to the website. No removal route confirmed for the financial data product.",
   "HKT (1081 directory)": "Read 2026-11-29. A phone company's own directory: a listing is changed or hidden by asking the phone company as its customer.",
-  "Chunghwa Yellow Pages": "Read 2026-11-29. A telephone and business directory. The tool has no place for Taiwan yet.",
+  "Chunghwa Yellow Pages": "A telephone and business directory. No separate privacy route confirmed for a list of individuals.",
   "White Pages and Yellow (New Zealand)": "Read 2026-11-29. A phone company's own directory: a listing is changed or hidden by asking the phone company as its customer.",
   "CIC (Japan)": "Read 2026-11-29. Credit reporting, which this tool does not cover.",
   "Japan Credit Information Reference Centre (JICC)": "Read 2026-11-29. Credit reporting, which this tool does not cover.",
@@ -2294,8 +3567,6 @@
   "CRIF Tajikistan": "Read 2026-11-29. Credit reporting, which this tool does not cover.",
   "Credit Histories Bureau Somoniyon": "Read 2026-11-29. Credit reporting, which this tool does not cover.",
   "DTM Deutsche Tele Medien GmbH": "Read 2026-11-30. A directory publisher (Das Telefonbuch, Gelbe Seiten, Das Örtliche); its pages describe publishing directory entries from the telecom providers, not renting or selling lists of private people.",
-  "Riesgo Online": "Read 2026-12-01. Its pages turned the reader away.",
-  "Dateas": "Read 2026-12-01. Its pages turned the reader away.",
   "Nosis": "Credit and commercial reports, which this tool does not cover.",
   "Fidelitas": "Credit and commercial reports, which this tool does not cover.",
   "Equifax Argentina (Veraz)": "Credit reporting, which this tool does not cover.",
@@ -2379,12 +3650,11 @@
   "RevaliQ": "Read 2026-12-02. Its data is about companies, which ask for removal by email; lists of companies, not people.",
   "TERMENE JUST S.R.L. (Termene.ro)": "Read 2026-12-02. Company information with court and payment-incident records for registered clients. Credit and commercial reports, which this tool does not cover.",
   "SBCB – Slovak Banking Credit Bureau": "Credit reporting, which this tool does not cover.",
-  "TSmedia (Bizi.si, TIS)": "Read 2026-12-02. It publishes only data that official bodies already publish about businesses.",
+  "TSmedia (Bizi.si)": "Read 2026-12-02. Bizi.si publishes business records. TSmedia's separate telephone directory, TIS, is listed under brokers.",
   "WeNet SK, s.r.o. (Zlaté stránky)": "Read 2026-12-02. A phone directory whose listings come from telephone operators with the subscriber's consent.",
   "Adsmurai": "Read 2026-12-02. An advertising agency; its privacy policy says it does not sell personal information.",
   "Beedigital (Páginas Amarillas/Blancas)": "Read 2026-12-02. It publishes the details of traders and professionals in their business capacity; nothing read shows data about private people.",
   "Correos": "Read 2026-12-02. A postal operator; its privacy policy says data is not, as a rule, passed to others.",
-  "Iberinform Internacional": "Credit and commercial reports, which this tool does not cover.",
   "Kreedix OÜ (Inforegister.ee)": "Read 2026-12-02. Company and credit information; its policy says it does not collect data describing people's private lives. Credit and commercial reports, which this tool does not cover.",
   "MDirector (ISPD)": "Read 2026-12-02. An email and SMS marketing platform; its policy says nothing about selling data, and the phone database it was reported for sits on a sister brand without saying whose numbers they are.",
   "Publisuites (Prensa Ibérica)": "Read 2026-12-02. Its privacy policy says it does not pass data to third parties unless the law requires it.",
@@ -2392,7 +3662,6 @@
   "Eniro Group (Eniro.se, Krak.dk, Gule Sider)": "Read 2026-12-02. Its Swedish site publishes under a publishing certificate (utgivningsbevis), which it says frees it from deleting under the GDPR.",
   "Artemis Credit Bureau Ltd": "Credit reporting, which this tool does not cover.",
   "CypInfo (Cyprus Business Directory)": "Read 2026-12-02. A business directory; its privacy policy says it does not sell personal data.",
-  "192.com Ltd": "Checked 2026-12-02. Its pages turned the reader away, so nothing could be confirmed.",
   "Solocal (PagesJaunes)": "Read 2026-12-02. A phone directory; its page says the subscriber's telephone operator alone records and manages the listing choices.",
   "Ratsit AB": "Checked 2026-12-02. Its pages turned the reader away, so nothing could be confirmed.",
   "Hitta.se": "Read 2026-12-02. It publishes under a publishing certificate (utgivningsbevis), like the other Swedish people-search sites left out.",
@@ -2585,7 +3854,6 @@
   "Affluense.ai": "Read 2026-12-05. Wealth-prospect SaaS for enterprise customers in India and Singapore; no single sentence on its pages says it sells or shows data about named people.",
   "AllAreaCodes (allareacodes.com)": "Tried 2026-12-05. Home page and privacy page returned status 403.",
   "AllHighSchools.com": "Tried 2026-12-05. Status 403 on home page.",
-  "AllPeople (allpeople.com)": "Tried 2026-12-05. Status 403 on home page.",
   "AllPeople.biz": "Tried 2026-12-05. Directory of business contacts for India; the privacy and removal pages returned 403.",
   "Amedisys, Inc. (amedisys.com)": "Read 2026-12-05. Home health and hospice care provider, not a data broker.",
   "Anymail Finder (anymailfinder.com)": "Read 2026-12-05. A business email finder with an Opt Out link in its footer; the page behind it and a privacy address were not reached, so no removal route was read.",
@@ -2601,7 +3869,6 @@
   "Buzzfile (buzzfile.com)": "Read 2026-12-05. Company and business-contact database with sign-in; no privacy or removal page could be found (privacy and terms paths returned 404).",
   "californiaarrestrecords.org": "Tried 2026-12-05. Our reader got an SSL certificate hostname mismatch error.",
   "Caller Name (callername.com)": "Tried 2026-12-05. Home page returned status 200 but an empty body.",
-  "CallerSmart (callersmart.com)": "Tried 2026-12-05. Home page and privacy page returned status 403, so our reader was not let in.",
   "CallTruth (calltruth.com)": "Tried 2026-12-05. Site did not resolve (DNS lookup failed).",
   "Cause IQ (causeiq.com)": "Read 2026-12-05. Nonprofit research tool listing key personnel and board members with contact info for business subscribers; no privacy or removal page could be read (privacy, terms URLs tried returned 404), so no removal route confirmed.",
   "CellRevealer (cellrevealer.com)": "Read 2026-12-05. Domain now redirects to an unrelated gambling game page, so it is not a live people-lookup site.",
@@ -2641,7 +3908,6 @@
   "Genius Media Group, Inc. (genius.com)": "Tried 2026-12-05. Home page returned status 403.",
   "GetEmail.io": "Tried 2026-12-05. Home page read (email-finder for professionals) but the privacy page returned 403, so no removal route could be read.",
   "GetProspect (getprospect.com)": "Tried 2026-12-05. Home page readable (B2B contact database) but /privacy returned 403 and /privacy-policy and /opt-out returned 410, so no removal route could be read.",
-  "Glad I Know (gladiknow.com)": "Tried 2026-12-05. Its robots file asks readers to stay out, so nothing was read.",
   "GoLookUp (golookup.com)": "Read 2026-12-05. Domain now shows a court-order notice transferring it to Atlas Data Privacy Corporation; the former people-search is no longer operating.",
   "GovernmentRegistry.org": "Tried 2026-12-05. Domain did not resolve (DNS lookup failed), site unreachable.",
   "GovQA (govqa.us)": "Tried 2026-12-05. Its robots file asks readers to stay out, so nothing was read.",
@@ -2700,7 +3966,6 @@
   "PeopleFinder.Info": "Read 2026-12-05. Domain redirects to a third-party opt-out guide blog, not its own people-data pages.",
   "PeopleSearcher (people-searchers.com)": "Tried 2026-12-05. Home page returned an empty body (only the page title), nothing to read.",
   "PeopleSearchSite (peoplesearchsite.com)": "Read 2026-12-05. Home page (with and without www) returned 404, so the site is not serving a people-search service.",
-  "phonelookup.com": "Read 2026-12-05. Reverse phone lookup showing owner names and addresses; has an Opt out / remove link but we could not find its URL, and the privacy policy only gives a privacy address in obfuscated form for subscribers.",
   "PhoneOwner, Inc. (phoneowner.com)": "Read 2026-12-05. Area-code and prefix reference site; its own page says it is not a directory of people.",
   "PLCom.net": "Read 2026-12-05. Editorial guides and research notes publication; it holds no records of people.",
   "Point Digital Finance, Inc. (pointcom.com)": "Read 2026-12-05. Business directory of local companies, not people data.",
@@ -2758,7 +4023,6 @@
   "TowerData, Inc.": "Read 2026-12-05. Now AtData, which is on the California registry and is already written to from there.",
   "Trulia, LLC (trulia.com)": "Read 2026-12-05. Real-estate listings portal; no statement that it sells data about people was read.",
   "trustifo.com": "Read 2026-12-05. Guide-style page that routes visitors to public record sources and holds no records itself.",
-  "TruthViewer (truthviewer.com)": "Tried 2026-12-05. Home page returned status 200 with an empty body.",
   "USA Public Data Search (usa-official.com)": "Tried 2026-12-05. Domain did not resolve.",
   "User-Searcher (user-searcher.com)": "Read 2026-12-05. Username search tool that looks accounts up on other websites; it holds no records itself and no removal route was seen.",
   "USPhoneLookup (usphonelookup.com)": "Tried 2026-12-05. Home page returned status 522.",
@@ -2770,7 +4034,6 @@
   "VoilaNorbert (voilanorbert.com)": "Read 2026-12-05. Email-finder sales tool; its privacy policy gives only a support address for questions and no removal route for people in its data.",
   "WebMD Health Corp. (webmd.com)": "Read 2026-12-05. Health information publisher, not a data broker.",
   "wellnut.com": "Tried 2026-12-05. Domain did not resolve.",
-  "Wyty (wyty.com)": "Read 2026-12-05. People-search and reverse-phone site, but we could not find its privacy or opt-out page (guessed paths gave 404); only support@wyty.com on the home page, not stated for removal.",
   "X-Ray Contact (x-ray.contact)": "Read 2026-12-05. Redirects to an OSINT narrative-intelligence platform sold to businesses (Minos by Molfar Intelligence), not a public people-lookup site.",
   "Yellow Pages Directory Inc. (yellowpagesdirectory.com)": "Tried 2026-12-05. Home page returned 403 (blocked our reader).",
   "YellowBook (yellowbook.com)": "Read 2026-12-05. Local business directory whose People Search page says people search is provided by BeenVerified, Inc., its third party partner; it links a Remove My Info page but holds no records itself.",
@@ -2779,7 +4042,6 @@
   "YouMail, Inc. (youmail.com)": "Read 2026-12-05. Call-blocking app with a reverse phone lookup; its privacy policy gives no removal route for lookup data (only marketing opt-out and account deletion).",
   "zabasearch.com": "Tried 2026-12-05. Status 403 on the home page.",
   "ZipRecruiter, Inc. (ziprecruiter.com)": "Tried 2026-12-05. Its robots file asks readers to stay out, so nothing was read.",
-  "Zlookup (zlookup.com)": "Read 2026-12-05. Free worldwide reverse phone lookup; its privacy page has only a hello@ address for questions about the policy and no removal or opt-out route.",
   "ZoSearch (zosearch.com)": "Tried 2026-12-05. Connection timed out, the site never answered.",
   "Zumper, Inc. (zumper.com)": "Tried 2026-12-05. Home page returned status 406.",
   "Dekuple (ADLPartner)": "Read 2026-12-08. Its own privacy policy names only companies of its group and service providers as recipients of personal data; no sale or rental of data is mentioned.",
@@ -2827,7 +4089,45 @@
   "Virtual Minds GmbH (The Adex)": "Read 2026-12-11. Holds cookie and mobile advertising IDs, and IDs made from pseudonymized email addresses that it says it cannot trace back to the address; its request page asks for your browser cookie IDs, so no letter naming a person can match what it holds.",
   "Ströer SE & Co. KGaA (OS Data Solutions GmbH)": "Read 2026-12-11. Ströer's data marketing unit, OS Data Solutions, sells advertising segments tied to pseudonymous identifiers (browser IDs, mobile advertising IDs, connected-TV IDs); its notice says it cannot link the segment data to a person and that no names, addresses or email addresses are stored in its cookies or passed on, so no letter naming a person can match what it holds.",
   "useArtemis": "Read 2026-12-11. A sales tool (lead finder, email finder, LinkedIn outreach). Its privacy policy says prospect data is collected through its tools under its clients' instructions, that the client is the controller and useArtemis only the processor, and that it does not sell data; it names no company and gives only hello@useartemis.co.",
-  "Cylex": "Tried 2026-12-11. A business directory; cylex.de and cylex-international.com returned status 403 on the home, privacy and imprint pages, so no removal route could be read."
+  "Cylex": "Tried 2026-12-11. A business directory; cylex.de and cylex-international.com returned status 403 on the home, privacy and imprint pages, so no removal route could be read.",
+  "Quotable Value Limited (QV)": "Read 2026-12-12. A state-owned valuer whose personal information comes from the District Valuation Roll; its privacy policy says it will not re-sort or combine personal information from a public register for the purpose of selling it, and markets to consumers only with express consent.",
+  "Registerdata (registerdata.eu)": "Read 2026-12-09. It takes orders at an Adressleverantören address; Adressleverantören is already listed.",
+  "e-postadresser.se": "Read 2026-12-09. Its pages give Adressleverantören's addresses; Adressleverantören is already listed.",
+  "Dun & Bradstreet Sweden AB": "Read 2026-12-09. Its consumer register MIA is already listed as Marknadsinformation Analys MIA AB; the rest is credit reporting, which this tool does not cover.",
+  "Data Ireland (dataireland.ie)": "Checked 2026-12-09. Its site could not be reached, so nothing could be confirmed.",
+  "Experian Ireland": "Read 2026-12-09. Its home page gave nothing to read without a browser, so nothing could be confirmed.",
+  "Informa D&B Portugal (eInforma.pt)": "Read 2026-12-09. Its notice to data subjects says it processes personal data only within business relationships with its company clients; people appear in it only in a business capacity.",
+  "Česká pošta": "Read 2026-12-09. Its privacy notice describes direct marketing to its own customers only; nothing read shows it sells or rents data.",
+  "XO.gr": "Checked 2026-12-09. Its pages turned the reader away, so nothing could be confirmed.",
+  "FindIt (findit.mt)": "Read 2026-12-09. A business directory; nothing read shows data about private people.",
+  "1188.lv (SIA Helio Media)": "Read 2026-12-09. A directory and news site; its privacy policy describes no sale or rental of data.",
+  "118.lt": "Checked 2026-12-09. Its site refused the connection, so nothing could be confirmed.",
+  "Leadsson": "Read 2026-12-09. It only passes requests on; its own pages say the lists are made and delivered by SUPEReROI AB, which holds a publishing certificate (utgivningsbevis) for its database.",
+  "InsightOne Nordic AB": "Read 2026-12-14. Its privacy policy dated 2026-02-04 directs rights requests to the data protection officer by post with identification. It gives the email address for questions. No email or web form for exercising rights was confirmed.",
+  "CourtRecords.us state sites": "Checked 2026-12-14. The 49 state domains in issue 93 use CourtRecords.us. https://courtrecords.us/privacy/ covers the state sites and names InfoPay and Intermedia Ventures. Both already have California entries. The state privacy pages direct sale and sharing choices to the same site.",
+  "State arrest guides (issue 93)": "Checked 2026-12-14. The submission groups 50 different domains under Arrests.org. Samples including www.alabamaarrests.org and www.ohioarrests.org describe guides to county and state records. No evidence that the same company operates all 50 or that an address at arrests.org takes removal requests for them.",
+  "PeopleWhiz spelling variants": "Checked 2026-12-14. Thirteen sites in issue 93 point to the same PeopleWhiz opt-out page. Peoplewhiz, Inc. is on the California registry. No separate removal route confirmed. The other two sites in the group, azerch.com and mashpanel.com, have their own notes.",
+  "AnswerLady (answerlady.com)": "Checked 2026-12-14. The supplied address is the Peoplefinders contact already on the California registry. The AnswerLady page provided no separate privacy route.",
+  "BackgroundChecks.org": "Read 2026-12-14. A directory of public record searches. The submitted opt-out goes to BeenVerified, already listed, and no separate removal route for this site was confirmed.",
+  "EasyBackgroundChecks.com and Snoopstation.com": "Read 2026-12-14. Both name Intelius and link to its privacy center for requests. Intelius is already listed.",
+  "FreePeopleSearch.io": "Tried 2026-12-14. The site would not load. The submitted address is on freepeoplesearch.com, a different domain with its own registry entry. No verified link between the two.",
+  "Neustar (neustar.com)": "Read 2026-12-14. https://www.transunion.com/privacy/neustar directs requests to TransUnion's privacy choices. The registries already cover Neustar Information Services and Neustar IP Intelligence.",
+  "PeopleConnect (peopleconnect.us)": "Checked 2026-12-14. Its suppression center serves brands including Intelius, TruthFinder and Instant Checkmate. Those companies already have registry entries. No additional request to the parent.",
+  "PublicRecordsSearcher.com": "Read 2026-12-14. https://publicrecordssearcher.com/privacy.php covers customer information. No confirmation that the proposed address on another domain, searchpublicrecords.com, accepts removal requests for this site.",
+  "premium.telephonedirectories.us": "Checked 2026-12-14. The proposed request goes to the parent domain TelephoneDirectories.us, already reviewed. No independent operator or new request route was established.",
+  "Dun & Bradstreet Slovakia, s.r.o.": "Read 2026-12-15. Included with Dun & Bradstreet Czech Republic. Both offices use the same database and the Czech office normally handles requests for both. See page 12 of https://www.dnb.com/content/dam/web/int/slovakia/legal/vseobecne-informacie-o-ochrane-osobnych-udajov.pdf",
+  "Sveriges Fastighetsregister (Fastighetsregistret i Gävle AB)": "Read 2026-12-15. https://www.sverigesfastighetsregister.se/produkter/villaagare/ sells homeowner lists made from other sources and says it keeps no register of its own. No separate removal route for the people on the lists was confirmed.",
+  "Svensk Adressändring AB": "Read 2026-12-15. Its sister company AddressPoint AB is listed. Section 7.2 of https://www.adressandring.se/publicfiles/integritetspolicy.pdf names AddressPoint as the controller for sharing movers' details with partners even when the mover did not request it. Section 20 gives both companies the same privacy contact.",
+  "Vrisko.gr (Newsphone Hellas)": "Read 2026-12-15. https://www.vrisko.gr/en/TermsAndConditions/ describes listings for businesses and professionals and asks for a signed request to remove a listing. The operator also answers directory enquiries through 11880. No sale of private subscriber lists was confirmed.",
+  "11888.gr (OTE)": "Read 2026-12-15. https://www.11888.gr/white-pages/ lets people look up private subscribers by name. The rights instructions at https://www.11888.gr/terms_of_use/privacy_faq/ ask for a copy of an identity document and the line number. No listing removal route using the letter alone was confirmed.",
+  "Kapta ListBroking S.L.": "Read 2026-12-16. It rents lists of private people for direct marketing, but its privacy policy takes rights requests only by post to its Madrid office, and its pages give no email address or request form.",
+  "DMS Europe Ltd": "Read 2026-12-16. It sends its clients' SMS and email campaigns to its own opt-in audiences (1.2 million contacts in Spain); its privacy policy says it does not sell, rent or hand over contact files to its clients.",
+  "Internetfiles / Telefiles": "Read 2026-12-16. It sells phone lists of people in Spain, but its pages name no company: the privacy page names no controller, and the only contacts are a personal webmail address and a mobile number.",
+  "Acierto.com (Asesor Consumer Services, S.L.)": "Its site answered our reader with a bot check, so its pages were not read. Issue #169 describes a comparison site that passes people who ask it for quotes to insurers and other partners: lead generation, not a list sold to others.",
+  "Todotest (Autoinet Interactivo, S.L.)": "Read 2026-12-16. A driving-test practice site that sells advertisers display, email and WhatsApp campaigns aimed at its own users; its privacy policy passes data to third parties only when a user ticks a consent box. Lead generation, not a list sold to others.",
+  "LeadGo (Vidika Martech Agency, S.L.U.)": "Read 2026-12-16. Software that tracks the leads its partners sell to brands; its privacy policy covers only its own site's contacts and partners and says it passes no data to third parties.",
+  "TapTap Digital, S.L.": "Read 2026-12-16. Its own pages describe audiences built from data aggregated by area, not by individual, and its privacy notices cover only website and platform users. The data-broker description in #169 comes from a press article.",
+  "inAtlas (Intelligent Atlas, S.L.)": "Read 2026-12-16. It sells company, cadastral and property data and area-level socioeconomic profiles; nothing read shows named consumer data being sold, and its privacy policy covers only users, clients and suppliers."
  },
  "dead": {
   "americantresurytaxsolutions@gmail.com": "Checked 2026-11-29. Gmail answers 550 5.1.1: the account does not exist. Texas lists it for American Treasury Tax Solutions; see \"found\".",
@@ -2835,6 +4135,7 @@
   "consumerrequest@melissa.ccm": "Found by the daily check on 2026-11-29: melissa.ccm has no mail server, so nothing sent there can arrive.",
   "contact@join5x5.com": "Checked 2026-11-29. join5x5.com has no mail records, so nothing sent there can arrive. Reported with the bounce in issue 23.",
   "hello@adttrbution.com": "Checked 2026-12-01. California lists this address for Adttribution Inc with a letter missing from the domain: adttrbution.com does not exist, so nothing sent there can arrive. Reported with the bounce in issue 48; see \"found\".",
+  "info@amerilist.com": "Checked 2026-12-16. Texas lists this general mailbox for Amerilist Inc. It answers a removal request that it is the incorrect address for privacy-related removal requests and that they go to its Privacy Compliance Department. Reported in issue 173; see \"found\".",
   "jknapp@inmarket.com": "Checked 2026-12-04. California lists one named person's work mailbox. InMarket's privacy policy gives no email address for requests: it says a deletion request is made by completing its \"Delete My Personal Information\" form or by calling its toll-free number. See \"found\" for the form.",
   "matt@hunter.io": "Checked 2026-12-04. California lists one named person's mailbox. Hunter's privacy policy sends privacy requests to privacy@hunter.io; see \"found\".",
   "privacy@6sense.com": "Checked 2026-11-29. It answers that this mailbox is not monitored for data subject requests and names datasubjectrequests@6sense.com, the address Oregon lists for 6sense.",
@@ -2843,9 +4144,69 @@
   "privacy@epsilon.com": "Checked 2026-12-04. Epsilon's request page, the one Oregon lists with no email address beside it, says \"Please use the form below to submit your requests\" and gives a phone number for people in the United States who prefer not to ask online. It names no email address for requests.",
   "privacy@intentisfy.io": "Found by the daily check on 2026-11-29: intentisfy.io has no mail server, so nothing sent there can arrive.",
   "privcy@theswarm.com": "Checked 2026-12-05. California lists this address for Swarm Holdings, Inc. with a letter missing: its privacy policy and the Oregon and Texas registries all give privacy@theswarm.com. Reported in issue 80.",
+  "support@meadleybrothers.com": "Checked 2026-12-15. Texas lists the general support mailbox of My Lead Hawk, LLC (Meadley Bros.). Its contact page offers it for questions about lists, files and accounts, and it answers a privacy request with an order-support auto-reply. Its privacy policy names another address for deletion and opt-out requests; see \"found\".",
   "tgonzalez@maxmind.com": "Checked 2026-12-01. It is one employee's own work mailbox, not read for privacy requests. MaxMind wrote that day asking that requests stop going there and go to privacy@maxmind.com, which opens a ticket for its privacy team. Its privacy policy gives privacy@maxmind.com for privacy questions, rights requests and appeals."
  },
  "found": {
+  "ca-1162": {
+   "name": "33Across, Inc.",
+   "rights_url": "https://udp.33across.com/udp_opt_out/submit_request?type=delete",
+   "preferred_page": true,
+   "checked": "2026-12-18",
+   "why": "Oregon and Texas identify https://udp.33across.com/udp_opt_out as the user data portal. Its Erase My Data link opens this deletion form. Keep the registry email."
+  },
+  "ca-1123": {
+   "name": "Endgame Labs, Inc.",
+   "email": "privacy@endgame.io",
+   "rights_url": "https://www.endgame.io/privacy",
+   "request_subject": "Forget me",
+   "preferred": true,
+   "checked": "2026-12-17",
+   "why": "Endgame's current privacy policy gives this email and subject for deletion requests. The California registry lists an older address and policy page."
+  },
+  "ca-1319": {
+   "name": "Teads Holding Co",
+   "email": "ob-privacy@teads.com",
+   "rights_url": "https://www.outbrain.com/privacy/",
+   "preferred": true,
+   "checked": "2026-12-17",
+   "why": "Outbrain's current User Privacy Policy names Teads Holding Co. and gives this address for privacy rights requests concerning legacy Outbrain technology, distinct from Teads Inc.'s privacy route."
+  },
+  "ca-1461": {
+   "name": "33 Mile Radius LLC",
+   "email": "legalcounsel@ignitevisibility.com",
+   "rights_url": "https://www.everconnect.com/privacy-policy",
+   "preferred": true,
+   "checked": "2026-12-14",
+   "why": "EverConnect's current privacy policy names 33 Mile Radius and directs opt-out requests to this legal counsel address. It mentions privacy@33mileradius.com only for marketing unsubscribe, while the registry and older pages list other contacts."
+  },
+  "tx-20260085": {
+   "name": "365DataSolutions, LLC",
+   "email": "support@365datasolutions.com",
+   "rights_url": "https://365datasolutions.com/privacy",
+   "preferred": true,
+   "checked": "2026-12-14",
+   "why": "The company's privacy rights page directs consumer inquiries and opt-out requests to support@365datasolutions.com. Texas lists an individual employee's address instead."
+  },
+  "ca-1247": {
+   "name": "Accurate Append Inc.",
+   "rights_url": "https://clients.accurateappend.com/public/optout/capture",
+   "preferred": true,
+   "checked": "2026-12-14",
+   "why": "The company's current privacy policy directs deletion and opt-out requests to this form or its phone line. It does not publish an email address for this route; older lists give optout@ and the registry lists an individual's address."
+  },
+  "or-data-00454": {
+   "name": "CIVIC ELEMENT LLC",
+   "rights_url": "https://www.civicelement.com/privacy-policy-request",
+   "checked": "2026-12-14",
+   "why": "Oregon's request URL ends with an extra period. Civic Element's privacy policy links the request form without that period and lists Montana among the states whose residents may make a request."
+  },
+  "or-data-00272": {
+   "name": "FIRST MOVERS ADVANTAGE LLC",
+   "rights_url": "https://www.fmadata.com/opt-out-requests/new",
+   "checked": "2026-12-14",
+   "why": "Oregon lists the company homepage as the request page. FMAdata's own privacy policy links its Opt Out page, which provides a web form for privacy requests and a mail-in form."
+  },
   "ca-1186": {
    "name": "Connatix Native Exchange Inc.",
    "rights_url": "https://portal.connatix.com/data-rights-request",
@@ -2899,6 +4260,61 @@
    "rights_url": "https://hunter.io/claim",
    "checked": "2026-12-04",
    "why": "California lists a named person's mailbox (see \"dead\") and a sign-in page. Hunter's privacy policy gives this address for privacy requests, and this page for a person to update or delete what its profiles database holds about them."
+  },
+  "ca-1746": {
+   "name": "DealMachine Operations Inc.",
+   "checked": "2026-12-15",
+   "why": "Section 9 of https://dealmachine.com/privacy-policy gives this address and subject for exercising privacy rights.",
+   "preferred": true,
+   "email": "privacy@dealmachine.com",
+   "rights_url": "https://privacyrequest.dealmachine.com/remove",
+   "request_subject": "Privacy Rights Request"
+  },
+  "ca-1173": {
+   "name": "WINR Data Pty Ltd",
+   "checked": "2026-12-15",
+   "why": "The old US policy returns 404. https://www.winrdata.com/privacy-policy/ links to the active notices, which use the published privacy inbox.",
+   "preferred": true,
+   "email": "privacy@winrdata.com",
+   "rights_url": "https://www.winrdata.com/privacy-policy/"
+  },
+  "ca-1421": {
+   "name": "Innovative Database Solutions, Inc.",
+   "checked": "2026-12-15",
+   "why": "The site https://idatabasesolutions.com/privacy/ identifies Innovative and lists this compliance contact for consumer privacy questions.",
+   "preferred": true,
+   "email": "compliance@idatabasesolutions.com",
+   "rights_url": "https://idatabasesolutions.com/privacy/"
+  },
+  "tx-20260180": {
+   "name": "My Lead Hawk, LLC",
+   "email": "privacy@meadleybrothers.com",
+   "rights_url": "https://meadleybrothers.com/privacy",
+   "checked": "2026-12-15",
+   "why": "Texas lists the general support mailbox (see \"dead\"). The privacy policy at meadleybrothers.com says the site is run by My Lead Hawk, LLC, doing business as Meadley Bros., and its Texas data broker notice gives this address for deletion and opt-out requests."
+  },
+  "tx-20240025": {
+   "name": "Amerilist Inc",
+   "email": "privacy.compliance@amerilist.com",
+   "rights_url": "https://www.amerilist.com/data-privacy-rights-request/",
+   "checked": "2026-12-16",
+   "why": "Texas lists the general mailbox (see \"dead\"). AmeriList's privacy policy (last updated December 2026) names this address as its privacy contact and for requests by email, beside its Data Privacy Request Form."
+  },
+  "ca-1396": {
+   "name": "The People Searchers LLC",
+   "email": "support@peoplesearcher.com",
+   "rights_url": "https://www.peoplesearcher.com/api/helper/optOutLight/search?type=removal",
+   "preferred": true,
+   "checked": "2026-12-16",
+   "why": "California lists the opt-out page as http://peopesearcher.cm; (a misspelled name and a .cm domain). The company's privacy policy sends people to \"Remove My Information\", this page, to take a record off the site, and its Contact Us page gives support@peoplesearcher.com."
+  },
+  "ca-1450": {
+   "name": "Milestone Marketing Solutions",
+   "email": "privacy@milestonemarketingsolutions.com",
+   "rights_url": "https://www.milestonemarketingsolutions.com/privacy-policy",
+   "preferred": true,
+   "checked": "2026-12-18",
+   "why": "Milestone's current privacy policy (last updated 2026-03-26) and California privacy notice give this address for privacy rights requests. The user who reported the contact linked MedPro Systems' policy by mistake; the address is on Milestone's own page, where Cloudflare email protection hides it from plain text. The registries list accounting@ and mmsprivacy@ instead."
   }
  },
  "same": {
@@ -3135,6 +4551,30 @@
    "as": "ca-1869",
    "checked": "2026-11-29",
    "why": "Both registries give the same website, lemlist.com, under the same name. One company, one letter."
+  },
+  "or-data-00112": {
+   "name": "VERSIUM ANALYTICS INC",
+   "checked": "2026-12-15",
+   "why": "Versar identifies Versium Analytics as a trading name at https://versium.com/privacy-policy/.",
+   "as": "ca-1367"
+  },
+  "or-data-00275": {
+   "name": "MONEVO INC",
+   "checked": "2026-12-15",
+   "why": "Monevo sends US privacy choices to TransUnion at https://app.monevo.us/contact/. Its Texas record gives the TransUnion privacy inbox.",
+   "as": "ca-1316"
+  },
+  "tx-20260176": {
+   "name": "DMS Purchaser, LLC",
+   "checked": "2026-12-15",
+   "why": "Both registrations link to https://dmsunsub.io/. Its form names Digital Media Solutions and the same consumer inquiries inbox.",
+   "as": "ca-1220"
+  },
+  "or-data-00467": {
+   "name": "WINR ALCHEMIST PTY LTD",
+   "checked": "2026-12-15",
+   "why": "The WINR entities share the same privacy inbox and webform. Group their requests to avoid sending a second copy. https://www.winrdata.com/privacy-policy/alchemist-us/",
+   "as": "ca-1173"
   }
  },
  "left_out": {
@@ -3183,11 +4623,6 @@
    "checked": "2026-12-02",
    "why": "Read 2026-12-02. It republishes Brazilian company registrations with the people linked to those companies. Nothing read shows data about private people beyond that."
   },
-  "more-serasa": {
-   "name": "Serasa",
-   "checked": "2026-12-02",
-   "why": "Read 2026-12-02. Credit reporting, which this tool does not cover; its privacy page names clients as recipients for credit and fraud checks, not marketing."
-  },
   "more-yellow-pages-digital-media-solutions-canada411": {
    "name": "Yellow Pages Digital & Media Solutions Limited (Canada411)",
    "checked": "2026-12-02",
@@ -3212,6 +4647,41 @@
    "name": "Baron App, Inc.",
    "checked": "2026-12-09",
    "why": "Read 2026-12-09. California lists Baron App, Inc., the company behind Cameo, with candl.app as its website. Cameo's privacy policy says its birthday reminder app, Candl, has been discontinued and all associated personal data deleted. Mail to safety@cameo.com, the address California gives, is answered that the address is no longer read and that Candl has been sunset and all data associated with it deleted. Reported with that answer in issue 114."
+  },
+  "ca-1350": {
+   "name": "PubMatic Inc.",
+   "checked": "2026-12-15",
+   "why": "PubMatic requested that named letters stop. The device and browser choices at https://pubmatic.com/legal/your-privacy-choices/ use identifiers on the device itself."
+  },
+  "tx-20250120": {
+   "name": "Equation Consulting, LLC",
+   "checked": "2026-12-15",
+   "why": "Equation Consulting says it cannot fulfill requests directly. https://finthrive.com/texas-data-broker-disclosure-equation-consulting"
+  },
+  "ca-1234": {
+   "name": "TSG Holdco, LLC",
+   "checked": "2026-12-15",
+   "why": "TSG Holdco says it cannot fulfill requests directly. https://finthrive.com/texas-data-broker-disclosure-tsg-holdco"
+  },
+  "or-data-00313": {
+   "name": "PREQIN INC",
+   "checked": "2026-12-15",
+   "why": "Oregon gives a third party tax registration inbox. Preqin Ltd already has a privacy contact and no independent Preqin Inc route was verified at https://www.preqin.com/policies/privacy-policy."
+  },
+  "tx-20250174": {
+   "name": "Insight Data Solutions LLC",
+   "checked": "2026-12-15",
+   "why": "The website and mailbox identify Innovative Database Solutions, listed separately. No independent route for Insight was verified at https://idatabasesolutions.com/privacy/."
+  },
+  "more-reworld-media-unify-group": {
+   "name": "Reworld Media (Unify Group)",
+   "checked": "2026-12-16",
+   "why": "Reworld Media's data protection desk wrote on 2026-12-16 that it is not a data broker, that the people named are not necessarily its contacts and that it cannot provide or verify their contact information. It asked to be taken off the list and sent no more of these requests."
+  },
+  "more-quadress": {
+   "name": "QUADRESS GmbH",
+   "checked": "2026-12-18",
+   "why": "QUADRESS's managing director wrote on 2026-12-18 that it has no consumer (B2C) database and holds none of the data named in these requests. He asked that requests to its data protection address stop."
   }
  }
 }

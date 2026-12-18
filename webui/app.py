@@ -26,6 +26,14 @@ require_auth = web_auth.require_auth
 app = FastAPI(title="Privacy Desk", docs_url=None, redoc_url=None, openapi_url=None)
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
 SEND_TOOL = "fdb_send"
+# New CLI actions must be reviewed for the Web UI separately. In particular
+# fdb_form_problem can queue a CLI follow-up outside our case approval workflow.
+def web_tools():
+    for name, description, fields, required in mcp_server.TOOLS:
+        if name == "fdb_form_problem":
+            continue
+        yield name, description, {k: v for k, v in fields.items() if k != "accept_warning"}, required
+
 
 class ToolRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -117,7 +125,7 @@ def ha_status(request: Request):
 @app.get("/api/tools")
 def tools(_: str = Depends(require_auth)):
     definitions = []
-    for name, description, fields, required in mcp_server.TOOLS:
+    for name, description, fields, required in web_tools():
         choices = {}
         if "place" in fields:
             choices["place"] = [{"value": key, "label": value[0]} for key, value in laws.PLACES.items()]
@@ -147,7 +155,7 @@ def status_view(_: str = Depends(require_auth)):
 
 @app.post("/api/tools/{name}")
 def run_tool(name: str, request: ToolRequest, _: str = Depends(require_auth)):
-    definition = next((item for item in mcp_server.TOOLS if item[0] == name), None)
+    definition = next((item for item in web_tools() if item[0] == name), None)
     if definition is None:
         raise HTTPException(404, "Unbekannte Aktion")
     _, _, fields, required = definition

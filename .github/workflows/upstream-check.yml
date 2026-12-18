@@ -1,0 +1,73 @@
+name: Upstream sync check
+
+on:
+  schedule:
+    - cron: '17 4 * * 1'
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/upstream-check.yml'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: upstream-check
+  cancel-in-progress: false
+
+jobs:
+  compare:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      behind: ${{ steps.compare.outputs.behind }}
+      ahead: ${{ steps.compare.outputs.ahead }}
+      upstream: ${{ steps.compare.outputs.upstream }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: false
+      - id: compare
+        name: Compare commit history without running upstream code
+        shell: bash
+        run: |
+          set -euo pipefail
+          git fetch --no-tags https://github.com/gary23w/f-ck_data_brokers.git refs/heads/main
+          upstream=$(git rev-parse FETCH_HEAD)
+          read -r ahead behind < <(git rev-list --left-right --count HEAD...FETCH_HEAD)
+          printf 'ahead=%s\nbehind=%s\nupstream=%s\n' "$ahead" "$behind" "$upstream" >> "$GITHUB_OUTPUT"
+          printf 'Main is %s commits ahead and %s behind upstream.\n\nUpstream commit: `%s`.\n' "$ahead" "$behind" "$upstream" >> "$GITHUB_STEP_SUMMARY"
+  notify:
+    needs: compare
+    if: github.ref == 'refs/heads/main' && github.event_name != 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      BEHIND: ${{ needs.compare.outputs.behind }}
+      AHEAD: ${{ needs.compare.outputs.ahead }}
+      UPSTREAM: ${{ needs.compare.outputs.upstream }}
+    steps:
+      - name: Maintain one upstream notification
+        shell: bash
+        run: |
+          set -euo pipefail
+          title='Upstream update available'
+          marker='<!-- privacy-desk-upstream-check -->'
+          issue=$(gh issue list --state open --author 'app/github-actions' --search 'Upstream update available in:title' --json number,title,body --limit 50 | jq -r --arg title "$title" --arg marker "$marker" '[.[] | select(.title == $title and (.body | contains($marker)))][0].number // empty')
+          if (( BEHIND > 0 )); then
+            body=$(printf '%s\n\nMain is **%s commits behind** and %s ahead of upstream.\n\nUpstream HEAD: `%s`. Integrate on a separate branch, review conflicts, run all checks, then merge by pull request. Never sync directly over main.\n' "$marker" "$BEHIND" "$AHEAD" "$UPSTREAM")
+            if [[ -z "$issue" ]]; then
+              gh issue create --title "$title" --body "$body"
+            else
+              gh issue edit "$issue" --body "$body"
+            fi
+          elif [[ -n "$issue" ]]; then
+            gh issue close "$issue" --comment 'All upstream commits are now reachable from main.'
+          fi
