@@ -4,7 +4,6 @@ import base64
 import email
 import email.policy
 import hashlib
-import html
 import imaplib
 import os
 import re
@@ -12,7 +11,7 @@ import socket
 import ssl
 import time
 
-from . import addresses, clock, errors, outbound, person, replies
+from . import addresses, clock, errors, mailtext, outbound, person, replies
 
 
 def reading_server(sending):
@@ -175,7 +174,7 @@ def external_matches(state, sent, sender, identifier):
             and identifier.casefold() in {str(x).casefold() for x in [r.get("their_ref", ""), *r.get("their_refs", [])]}]
 
 
-def candidate_message(state, profile, sent, mine, seen, raw, head, key, arrived):
+def candidate_message(state, profile, sent, mine, seen, raw, head, key, arrived, *, refresh=False):
     """Discover first; only exact, independently authenticated correlations may
     change a case. Unmatched text is transient and masked by the web worker."""
     sender = addresses.sender(head["From"])
@@ -184,7 +183,7 @@ def candidate_message(state, profile, sent, mine, seen, raw, head, key, arrived)
     identifier = replies.their_ref(subject)
     item = {"kind": "candidate", "id": key, "subject": subject, "domain": domain,
             "external_id": identifier, "authenticated": False, "text": "", "attachments": 0,
-            "at": int(time.mktime(arrived)) if arrived else clock.now(),
+            "at": int(time.mktime(arrived)) if arrived else clock.now(), "refresh": refresh,
             "candidates": [ref for ref, r in sent.items()
                            if domain and domain not in SHARED_MAIL and
                            under(domain, addresses.email_domain(state["brokers"][r["broker"]].get("email")))
@@ -198,12 +197,9 @@ def candidate_message(state, profile, sent, mine, seen, raw, head, key, arrived)
             item["unreadable"] = True
             return item
         item["authenticated"] = gmail_authenticated(message, sender)
-        part = message.get_body(("plain", "html"))
-        body = part.get_content() if part else ""
-        if part and part.get_content_subtype() == "html":
-            body = html.unescape(re.sub(r"<[^<>]+>", " ", body))
-        text = subject + "\n" + body[:replies.READ_LIMIT]
-        item["text"] = text
+        body, unreadable = mailtext.visible_body(message)
+        text = subject + "\n" + body
+        item.update(text=text, body=body, unreadable=unreadable)
         item["attachments"] = min(100, sum(1 for _ in message.iter_attachments()))
         item["external_id"] = identifier or replies.their_ref(text, text)
         # A previous release might have marked this very mail read without
@@ -215,7 +211,7 @@ def candidate_message(state, profile, sent, mine, seen, raw, head, key, arrived)
         if not refs:
             matched = external_matches(state, sent, sender, item["external_id"])
             how = "external"
-        if item["authenticated"] and ident not in seen and len(matched) == 1 and (not refs or refs == {matched[0]}):
+        if not refresh and not unreadable and item["authenticated"] and ident not in seen and len(matched) == 1 and (not refs or refs == {matched[0]}):
             ref = matched[0]
             if domain == addresses.email_domain(state["brokers"][sent[ref]["broker"]].get("email")):
                 if not arrived or time.mktime(arrived) >= sent[ref]["sent_at"] - clock.DAY:
@@ -232,10 +228,10 @@ def read_message(state, profile, sent, mine, seen, ref, how, raw, fallback=None,
     """What one downloaded message means for your requests: an item to list, or None for mail that is not about them."""
     message = email.message_from_bytes(raw, policy=email.policy.default)
     sender, part = addresses.sender(message['From']), message.get_body(('plain', 'html'))
-    body = part.get_content() if part else ''
+    body = mailtext.part_text(part)
     stable = '\0'.join(str(v or '') for v in (message['From'], message['Date'], message['Subject'], body))
     ident = (message['Message-ID'] or '').strip() or ('sha256:' + hashlib.sha256(stable.encode('utf-8') if stable.strip('\0') else raw).hexdigest())
-    full = (raw.decode('utf-8', 'replace') + ' '.join(str(piece.get_content()) for piece in message.walk() if piece.get_content_maintype() == 'text')).lower()  # decoded, so no line break splits an address
+    full = (raw.decode('utf-8', 'replace') + ' '.join(mailtext.part_text(piece) for piece in message.walk() if piece.get_content_maintype() == 'text')).lower()  # decoded, so no line break splits an address
     bounce = how == 'bounce' or sender.split('@')[0] in DAEMONS or any(piece.get_content_type() == 'message/delivery-status' for piece in message.walk())
     if ref is None:  # a bounce carries a copy of the letter's headers, and so its reference, in a part of its own
         ref = next((r for r in re.findall(r'req-[0-9a-f]{8}', full) if r in sent), '')
@@ -251,7 +247,8 @@ def read_message(state, profile, sent, mine, seen, ref, how, raw, fallback=None,
     # again to a corrected address has not bounced. A server still trying ("Action: delayed") has not given up.
     if bounce and (broker.get('email') or '\0').lower() not in full:
         return None
-    text = str(message['Subject'] or '') + '\n' + (html.unescape(re.sub(r'<[^<>]+>', ' ', body)) if part and part.get_content_subtype() == 'html' else body)[:replies.READ_LIMIT]
+    body, body_unreadable = mailtext.visible_body(message)
+    text = str(message['Subject'] or '') + '\n' + body
     actions = re.findall(r'^action:\s*([a-z]+)', full, re.M)
     if bounce and actions and 'failed' not in actions:
         return {'ref': ref, 'broker': broker['name'], 'kind': 'delayed', 'answer': None, 'meaning': 'Your mail server has not delivered the letter yet and is still trying. Nothing changed; if it gives up, that bounce will be read.'}
@@ -288,13 +285,19 @@ def read_message(state, profile, sent, mine, seen, ref, how, raw, fallback=None,
                            bool({x.lower() for x in sent[ref].get('sent_ids', [])} & thread)
                            or how == "external" and external_matches(state, sent, sender, known_id) == [ref]))))
             item = {'ref': ref, 'kind': 'review' if trusted else 'unconfirmed',
-                    'text': text if trusted else ''}
+                    'text': text if trusted and not body_unreadable else '',
+                    'body': body if trusted else ''}
+            if trusted and body_unreadable and not any(message.iter_attachments()):
+                return {'ref': ref, 'kind': 'unreadable'}
             if trusted:
                 attachments = [p for p in message.iter_attachments()]
                 if attachments:
                     from . import documents
                     item['document'] = documents.extract(attachments)
             return item
+        if body_unreadable and not bounce:
+            return {"ref": ref, "broker": broker["name"], "kind": "unreadable", "answer": None,
+                    "meaning": "No readable text in this mail. Check the original message and paste the answer with reply."}
         return replies.read_reply(state, ref, text)
     return {'ref': ref, 'broker': broker['name'], 'kind': 'stranger', 'answer': None, 'meaning': 'A reply came from ' + (sender or 'an unknown address') + ', which is not the broker\'s own address, so I changed nothing. Read it yourself; if it is theirs, paste it with "reply".'}
 
@@ -406,6 +409,13 @@ def inbox(state, password=None, connect=imaplib.IMAP4_SSL, missing=None, gmail=N
     sent = {ref: r for ref, r in state['requests'].items() if r['sent_at'] and r['state'] not in ('draft', 'cancelled')}
     discovery_seen = set(state.get("privacy_mail_seen", [])) if gmail else set()
     discovery_added = []
+    # Re-read pending legacy previews independently of the discovery cap.
+    # Their original identity must match, and they must not replay a case action.
+    repairs = {m["id"]: m for m in state.get("unmatched_mail", [])
+               if m.get("text_version") != mailtext.VERSION} if gmail else {}
+    pending_ids = {m["id"] for m in state.get("unmatched_mail", [])} if gmail else set()
+    repair_scheduled = set()
+    repair_budget = DISCOVERY_BATCH
     capacity = max(0, min(DISCOVERY_BATCH, DISCOVERY_CAP - len(state.get("unmatched_mail", [])))) if gmail else 0
     domains = {}
     for ref, request in sent.items():
@@ -433,6 +443,7 @@ def inbox(state, password=None, connect=imaplib.IMAP4_SSL, missing=None, gmail=N
                 if gmail:
                     recent = clock.now() - DISCOVERY_DAYS * clock.DAY
                     first = min(first, recent) if sent else recent
+                    first = min([first] + [m["at"] for m in repairs.values() if m.get("at")])
                 status, found_ids = box.search(None, 'SINCE', imap_day(first)) if sent or gmail else ('OK', [b''])
                 if gmail and (status != 'OK' or not found_ids):
                     raise errors.Oops('IMAP search failed.')
@@ -453,6 +464,14 @@ def inbox(state, password=None, connect=imaplib.IMAP4_SSL, missing=None, gmail=N
                             already_read = (head['Message-ID'] or '').strip() in seen
                             if yours(profile, mine, sender) or (already_read and not gmail):
                                 continue
+                            if gmail and pending_ids:
+                                key = message_key(head, arrived)
+                                if key in pending_ids:
+                                    if key in repairs and key not in repair_scheduled and repair_budget:
+                                        wanted.append((None, number, "candidate-refresh", (head, key, arrived)))
+                                        repair_scheduled.add(key)
+                                        repair_budget -= 1
+                                    continue
                             # Most precise first: a reference in the subject, then a bounce, whose copy of the letter carries one,
                             # then the domain of a broker with an open request that no other open request shares, since many
                             # brokers write back without the reference, from the day before its letter went out.
@@ -495,10 +514,11 @@ def inbox(state, password=None, connect=imaplib.IMAP4_SSL, missing=None, gmail=N
                         raise errors.Oops('IMAP body unavailable.')
                     if raw is None:  # a server may send no body: try again next time
                         continue
-                    if how == "candidate":
+                    if how in ("candidate", "candidate-refresh"):
                         head, key, arrived = fallback
-                        found = candidate_message(state, profile, sent, mine, seen, raw, head, key, arrived)
-                        discovery_added.append(key)
+                        found = candidate_message(state, profile, sent, mine, seen, raw, head, key, arrived, refresh=how == "candidate-refresh")
+                        if how == "candidate" or key not in discovery_seen:
+                            discovery_added.append(key)
                         out.append(found)
                         continue
                     try:

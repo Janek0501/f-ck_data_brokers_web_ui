@@ -180,12 +180,16 @@ function listPage(){
     (view==="requests"?btnRow(btn(t("Weitere Aktionen","More actions"),"tools","","settings")):"")+
     (review?laws():"");
 }
+function mailExcerpt(m){
+  if(m.legacy_format) return t("Alter HTML-Auszug. Bitte Postfach erneut abrufen oder Original prüfen.","Old HTML extract. Fetch the mailbox again or check the original.");
+  return m.excerpt||t("Original im Postfach prüfen.","Review the original message in your mailbox.");
+}
 function unmatchedCard(){
   const entries=D.unmatched_mail||[];
   if(!entries.length) return "";
   const content=entries.map(m=>`<div class="finding"><div class="row"><strong>${esc(m.subject||m.domain||t("Datenschutzantwort","Privacy reply"))}</strong>${pill(words[m.kind]||t("Zuordnen","Match"),m.kind==="click_link"?"amber":"")}</div>
     <small>${esc(m.domain||t("Unbekannter Absender","Unknown sender"))} · ${date(m.at)}${m.external_id?" · "+esc(m.external_id):""}</small>
-    <p>${esc(m.excerpt?.slice(0,200)||t("Original im Postfach prüfen.","Review the original message in your mailbox."))}</p>
+    <p>${esc(mailExcerpt(m).slice(0,200))}</p>
     ${btn(t("Nachricht zuordnen","Match message"),"unmatched",m.id,"right","primary")}</div>`).join("");
   return `<div class="unmatched-mail">${card(t("Noch nicht zugeordnet","Not yet matched"),note(t("Erkannte Datenschutzantworten ohne sichere Referenz. Bitte nur nach Prüfung des Originals zuordnen. Kein Versand und keine Links werden automatisch ausgelöst.","Privacy replies without a reliable case reference. Match only after checking the original. No messages are sent or links opened automatically."),"alert")+content,pill(fmt(entries.length),"amber"))}</div>`;
 }
@@ -198,12 +202,12 @@ function unmatchedDialog(id){
     line(t("Absenderdomain","Sender domain"),esc(m.domain||"–"))+line(t("Betreff","Subject"),esc(m.subject))+
     (m.external_id?line(t("Externe Request-ID","External request ID"),esc(m.external_id)):"")+
     line(t("Domain-Prüfung","Domain authentication"),m.authenticated?pill(t("DMARC bestätigt","DMARC passed"),"green"):pill(t("Nicht bestätigt","Not confirmed"),"amber"))+
-    `<pre class="block">${esc(m.excerpt||t("Original im Postfach prüfen.","Review the original in your mailbox."))}</pre>`+
+    `<pre class="block">${esc(mailExcerpt(m))}</pre>`+
     (m.attachments?note(t("Die Nachricht hat Anhänge. Original im Postfach prüfen.","The message has attachments. Review the original in your mailbox."),"alert"):"")+
     note(t("Falls der ursprüngliche Vorgang fehlt: zuerst die bereits versendete Anfrage erfassen. Der Hinweis bleibt bis dahin erhalten.","If the original case is missing, record the request already sent first. This finding will remain available."))+
     `<form id="match-mail" data-id="${esc(m.id)}">${select("ref",t("Versendeter Vorgang","Sent case"),options,m.candidates.length===1&&rows.some(r=>r.ref===m.candidates[0])?m.candidates[0]:"")}
       <label class="toggle"><input type="checkbox" name="confirm" required><span>${t("Ich habe das Original geprüft. Die Nachricht gehört zu diesem Vorgang.","I checked the original. This message belongs to the selected case.")}</span></label>
-      <div class="buttons"><button type="submit" class="primary">${t("Zuordnen & erfassen","Match and record")}</button>${btn(t("Nicht relevant","Not relevant"),"unmatched-dismiss",m.id,"","flat")}</div></form>`);
+      <div class="buttons"><button type="submit" class="primary" ${m.legacy_format||m.kind==="unreadable"&&!m.attachments?"disabled":""}>${t("Zuordnen & erfassen","Match and record")}</button>${btn(t("Nicht relevant","Not relevant"),"unmatched-dismiss",m.id,"","flat")}</div></form>`);
 }
 async function matchMail(form){
   if(!form.elements.ref.value||!form.elements.confirm.checked) throw Error(t("Vorgang auswählen und Prüfung bestätigen.","Select a case and confirm the review."));
@@ -236,7 +240,7 @@ function listRows(){
       btn(r.approved?t("Widerrufen","Revoke"):t("Freigeben","Approve"),"approve",r.key,"","flat"):"")+btn(r.skip?t("Aufnehmen","Include"):t("Auslassen","Skip"),"skip",r.key,"",r.skip?"warn":"flat"))];
     if (activity) return [date(r.at),esc(systemText(r.action)),esc(systemText(r.summary))+" "+(r.ref?refLink(r.ref):""),pill(r.ok?"OK":t("Fehler","Error"),r.ok?"green":"amber")];
     if (inbox) return [date(r.at),esc(r.r?.company||"–"),pill(words[r.kind]||r.kind,r.r?.review?"amber":"")+
-      `<small>${esc(r.excerpt?.slice(0,150))}</small>`,refLink(r.ref)];
+      `<small>${esc(mailExcerpt(r).slice(0,150))}</small>`,refLink(r.ref)];
     const ai=r.has_ai?t("<small>KI-Vorschlag vorhanden</small>","<small>AI suggestion available</small>"):pendingAI.has(r.ref)?t("<small>KI-Prüfung vorgemerkt</small>","<small>AI review queued</small>"):"";
     return [btn(r.company,"case",r.ref,"","flat company")+`<small>${esc(r.ref)} ${esc(r.theirs)}</small>`,statePill(r)+ai,date(r.sent,true),r.settled?"–":date(r.due,true)];
   }
@@ -500,7 +504,7 @@ function caseDialog(r){
   for(const entry of r.shared) html+=line(t("Ergänzung versendet","Supplement sent"),sharedDetails(entry));
   if(r.can_select) html+=btnRow(btn(r.sent?t("Frühere Adressen oder Namen nachreichen","Supply previous addresses or name"):t("Adressen und Namen auswählen","Choose addresses and name"),"letter-case","","person"));
   if(r.settled&&((r.shared||[]).length||r.disclosure?.aliases.length)) html+=note(t("Eine allgemeine Bestätigung sagt nicht, welche früheren Adressen geprüft wurden. Prüfe die Antwort vor dem Abschluss deiner Nachkontrolle.","A general confirmation does not tell you which previous addresses were checked. Read the reply before recording your own review."),"alert");
-  if(r.kind) html+=`<h3>${esc(words[r.kind]||r.kind)}</h3><pre>${esc(r.excerpt||t("Original im Gmail-Postfach prüfen.","Check the original in Gmail."))}</pre>`;
+  if(r.kind) html+=`<h3>${esc(words[r.kind]||r.kind)}</h3><pre>${esc(r.legacy_format?t("Alter HTML-Auszug. Originalantwort erneut im Vorgang erfassen.","Old HTML extract. Record the original reply in this case again."):r.excerpt||t("Original im Gmail-Postfach prüfen.","Check the original in Gmail."))}</pre>`;
   if(r.pending){
     html+=note(t("Zustellung unklar. Vor der Entscheidung im Gmail-Ordner „Gesendet“ nachsehen. Keine automatische Wiederholung.","Delivery uncertain. Check Sent in Gmail before deciding. There is no automatic retry."),"alert")+
       line(t("Versandversuch","Delivery attempt"),date(r.pending.at))+line(t("Message-ID","Message ID"),esc(r.pending.id))+

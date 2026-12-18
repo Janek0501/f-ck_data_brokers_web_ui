@@ -16,7 +16,7 @@ from urllib.parse import urlsplit
 
 from pydantic import Field, PrivateAttr
 
-from fuck_data_brokers import clock, storage
+from fuck_data_brokers import clock, mailtext, storage
 
 from . import ai_live, ai_resources
 from .control import Input, Problem
@@ -239,6 +239,8 @@ def validate(settings):
 
 
 def redact(text, profile):
+    if mailtext.is_css_dump(text):
+        return ""
     text = unicodedata.normalize("NFKC", str(text)[:6000])
     text = re.sub(r"[\x00-\x08\x0b-\x1f\x7f\u200b-\u200f\u202a-\u202e\u2066-\u2069]", " ", text)
     text = re.sub(r"(?im)^.*(?:passwort|password|passphrase|app[- ]?kennwort|secret|bearer|api[-_ ]?key|token|authorization|access code|bestätigungscode|verification code|pin:).*$",

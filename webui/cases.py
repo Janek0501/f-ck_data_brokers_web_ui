@@ -15,7 +15,7 @@ from email.utils import formatdate
 from functools import lru_cache
 from zoneinfo import ZoneInfo
 
-from fuck_data_brokers import (addresses, clock, inbound, outbound, person, records, registry,
+from fuck_data_brokers import (addresses, clock, inbound, mailtext, outbound, person, records, registry,
                                 replies, storage, templates, tracker)
 
 from . import control, disclosures, local_ai
@@ -170,12 +170,18 @@ def record(state, item):
     if r["state"] == "cancelled":
         return "cancelled"
     text = item.get("text", "")
+    display = text
     kind = item["kind"]
     prior_kind = r.get("category")
     number = ""
     if text:
         original_text = text
         text = replies.without_our_words(text, replies.our_letters(state, r))
+        # Keep readable paragraphs where the quote filter removed nothing.
+        if text == " ".join(original_text.lower().replace("’", "'").split()):
+            display = item.get("body", original_text)
+        else:
+            display = text
         kind = categorize(text, state.get("learned", ())) if len(text) <= 12000 else "unclear"
         if len(set(re.findall(r"req-[0-9a-f]{8}", text.lower())) - {ref}):
             kind = "unclear"
@@ -199,13 +205,14 @@ def record(state, item):
         kind = "document"
         r["documents"] = {"count": document["count"], "status": document["status"]}
         text += "\n" + document.get("text", "")
+        display += "\n" + document.get("text", "")
     if text:
         mentions = [k for k, b in bundled().items() if k != r["broker"] and k in state["brokers"]
                     and market_ok(state, k) and len(b["name"]) >= 8 and
                     re.search(r"(?<!\w)" + re.escape(b["name"]) + r"(?!\w)", text, re.I)]
         if mentions:
             r["mentioned"] = sorted(set(r.get("mentioned", [])) | set(mentions))[:30]
-    excerpt = local_ai.redact(text, state["profile"]) if text else ""
+    excerpt = local_ai.redact(display, state["profile"]) if display else ""
     if item.get("candidate_kind") == "received" and prior_kind in ("unconfirmed", "stranger") and not (r.get("pending") or r.get("draft_reply") or r.get("supplement")):
         r["review"] = False
     if kind == "received" and r.get("review") and prior_kind in ("click_link", "wants_id", "wants_details", "document", "retention", "use_form"):
@@ -285,7 +292,12 @@ def poll(cfg, state):
 
 def store_candidate(state, item):
     queued = state.setdefault("unmatched_mail", [])
-    if any(entry["id"] == item["id"] for entry in queued):
+    previous = next((entry for entry in queued if entry["id"] == item["id"]), None)
+    if item.get("refresh"):
+        if (previous is None or previous.get("text_version") == mailtext.VERSION
+                or item["domain"] != previous["domain"]):
+            return
+    elif previous is not None:
         return
     text = item.get("text", "")
     kind = "unreadable" if item.get("unreadable") else "document" if item.get("attachments") else categorize(text, ())
@@ -296,11 +308,15 @@ def store_candidate(state, item):
         identifier = ""
     # No raw messages, tracking URLs, credentials or full personal details
     # are kept; the sender domain and vendor ticket are local case metadata.
-    queued.append({"id": item["id"], "at": item["at"], "domain": item["domain"],
+    entry = {"id": item["id"], "at": previous["at"] if previous else item["at"], "domain": item["domain"],
+                   "text_version": mailtext.VERSION,
                    "subject": local_ai.redact(item.get("subject", ""), state["profile"])[:250],
                    "external_id": identifier, "kind": kind, "authenticated": bool(item["authenticated"]),
-                   "excerpt": local_ai.redact(text, state["profile"]), "attachments": item.get("attachments", 0),
-                   "candidates": [ref for ref in item.get("candidates", []) if ref in state["requests"]][:100]})
+                   "excerpt": local_ai.redact(item.get("body", text), state["profile"]), "attachments": item.get("attachments", 0),
+                   "candidates": [ref for ref in item.get("candidates", []) if ref in state["requests"]][:100]}
+    if previous:
+        queued.remove(previous)
+    queued.append(entry)
     queued.sort(key=lambda entry: (entry["kind"] != "click_link", -entry["at"]))
 
 
@@ -316,6 +332,10 @@ def decide_candidate(state, ident, action, ref=""):
     if not item:
         raise Problem("Nachricht bereits bearbeitet oder nicht gefunden.")
     if action == "assign":
+        if mailtext.is_css_dump(item.get("excerpt", "")):
+            raise Problem("Alten HTML-Auszug zuerst über den Posteingang erneut abrufen. Falls das Original fehlt, Antwort direkt im Vorgang erfassen.")
+        if item.get("kind") == "unreadable" and not item.get("attachments"):
+            raise Problem("Kein lesbarer Nachrichtentext. Bitte Original prüfen und Antwort direkt im Vorgang erfassen.")
         request = state["requests"].get(ref)
         if not request or not request.get("sent_at") or request["state"] == "cancelled":
             raise Problem("Nur einem bestehenden, versendeten Vorgang zuordnen.")
@@ -497,7 +517,7 @@ def minimal_case(state, r):
 
 def eligible(state, r, label):
     profile = state["profile"]
-    if (candidate_blocks(state, r) or r.get("pending") or r.get("review") or r.get("draft_reply") or r.get("via") == "form"
+    if (mailtext.is_css_dump(r.get("excerpt", "")) or candidate_blocks(state, r) or r.get("pending") or r.get("review") or r.get("draft_reply") or r.get("via") == "form"
             or not r.get("standard") or profile["place"] != "eu" or profile.get("alias_domain")
             or r["law"] != "gdpr" or r.get("owner") != profile["email"].lower()
             or not usable(state, r["broker"]) or state["brokers"][r["broker"]]["email"] != r["standard"]
@@ -532,7 +552,7 @@ def current_ai(state, r):
 
 
 def prepared_ai(state, r):
-    if (not r.get("sent_at") or not r.get("review") or r.get("draft_reply") or r.get("supplement")
+    if (mailtext.is_css_dump(r.get("excerpt", "")) or not r.get("sent_at") or not r.get("review") or r.get("draft_reply") or r.get("supplement")
             or r.get("pending") or not current_ai(state, r)
             or r.get("category") in ("bounced", "stranger", "unconfirmed", "moved", "unreadable", "delayed")):
         return ""
@@ -611,6 +631,8 @@ def delivery_content(cfg, state, r, label, body=None, *, approve_ai=False):
     broker = state["brokers"][r["broker"]]
     address = broker.get("email", "")
     sender = cfg["mail"].get("address", "")
+    if mailtext.is_css_dump(r.get("excerpt", "")):
+        raise Problem("Alter HTML-Auszug. Originalantwort im Vorgang erfassen, bevor erneut gesendet wird.")
     if candidate_blocks(state, r):
         raise Problem("Zuerst die noch nicht zugeordnete Postfachantwort prüfen.")
     if (not sender or r["state"] == "cancelled" or r.get("pending") or not address or address != addresses.clean_email(address) or

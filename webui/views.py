@@ -5,7 +5,7 @@ import re
 import shutil
 from collections import Counter
 
-from fuck_data_brokers import addresses, clock, formcheck, registry, replies, storage, templates
+from fuck_data_brokers import addresses, clock, formcheck, mailtext, registry, replies, storage, templates
 
 from . import ai_queue, ai_resources, automation, cases, control, disclosures, local_ai, monitor, ollama_manager, tasks
 
@@ -135,8 +135,8 @@ def case(state, r):
             "to": state["brokers"][r["broker"]].get("email"), "form_url": formcheck.request_form(state, r),
             "form_body": form_body,
             "catalog_form": addresses.form_url(cases.bundled().get(r["broker"], {})),
-            "pending": r.get("pending"), "log": r.get("log", [])[-30:], "ai_result": r.get("ai_result"),
-            "excerpt": r.get("excerpt", ""), "documents": r.get("documents"), "draft": r.get("draft_reply", waiting[0] if waiting else ""),
+            "pending": r.get("pending"), "log": r.get("log", [])[-30:], "ai_result": None if mailtext.is_css_dump(r.get("excerpt", "")) else r.get("ai_result"),
+            **mailtext.preview_fields({"excerpt": r.get("excerpt", "")}), "documents": r.get("documents"), "draft": r.get("draft_reply", waiting[0] if waiting else ""),
             "law": r["law"], "skipped": r["broker"] in state.get("skip", [])}
 
 
@@ -196,7 +196,7 @@ def desk():
             "alias_coverage": disclosures.coverage(state),
             "tasks": tasks.view(state, rows, plan, report["channels"], ready={m["ref"] for m in approvals} if plan["approval_only"] else ()),
             "delivery_preview": delivery_preview(state, plan),
-            "inbox": state.get("inbox", []), "unmatched_mail": state.get("unmatched_mail", []), "activity": state.get("activity", []),
+            "inbox": [mailtext.preview_fields(m) for m in state.get("inbox", [])], "unmatched_mail": [mailtext.preview_fields(m) for m in state.get("unmatched_mail", [])], "activity": state.get("activity", []),
             "law": local_ai.RULES, "source": local_ai.SOURCE}
 
 

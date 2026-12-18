@@ -22,7 +22,7 @@ from fastapi.testclient import TestClient
 from webui.app import app
 from deploy.proxmox import host_metrics
 from webui import ai_queue, ai_resources, automation, cases, control, local_ai, monitor, ollama_manager, views
-from fuck_data_brokers import clock, inbound, person, roster, storage, tracker
+from fuck_data_brokers import clock, inbound, mailtext, person, roster, storage, tracker
 
 client = TestClient(app)
 AUTH = ("test-admin", "test-password-long-enough-for-ci")
@@ -282,6 +282,67 @@ class MailDiscoveryTests(Isolated):
         self.assertEqual(set(self.r["their_refs"]), {"EXA123ABC", "EXB456DEF"})
         self.assertEqual(len(self.state["inbox"]), 2)
         self.assertFalse(cases.candidate_blocks(self.state, self.r))
+
+    def test_html_privacy_message_and_pending_legacy_refresh(self):
+        css = "/* Client-specific Styles */ #outlook a { padding: 0; width: 100%; } "
+        html = ("<html><head><title>Vendor template</title><style>" + css * 180 +
+                "</style></head><body><!-- tracking comment --><script>hidden secret</script>"
+                "<div style='display: none'>Your data has been deleted.</div>"
+                "<p>Dear Example Person,</p><p>One more step is required &amp; we need your confirmation.<br>"
+                "Verify your email <a href='https://example.org/private-link'>using the link in this message</a>.</p>"
+                "<img src='https://example.org/tracking-pixel'><p>Privacy Team</p></body></html>")
+        raw = self.mail("(Request ID: EXA123ABC) Your Privacy Request", html, "html").replace(
+            b"Content-Type: text/plain", b"Content-Type: text/html")
+        found, _ = self.poll(raw)
+        self.assertEqual(len(found), 1)
+        self.assertIn("One more step is required & we need your confirmation.", found[0]["body"])
+        self.assertIn("\n\n", found[0]["body"])
+        for unwanted in ("#outlook", "Vendor template", "hidden secret", "deleted", "private-link", "tracking-pixel"):
+            self.assertNotIn(unwanted, found[0]["text"])
+        cases.store_candidate(self.state, found[0])
+        entry = self.state["unmatched_mail"][0]
+        self.assertEqual(entry["kind"], "click_link")
+        self.assertNotIn("Example Person", entry["excerpt"])
+        self.assertEqual(entry["text_version"], mailtext.VERSION)
+        # Simulate the broken release's persisted preview and seen ledger.
+        entry.pop("text_version")
+        entry["excerpt"] = css.replace("0", "[ZAHL]")
+        entry["kind"] = "unclear"
+        ident = entry["id"]
+        self.assertTrue(mailtext.preview_fields(entry)["legacy_format"])
+        self.assertEqual(local_ai.redact(entry["excerpt"], self.state["profile"]), "")
+        with self.assertRaises(control.Problem):
+            cases.decide_candidate(self.state, ident, "assign", self.r["ref"])
+        self.state["read"] = []
+        self.state["privacy_mail_seen"] = []  # old ledger may already have expired
+        self.r["their_ref"] = "EXA123ABC"  # refresh must not auto-match even now
+        self.state["unmatched_mail"].extend(
+            dict(entry, id=str(n), text_version=mailtext.VERSION) for n in range(inbound.DISCOVERY_CAP - 1))
+        found, _ = self.poll(raw)
+        self.assertEqual(len(found), 1)
+        self.assertTrue(found[0]["refresh"])
+        cases.store_candidate(self.state, found[0])
+        self.assertEqual(len(self.state["unmatched_mail"]), inbound.DISCOVERY_CAP)
+        repaired = next(m for m in self.state["unmatched_mail"] if m["id"] == ident)
+        self.assertEqual(repaired["kind"], "click_link")
+        self.assertIn("One more step is required", repaired["excerpt"])
+        self.assertNotIn("outlook", repaired["excerpt"])
+        self.assertEqual(self.r["state"], "sent")
+        self.assertEqual(self.poll(raw)[0], [])
+        cases.decide_candidate(self.state, ident, "assign", self.r["ref"])
+        self.assertIn("One more step is required", self.r["excerpt"])
+        self.assertEqual(self.r["category"], "click_link")
+
+    def test_html_tracked_mail_uses_body_not_css(self):
+        raw = self.mail("Re: " + self.r["ref"],
+                        "<html><head><style>.ExternalClass {width: 100%; margin:0}</style></head>"
+                        "<body><p>We received your request.</p><p>Privacy Team</p></body></html>",
+                        "tracked-html").replace(b"Content-Type: text/plain", b"Content-Type: text/html")
+        found, _ = self.poll(raw)
+        self.assertEqual(found[0]["kind"], "review")
+        self.assertEqual(cases.record(self.state, found[0]), "received")
+        self.assertIn("We received your request.", self.r["excerpt"])
+        self.assertNotIn("ExternalClass", self.r["excerpt"])
 
     def test_known_ticket_only_matches_unique_authenticated_broker(self):
         self.assertEqual(cases.record(self.state, {"ref": self.r["ref"], "kind": "review",

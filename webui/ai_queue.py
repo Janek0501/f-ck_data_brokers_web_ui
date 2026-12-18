@@ -4,14 +4,14 @@ from __future__ import annotations
 from datetime import datetime
 from zoneinfo import ZoneInfo
 
-from fuck_data_brokers import clock, storage
+from fuck_data_brokers import clock, mailtext, storage
 
 from . import ai_live, cases, control, local_ai, ollama_manager
 
 
 def waiting(state):
     return sorted((r for r in local_ai.open_cases(state)
-                   if r.get("review") and r.get("sent_at") and cases.market_ok(state, r["broker"]) and (r.get("category") or cases.overdue(r)) and not r.get("pending")
+                   if not mailtext.is_css_dump(r.get("excerpt", "")) and r.get("review") and r.get("sent_at") and cases.market_ok(state, r["broker"]) and (r.get("category") or cases.overdue(r)) and not r.get("pending")
                    and r.get("category") not in ("wants_id", "wants_details", "retention", "refused", "use_form", "extension", "bounced", "stranger", "unconfirmed", "moved", "unreadable", "delayed")
                    and r.get("ai_attempts", 0) < 3
                    and not cases.current_ai(state, r) and not r.get("draft_reply")),
