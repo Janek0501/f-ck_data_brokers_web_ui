@@ -27,7 +27,8 @@ app = FastAPI(title="Privacy Desk", docs_url=None, redoc_url=None, openapi_url=N
 app.mount("/static", StaticFiles(directory=STATIC), name="static")
 SEND_TOOL = "fdb_send"
 # New CLI actions must be reviewed for the Web UI separately. In particular
-# fdb_form_problem can queue a CLI follow-up outside our case approval workflow.
+# fdb_form_problem can queue a CLI follow-up outside our case approval workflow;
+# fdb_telecom is a US/Canada-only CLI workflow with carrier-specific phone numbers.
 WEB_TOOL_NAMES = frozenset({
     "fdb_status", "fdb_setup", "fdb_import_brokers", "fdb_add_broker", "fdb_find_brokers",
     "fdb_skip_brokers", "fdb_write_letters", "fdb_forms", "fdb_check_form",

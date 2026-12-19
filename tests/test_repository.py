@@ -33,7 +33,7 @@ class RepositoryTests(FdbCase):
             'a saved password': r'(?i)\b(?:FDB_SMTP_PASS|password|passwd|secret|api[_-]?key)\b\s*[:=]\s*["\'][^"\'\s]{8,}["\']',
         }
         allowed_mail = re.compile(r'@(?:[a-z0-9-]+\.)*example(?:\.(?:com|org|net))?$|@users\.noreply\.github\.com$')
-        known_mail = {'cai.communications@cai.gouv.qc.ca', 'oaicintake@oaic.gov.au', 'ppa@justice.gov.il', 'contactenos@sic.gov.co','someone@gmail.com', 'avery@gmail.com', 'avery@hotmail.com'}
+        known_mail = {'cai.communications@cai.gouv.qc.ca', 'oaicintake@oaic.gov.au', 'ppa@justice.gov.il', 'contactenos@sic.gov.co','someone@gmail.com', 'avery@gmail.com', 'avery@hotmail.com', 'git@codeberg.org'}
         found = []
         for name in names:
             if name.endswith(('.png', '.jpg', '.ico', '.gif')):
@@ -44,7 +44,7 @@ class RepositoryTests(FdbCase):
             for what, shape in shapes.items():
                 for hit in re.finditer(shape, text):
                     found.append(name + ': ' + what + ': ' + hit.group(0)[:40])
-            if name in ('src/fuck_data_brokers/data/' + list_name for list_name in ('brokers.json', 'more_brokers.json', 'platforms.json')):
+            if name in ('src/fuck_data_brokers/data/' + list_name for list_name in ('brokers.json', 'more_brokers.json', 'platforms.json', 'telecom.json')):
                 continue  # the companies' own published privacy contacts
             for address in set(re.findall(r'[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}', text)):
                 if not allowed_mail.search(address.lower()) and address.lower() not in known_mail:

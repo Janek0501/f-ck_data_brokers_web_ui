@@ -140,10 +140,10 @@ def categorize(text, learned):
         (r"aufbewahrungs(?:pflicht|frist|zeit|dauer)|gesetzlich.{0,50}aufbewahr|statutory retention|legal retention|retention (?:period|requirement|obligation)|required (?:by law )?to retain", "retention"),
         (r"not (?:yet )?(?:been )?(?:removed|deleted|erased)|no deletion|never deleted|nicht (?:vollständig )?gelöscht|nicht entfernt|teilweise gelöscht|partially deleted|unable to (?:delete|remove)", "unclear"),
         (r"personalausweis|ausweiskopie|identit[äa]tsnachweis|reisepass|\bpassport\b|photo id|identity document", "wants_id"),
-        (r"geburtsdatum|anschrift|date of birth|further personal|weitere (angaben|daten)", "wants_details"),
+        (r"geburtsdatum|anschrift|date of birth|weitere (angaben|daten)", "wants_details"),
         (r"captcha|web[ -]?form|online[ -]+form|formular|online portal|(?:submit|complete|fill out|use).{0,80}(?:privacy|request|opt[- ]?out) form", "use_form"),
         (r"fristverlänger|monate länger|extend (the |our )?(time|deadline)|extension", "extension"),
-        (r"ablehn|abgelehnt|nicht löschen|verweigern|declin(e|ed)|cannot delete", "refused"),
+        (r"ablehn|abgelehnt|nicht löschen|verweigern|cannot delete", "refused"),
         (r"klicken|bestätigungslink|click (here|the link)|one more step is required|confirm (?:your|the) (?:e-?mail|request)|verify your e-?mail", "click_link"),
     ]:
         if re.search(pattern, text, re.I):
@@ -419,7 +419,7 @@ def market_ok(state, key, *, form=False):
     broker = state["brokers"].get(key, {})
     official = bundled().get(key, {})
     if not (registry.germany(official) and official.get("category") in ("broker", "business")
-            and "eu" in broker.get("only", ()) and not key.startswith(("app-", "me-")) and not broker.get("same_as") and not broker.get("unseen")
+            and "eu" in broker.get("only", ()) and not key.startswith(("app-", "tel-", "me-")) and not broker.get("same_as") and not broker.get("unseen")
             and key not in state.get("skip", []) and tracker.business_ok(state, official, "")):
         return False
     try:
@@ -453,7 +453,7 @@ def catalog_rank(item):
 def usable(state, key):
     b = state["brokers"][key]
     address = b.get("email", "")
-    return (market_ok(state, key) and key not in state.get("skip", []) and not key.startswith(("app-", "me-")) and
+    return (market_ok(state, key) and key not in state.get("skip", []) and not key.startswith(("app-", "tel-", "me-")) and
             not b.get("same_as") and not b.get("unseen") and tracker.business_ok(state, b, "") and
             state["profile"]["place"] in b.get("only", ()) and address and
             address == bundled().get(key, {}).get("email") and address == addresses.clean_email(address)

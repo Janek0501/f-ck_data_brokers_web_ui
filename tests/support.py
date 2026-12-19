@@ -22,7 +22,7 @@ REGISTRY = (
 
 
 class FdbCase(unittest.TestCase):
-    """A temporary home for every test, with the shipped platform and reported-broker lists set aside."""
+    """A temporary home for every test, with the shipped platform, phone company and reported-broker lists set aside."""
 
     def setUp(self):
         self.folder = tempfile.TemporaryDirectory()
@@ -37,9 +37,10 @@ class FdbCase(unittest.TestCase):
         # The tests build their own lists; the platform file shipped with the tool is used only by the tests that say so.
         self.platforms, registry.APPS_LIST = registry.APPS_LIST, Path(self.folder.name, 'no-platforms.json')
         self.more, registry.MORE_LIST = registry.MORE_LIST, Path(self.folder.name, 'no-more.json')
+        self.telecom, registry.TEL_LIST = registry.TEL_LIST, Path(self.folder.name, 'no-telecom.json')
 
     def tearDown(self):
-        registry.APPS_LIST, registry.MORE_LIST = self.platforms, self.more
+        registry.APPS_LIST, registry.MORE_LIST, registry.TEL_LIST = self.platforms, self.more, self.telecom
         self.folder.cleanup()
 
     def person(self, place='california'):

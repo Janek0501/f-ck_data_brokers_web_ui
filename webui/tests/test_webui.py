@@ -86,6 +86,36 @@ class WebApiTests(Isolated):
         response = client.post("/api/tools/fdb_form_problem", auth=AUTH, json={"arguments": {"ref": "req-12345678", "reason": "broken"}})
         self.assertEqual(response.status_code, 404)
 
+    def test_new_cli_telecom_is_not_available_in_privacy_desk(self):
+        from fuck_data_brokers import pages, telecom, registry
+        self.assertNotIn("fdb_telecom", {item["name"] for item in client.get("/api/tools", auth=AUTH).json()})
+        response = client.post("/api/tools/fdb_telecom", auth=AUTH, json={"arguments": {"text": "Example Mobile"}})
+        self.assertEqual(response.status_code, 404)
+        key = "tel-example-mobile"
+        state = {"brokers": {key: {"name": "Example Mobile", "email": "privacy@example.org", **VERIFIED_DE}},
+                 "telecom": {key: {"phone": "555 0100"}}, "skip": []}
+        with patch.object(cases, "bundled", return_value=state["brokers"]):
+            self.assertFalse(cases.market_ok(state, key))
+        self.assertFalse(telecom.tel_ok(state, key))
+        self.assertEqual(pages.fill_link(state), "")
+        self.assertEqual(pages.write_forms_page(state), "")
+        self.assertFalse(any(registry.germany(b) for k, b in registry.german_snapshot().items() if telecom.is_tel(k)))
+
+    def test_upstream_reply_recognition_preserves_review_boundaries(self):
+        for text, expected in (
+            ("We are rejecting your submission as Example State does not yet have privacy laws in place.", "refused"),
+            ("We do not currently possess any personal information associated with you.", "no_record"),
+            ("Your information has been successfully expunged from our database.", "done"),
+            ("Additional information is required to process your request.", "wants_details"),
+            ("We need further personal information to verify your request.", "wants_details"),
+            ("Please provide further personal details so we can identify you.", "wants_details"),
+        ):
+            self.assertEqual(cases.categorize(text, ()), expected, text)
+        self.assertNotIn(cases.categorize("No data was found yet based on the identifiers you provided.", ()), ("done", "no_record"))
+        self.assertNotEqual(cases.categorize("We have not declined your request. It is being worked on.", ()), "refused")
+        for text in ("If you require additional information, please contact us.", "If you require further personal information about our policy, contact us."):
+            self.assertNotIn(cases.categorize(text, ()), ("wants_details", "done", "no_record"))
+
     def test_cli_catalog_and_mail_settings_do_not_bypass_web_approval(self):
         from fuck_data_brokers import mailsettings, errors
         state = storage.load()

@@ -430,14 +430,6 @@
    "checked": "2026-11-27"
   },
   {
-   "name": "Verizon",
-   "website": "https://www.verizon.com",
-   "rights_url": "https://www.verizon.com/privacy/your-data",
-   "export_url": "https://www.verizon.com/privacy/your-data",
-   "evidence": "https://www.verizon.com/about/privacy/full-privacy-policy",
-   "checked": "2026-11-27"
-  },
-  {
    "name": "Walgreens",
    "website": "https://www.walgreens.com",
    "rights_url": "https://www.walgreens.com/topic/donotsellmyinfo.jsp?o=acs",

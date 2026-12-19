@@ -1,6 +1,7 @@
 """The send page and the forms page: plain HTML with copy buttons, no setup needed."""
 
 import html
+import json
 import urllib.parse
 
 from . import formcheck, person, records, storage
@@ -94,7 +95,57 @@ def mail_link(to, subject, body):
     return 'mailto:' + urllib.parse.quote(to) + '?subject=' + urllib.parse.quote(subject), True
 
 
+# The "Fill with my details" bookmark. It runs in your own browser, on a form you opened, and only when you click it: it puts
+# your name, email, phone and place into the boxes whose labels ask for them, outlines each one, and leaves every other
+# box alone. It never ticks a choice, never presses submit and never touches a CAPTCHA. It does not submit forms; the page may read the values immediately.
+FILL_SCRIPT = ('(function(d){var host=location.hostname.toLowerCase(),phone="",n=0,k;'
+               'for(k in d.phones){if(host===k||host.slice(-k.length-1)==="."+k){phone=d.phones[k]}}'
+               'function words(e){var t=[e.name,e.id,e.placeholder,e.getAttribute("aria-label"),e.getAttribute("autocomplete")],i;'
+               'if(e.labels){for(i=0;i<e.labels.length;i++){t.push(e.labels[i].textContent)}}return t.join(" ").toLowerCase()}'
+               'function pick(e){var a=(e.getAttribute("autocomplete")||"").toLowerCase(),w=words(e);'
+               'if(/passport|licen[cs]e|social.?security|\\bssn\\b|\\bsin\\b|birth|\\bdob\\b|account.?(?:number|no\\b|#)|password|\\bpin\\b|card|credit|user.?name|login|company|business|organi[sz]ation|employer/.test(w))return "";'
+               'if(e.type==="email"||a==="email"||/e-?mail/.test(w))return d.email;'
+               'if(e.type==="tel"||/^tel/.test(a)||/phone|mobile|cell/.test(w))return phone;'
+               'if(/zip|postal|post.?code|street|address/.test(w))return "";'
+               'if(a==="given-name"||/first.?name|given.?name|fname/.test(w))return d.first;'
+               'if(a==="family-name"||/last.?name|surname|family.?name|lname/.test(w))return d.last;'
+               'if(a==="address-level2"||/\\bcity\\b|\\btown\\b/.test(w))return d.city;'
+               'if(a==="address-level1"||/province|\\bstate\\b|region/.test(w))return d.region;'
+               'if(a==="country-name"||/country/.test(w))return d.country;'
+               'if(a==="name"||/name/.test(w))return d.name;return ""}'
+               'function put(e,v){var s=Object.getOwnPropertyDescriptor(Object.getPrototypeOf(e),"value");if(s&&s.set){s.set.call(e,v)}else{e.value=v}'
+               'e.dispatchEvent(new Event("input",{bubbles:true}));e.dispatchEvent(new Event("change",{bubbles:true}));e.style.outline="3px solid #000";n++}'
+               'document.querySelectorAll("input,textarea").forEach(function(e){var t=(e.type||"").toLowerCase(),v;'
+               'if(e.disabled||e.readOnly||e.value||["hidden","password","file","checkbox","radio","submit","button","image","reset","search"].indexOf(t)>=0||!e.getClientRects().length)return;'
+               'v=pick(e);if(v){put(e,v)}});'
+               'alert(n?n+" boxes filled with your details and outlined. Check each one, fill in the rest yourself, do any CAPTCHA and submit it yourself.":'
+               '"No box on this page matched your details. Copy them from your forms page.")})(%s)')
+
+
+def fill_link(state):
+    """The bookmark's address: the script with your details in it. A phone number goes only to its own carrier's site."""
+    if storage.codec:
+        return ''
+    profile = person.need_profile(state)
+    words = profile['name'].split()
+    phones = {formcheck.registered_domain(urllib.parse.urlsplit(state['brokers'][key].get('website', '')).hostname or ''): mine['phone']
+              for key, mine in (state.get('telecom') or {}).items() if mine.get('phone') and key in state.get('brokers', {})}
+    details = {'name': profile['name'], 'first': ' '.join(words[:-1]) or profile['name'], 'last': words[-1] if len(words) > 1 else '',
+               'email': person.lookup_emails(profile)[0], 'city': profile.get('city', ''), 'region': profile.get('region', ''), 'country': profile.get('country', ''),
+               'phones': {domain: phone for domain, phone in phones.items() if domain}}
+    return 'javascript:' + urllib.parse.quote(FILL_SCRIPT % json.dumps(details), safe='')
+
+
+FILL_HELP = ('<p><a class="go" href="%s">Fill with my details</a> Drag this button to your bookmarks bar once. On a form you opened from this page, '
+             'click the bookmark: it puts your name, email, phone and place into the boxes that ask for them and outlines each one. '
+             'It never ticks a choice and never presses submit. Check every box, then do the rest yourself. '
+             'The page can collect fields before submission. Use only a verified privacy form you trust. The bookmark holds personal details, including phone numbers, in clear text: do not sync or share it; delete it when done.</p>')
+
+
 def write_forms_page(state):
+    if storage.codec:
+        return ''  # Never build plaintext bookmarklets or form sheets in Privacy Desk.
+    from . import telecom  # it reads the lists, and storage, which they need, imports this module
     profile, cards, e = person.need_profile(state), [], html.escape
     location_buttons = ''.join('<button data-copy="' + e(profile[key]) + '">Copy ' + label + '</button> '
                                for key, label in (('city', 'locality'), ('region', 'region'), ('country', 'country or territory'))
@@ -110,14 +161,16 @@ def write_forms_page(state):
                          '<p>' + e(note) + '</p><p><a href="' + e(formcheck.request_form(state, request)) +
                          '" target="_blank" rel="noopener noreferrer">Inspect the page</a></p></section>')
             continue
+        needs = telecom.form_needs(request['broker'])
+        phone = (state.get('telecom') or {}).get(request['broker'], {}).get('phone', '')
         cards.append('<section><h2>' + e(broker['name']) + ' <small>' + e(request['ref']) + '</small>' + kind + '</h2>'
                      '<p><a class="go" href="' + e(formcheck.request_form(state, request)) + '" target="_blank" rel="noopener noreferrer">Open their form</a></p>'
-                     + ('<p><b>What it asks:</b> ' + e(note) + '</p>' if note else '') +
+                     + ('<p><b>What it asks:</b> ' + e(note) + '</p>' if note else '') + ('<p><b>It needs:</b> ' + e(needs) + '.</p>' if needs else '') +
                      '<p>Paste as needed: <button data-copy="' + e(profile['name']) + '">Copy name</button> '
                      + ''.join('<button data-copy="' + e(address) + '">Copy ' + 'other ' * bool(n) + 'email</button> ' for n, address in enumerate(person.lookup_emails(profile)))
-                     + location_buttons + '<button data-copy="' + e(request['body']) + '">Copy request text</button></p>'
+                     + location_buttons + ('<button data-copy="' + e(phone) + '">Copy phone</button> ' if phone else '') + '<button data-copy="' + e(request['body']) + '">Copy request text</button></p>'
                      '<pre>' + e(request['body']) + '</pre></section>')
-    return write_page('forms.html', 'Forms to fill in', ('broker that hides' if len(cards) == 1 else 'brokers that hide') + ' behind a form', 'First confirm the page takes privacy requests. Avoid signup and trial forms. Check each step before entering personal details. '
+    return write_page('forms.html', 'Forms to fill in', ('broker that hides' if len(cards) == 1 else 'brokers that hide') + ' behind a form', FILL_HELP % e(fill_link(state)) * bool(cards) + 'First confirm the page takes privacy requests. Avoid signup and trial forms. Check each step before entering personal details. '
                       'Choose "delete" and "do not sell or share" where offered. Give them only what is on this page. If you proceed, do their CAPTCHA and submit the request yourself. '
                       'If a form demands a photo of your ID, close the tab '
                       'and run <code>noid</code> with that reference: the request carries on without the form. '
