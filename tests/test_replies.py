@@ -1196,7 +1196,8 @@ class ReplyTests(FdbCase):
 
     def test_a_demand_for_details_is_read_however_it_is_asked(self):
         # "Additional information" counts in a sentence that asks for it, whoever asks and in whichever voice.
-        for text in ('Additional information is required to process your request.', 'Further information is needed to verify your identity.',
+        for text in ('Additional information is required to process your request.', 'Further information is needed to verify your identity.', 'We need further personal information to verify your request.',
+                     'Please provide further personal details so we can identify you.',
                      'We are requesting additional information to locate your records.', 'Please submit additional information so we can verify your request.',
                      'Without additional information we are unable to locate your records.', 'We must ask you for more information before we can act.',
                      'To locate your data, further identifiers are necessary.', 'Could you let us have some further details?',
@@ -1207,7 +1208,7 @@ class ReplyTests(FdbCase):
             self.assertEqual(replies.classify(text), 'wants_details', text)
         # A promise, an offer or a pointer beside the same words asks for nothing.
         for text in ('We will provide more information once the review is complete.', 'We need additional time to respond, and more information will follow.',
-                     'If you require additional information, please contact us.', 'Please contact us for more information.',
+                     'If you require additional information, please contact us.', 'If you require further personal information about our policy, contact us.', 'Please contact us for more information.',
                      'You may request more information about our practices at any time.', 'To request more information about how we use data, visit our help centre.',
                      'Any additional information you provide will be handled under our privacy policy.', 'You can find more information on how we share data with partners here.'):
             self.assertNotEqual(replies.classify(text), 'wants_details', text)

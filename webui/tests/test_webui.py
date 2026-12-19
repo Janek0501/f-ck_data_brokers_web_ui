@@ -107,11 +107,14 @@ class WebApiTests(Isolated):
             ("We do not currently possess any personal information associated with you.", "no_record"),
             ("Your information has been successfully expunged from our database.", "done"),
             ("Additional information is required to process your request.", "wants_details"),
+            ("We need further personal information to verify your request.", "wants_details"),
+            ("Please provide further personal details so we can identify you.", "wants_details"),
         ):
             self.assertEqual(cases.categorize(text, ()), expected, text)
         self.assertNotIn(cases.categorize("No data was found yet based on the identifiers you provided.", ()), ("done", "no_record"))
         self.assertNotEqual(cases.categorize("We have not declined your request. It is being worked on.", ()), "refused")
-        self.assertNotIn(cases.categorize("If you require additional information, please contact us.", ()), ("wants_details", "done", "no_record"))
+        for text in ("If you require additional information, please contact us.", "If you require further personal information about our policy, contact us."):
+            self.assertNotIn(cases.categorize(text, ()), ("wants_details", "done", "no_record"))
 
     def test_cli_catalog_and_mail_settings_do_not_bypass_web_approval(self):
         from fuck_data_brokers import mailsettings, errors

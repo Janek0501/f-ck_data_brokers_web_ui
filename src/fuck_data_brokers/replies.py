@@ -20,7 +20,7 @@ EXTRA_DETAILS = r'(?:additional|more|further) (?:information|details|identifiers
 # More ways a broker asks for details, beside the rule below that reads "we need" and "please provide": a demand it
 # misses is left for you to read, and "without additional information we are unable to locate your records" was read
 # as nothing held, which closes the request.
-MORE = r'(?:additional|more|further) (?:information|details|identifiers)'
+MORE = r'(?:additional|more|further) (?:personal )?(?:information|details|identifiers)'
 GIVE = r'(?:provid(?:e|ing)|send(?:ing)?|suppl(?:y|ying)|submit(?:ting)?|giv(?:e|ing)|shar(?:e|ing)|forward(?:ing)?|furnish(?:ing)?|reply|respond|let us (?:have|know)|tell us|specify)'
 # The words between who asks and what is asked for. "We need more time, and more information will follow" asks for nothing.
 THEN = r'(?:(?!\b(?:time|days|weeks|hours)\b)[^.!?;,]){0,60}?'
