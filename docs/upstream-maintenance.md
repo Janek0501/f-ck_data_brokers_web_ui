@@ -2,7 +2,7 @@
 
 `main` ist der stabile Privacy-Desk-Zweig. Der ursprüngliche Quellcode wird aus
 [gary23w/f-ck_data_brokers](https://github.com/gary23w/f-ck_data_brokers) integriert.
-Der Workflow **Upstream sync check** vergleicht jeden Montag die Commit-Historie,
+Der Workflow **Upstream sync check** vergleicht täglich die Commit-Historie,
 ohne Upstream-Code auszuführen. Bei neuen Commits erzeugt beziehungsweise
 aktualisiert er ein einzelnes Issue. Er führt keine automatischen Merges oder
 CT-Updates aus. Der Workflow ist auch über Actions manuell startbar. Bei einem
@@ -39,5 +39,5 @@ wurden.
 
 ## Nur beim Originalprojekt aktive Jobs
 
-Die geerbten Jobs für die Veröffentlichung des Originalpakets auf PyPI, automatisches DNS-Feedback und direkte Brokerlisten-Pushs laufen ausdrücklich nur im Upstream-Repository auf dessen `main`, nicht in diesem Fork. Das verhindert unnötige Veröffentlichungsversuche und direkte Pushs auf den geschützten Hauptzweig; die regulären CI-Tests und die monatlichen Prüfhinweise bleiben erhalten. Katalogänderungen werden hier über geprüfte Pull Requests übernommen. Es wird kein Deploy-Key benötigt.
+Die geerbten Jobs für die Veröffentlichung des Originalpakets auf PyPI, automatisches DNS-Feedback, direkte Brokerlisten-Pushs und der externe Codeberg-Spiegel laufen ausdrücklich nur im Upstream-Repository auf dessen `main`, nicht in diesem Fork. Das verhindert unnötige Veröffentlichungsversuche und direkte Pushs auf den geschützten Hauptzweig; die regulären CI-Tests und die monatlichen Prüfhinweise bleiben erhalten. Katalogänderungen werden hier über geprüfte Pull Requests übernommen. Es wird kein Deploy-Key benötigt.
 

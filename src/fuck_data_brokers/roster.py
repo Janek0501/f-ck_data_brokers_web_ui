@@ -210,6 +210,9 @@ def apps(state, text=''):
             for key, b in sorted(state['brokers'].items(), key=lambda item: item[1]['name'].lower()) if is_app(key) and str(text).strip().lower() in b['name'].lower()]
 
 
+TEL_STATUS = 'phone company (tel-*); written to only once it is yours: telecom NAME'
+
+
 def find_brokers(state, text='', limit=50):
     """Look through the list by name, so you can see who is on it before you write to anyone."""
     skipped, want = set(state.get('skip', [])), str(text).strip().lower()
@@ -224,7 +227,7 @@ def find_brokers(state, text='', limit=50):
     for r in sorted(state['requests'].values(), key=lambda r: r.get('sent_at') or 0):
         letters.setdefault(r['broker'], []).append({'ref': r['ref'], 'state': r['state'], 'sent': clock.day(r['sent_at']) if r.get('sent_at') else '', 'theirs': r.get('their_ref', '')})
     found = [{'name': b['name'], 'email': b.get('email', ''), 'website': b.get('website', ''), 'from': b.get('source', ''),
-              'status': 'skipped by you' if key in skipped else asked.get(key, app_status if is_app(key) else later if b.get('business') else 'not asked yet'), 'requests': letters.get(key, [])}
+              'status': 'skipped by you' if key in skipped else asked.get(key, app_status if is_app(key) else TEL_STATUS if key.startswith('tel-') else later if b.get('business') else 'not asked yet'), 'requests': letters.get(key, [])}
              for key, b in sorted(state['brokers'].items(), key=lambda item: item[1]['name'].lower()) if want in b['name'].lower()]
     return {'matching': len(found), 'brokers': found[:limit]}
 

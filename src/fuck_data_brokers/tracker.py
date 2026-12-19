@@ -3,7 +3,7 @@
 import os
 import smtplib
 
-from . import addresses, clock, cloudmail, company_groups, errors, formcheck, inbound, laws, mailsettings, outbound, pages, person, records, replies, roster, simplelogin, storage, templates
+from . import addresses, clock, cloudmail, company_groups, errors, formcheck, inbound, laws, mailsettings, outbound, pages, person, records, replies, roster, simplelogin, storage, telecom, templates
 
 
 LETTERS_WARNING = 'Some of these companies may not have you yet. This letter gives them your name and email.'
@@ -19,10 +19,10 @@ def accept_letters_warning(state):
     state['letters_warning_accepted'] = True
 
 
-def prepare(state, limit=20, match='', forms=False, everything=False, confirm=None):
+def prepare(state, limit=20, match='', forms=False, everything=False, confirm=None, keys=None):
     """Write first letters for brokers that have an email address and no request yet. `match` keeps it to
     brokers whose name contains that text. With `forms`, it is the brokers with no email address instead.
-    `confirm` is asked once, before the first letter is written, and returns whether to go ahead."""
+    `confirm` is asked once, before the first letter is written, and returns whether to go ahead. `keys` keeps it to those entries."""
     profile, law = person.need_profile(state), person.law_of(state)
     # A broker that said "done" or "nothing here" is asked again after AGAIN_DAYS: they buy the same data again. No law sets the number.
     asked = {r['broker'] for r in state['requests'].values() if forms or r['state'] not in ('done', 'no_record') or r['sent_at'] > clock.now() - AGAIN_DAYS * clock.DAY}
@@ -31,12 +31,12 @@ def prepare(state, limit=20, match='', forms=False, everything=False, confirm=No
     for key, broker in sorted(state['brokers'].items(), key=lambda item: item[1]['name'].lower()):
         if len(made) >= limit:
             break
-        if key in asked or key in skipped or broker.get('same_as') or want not in broker['name'].lower() or not app_ok(state, key, want) or profile['place'] not in broker.get('only', laws.PLACES) or not business_ok(state, broker, want) or (broker.get('email') or not addresses.form_url(broker) if forms else not broker.get('email')):
+        if key in asked or key in skipped or broker.get('same_as') or keys is not None and key not in keys or want not in broker['name'].lower() or not app_ok(state, key, want) or not telecom.tel_ok(state, key) or profile['place'] not in broker.get('only', laws.PLACES) or not business_ok(state, broker, want) or (broker.get('email') or not addresses.form_url(broker) if forms else not broker.get('email')):
             continue
         if not made and confirm is not None and not confirm():
             break
         ref = records.new_ref()
-        mine = person.for_broker(profile, broker)
+        mine = telecom.with_phone(state, key, person.for_broker(profile, broker))
         subject, body = write_letter(mine, broker, key, law, ref, forms, everything)
         request = {'ref': ref, 'broker': key, 'law': law, 'state': 'draft', 'subject': subject, 'body': body, 'sent_at': 0, 'due_at': 0, 'answers': []}
         request.update({'via': 'form'} if forms else {'draft': outbound.write_draft(mine, broker['email'], subject, body, ref, 'request')})
@@ -44,6 +44,13 @@ def prepare(state, limit=20, match='', forms=False, everything=False, confirm=No
         state['requests'][ref] = request
         made.append(request)
     return made
+
+
+def telecom_letter(state, key):
+    """Your carrier's letter, or its form sheet when it publishes no privacy email. One already written is left as it is,
+    and so is one written again since your details changed. Returns the request, or None when nothing may be written."""
+    made = prepare(state, 1, keys={key}) or prepare(state, 1, forms=True, keys={key})
+    return made[0] if made else next((r for r in sorted(state['requests'].values(), key=lambda r: -(r.get('sent_at') or 0)) if r['broker'] == key), None)
 
 
 def app_ok(state, key, want):
@@ -65,7 +72,7 @@ def write_letter(profile, broker, key, law, ref, forms, everything=False):
     """A first letter, or the text for the broker's own form. A platform letter asks for everything only when told to."""
     if forms:
         return laws.LAW_NAME[law] + ' [' + ref + ']', templates.form_text(profile, law, ref, key)
-    return templates.first_letter(profile, broker, law, ref, everything if key.startswith('app-') else None)
+    return templates.first_letter(profile, broker, law, ref, everything if key.startswith('app-') else 'tel' if telecom.is_tel(key) else None)
 
 
 def not_gone_out(request):
@@ -89,7 +96,7 @@ def redraft(state):
             if not request['sent_at']:  # never reached them: thrown away, as forget() does. One that went out keeps its record.
                 del state['requests'][ref]
             continue
-        mine = person.for_broker(profile, broker)
+        mine = telecom.with_phone(state, request['broker'], person.for_broker(profile, broker))
         subject, body = write_letter(mine, broker, request['broker'], law, ref, forms, templates.APP_ALL in request['body'])
         if not forms and templates.ID_WALL in request['body']:  # it goes by email because their form demanded ID, and still says so
             body = templates.with_id_wall(body, ref)
@@ -311,9 +318,14 @@ def form_demands_id(state, ref):
 SILENCE_DAYS, AGAIN_DAYS = 14, 180
 
 
+def opt_out_settles(request):
+    """A successful opt-out settles a removal form, and a letter to your own phone company, which asked for the opt-out and
+    for your account to stay. A letter to a broker also asked for deletion."""
+    return request.get('via') == 'form' or telecom.is_tel(request['broker'])
+
+
 def waiting_for_reply(request):
-    # A successful opt-out settles a removal form. A letter also asked for deletion.
-    return request['state'] in ('sent', 'acknowledged', 'answered') or (request['state'] == 'suppressed' and request.get('via') != 'form')
+    return request['state'] in ('sent', 'acknowledged', 'answered') or (request['state'] == 'suppressed' and not opt_out_settles(request))
 
 
 def chase(state):
@@ -405,6 +417,8 @@ def request_states(state):
             shown[ref] = 'form sheet written, not submitted'
         elif key == 'answered' and ref in waiting:
             shown[ref] = STATE_WORDS['answer_waiting']
+        elif key == 'suppressed' and telecom.is_tel(request['broker']):
+            shown[ref] = 'they say opted out'
         else:
             shown[ref] = STATE_WORDS.get(key, key)
     return shown

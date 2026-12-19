@@ -74,12 +74,14 @@ SOURCES = [
 REGISTRY_CREDIT = ('Official registries: ' + '; '.join(source['name'] for source in SOURCES) + '.\n'
                    'Additional sources: reviewed international broker reports and platforms checked against their own pages.')
 BUNDLED_LIST = storage.DATA / 'brokers.json'
-MORE_LIST, APPS_LIST = storage.DATA / 'more_brokers.json', storage.DATA / 'platforms.json'
+MORE_LIST, APPS_LIST, TEL_LIST = storage.DATA / 'more_brokers.json', storage.DATA / 'platforms.json', storage.DATA / 'telecom.json'
+# A phone company serves one country, so nobody living elsewhere writes to it.
+COUNTRY_PLACES = {'us': laws.US_PLACES, 'ca': ('quebec', 'canada_other')}
 
 
 def shipped():
     """A fingerprint of the lists that came with this copy of the tool. An update, or a newer list pulled, changes it."""
-    return hashlib.sha256(b'\0'.join(file.read_bytes() if file.exists() else b'' for file in (BUNDLED_LIST, MORE_LIST, APPS_LIST))).hexdigest()[:16]
+    return hashlib.sha256(b'\0'.join(file.read_bytes() if file.exists() else b'' for file in (BUNDLED_LIST, MORE_LIST, APPS_LIST, TEL_LIST))).hexdigest()[:16]
 
 
 def name_key(name):
@@ -149,18 +151,20 @@ def fetch(url, known=None):
 def read_more(problems=None):
     """Companies on no registry. A reported broker needs a name, a way to reach it, and evidence. A platform (its key
     starts with "app-") is a company you may hold an account with; what is listed was read on its own pages, linked as evidence. One that holds people of one place says so in "only"; nobody living elsewhere writes to it.
+    A phone company (its key starts with "tel-") says which country it serves in "country", which sets "only".
     One that sells the contact details of people at work says so with "business": nobody writes to it unless they turn that on (issue #94).
     An entry that is left out is named in `problems`, when one is given, so a bad line in the list is seen instead of vanishing silently."""
     brokers = {}
-    for file, group, prefix, source in ((MORE_LIST, 'brokers', 'more-', 'reported, with evidence'), (APPS_LIST, 'platforms', 'app-', 'platform, read on its own pages')):
+    for file, group, prefix, source in ((MORE_LIST, 'brokers', 'more-', 'reported, with evidence'), (APPS_LIST, 'platforms', 'app-', 'platform, read on its own pages'),
+                                        (TEL_LIST, 'carriers', 'tel-', 'phone company, read on its own pages')):
         for entry in json.loads(file.read_text(encoding='utf-8')).get(group, []) if file.exists() else []:
             name, email = ' '.join(addresses.printable(entry.get('name', '')).split()), addresses.clean_email(entry.get('email'))
             if name_key(name) and (email or addresses.web_address(entry.get('rights_url')) or addresses.web_address(entry.get('website'))) and addresses.web_address(entry.get('evidence')):
                 key = prefix + name_key(name).replace(' ', '-')
                 brokers[key] = {'name': name[:200], 'email': email, 'website': str(entry.get('website') or '')[:300], 'rights_url': str(entry.get('rights_url') or '')[:300], 'source': source,
-                                **{k: addresses.web_address(entry.get(k)) for k in ('delete_url', 'export_url') if addresses.web_address(entry.get(k))}, **({'only': sorted(set(entry['only']) & set(laws.PLACES))} if entry.get('only') else {}), **({'business': True} if entry.get('business') is True else {}), 'evidence': addresses.web_address(entry['evidence']), 'checked': str(entry.get('checked', ''))[:10], 'market': [m for m in entry.get('market', []) if m in ('DE', 'EEA-DE')], 'category': entry.get('category', 'platform' if prefix == 'app-' else 'broker'), 'language': entry.get('language', ''), 'contact_source': addresses.web_address(entry.get('contact_source', ''))}
+                                **{k: addresses.web_address(entry.get(k)) for k in ('delete_url', 'export_url') if addresses.web_address(entry.get(k))}, **({'only': sorted(set(entry.get('only') or COUNTRY_PLACES[entry['country']]) & set(laws.PLACES))} if entry.get('only') or entry.get('country') in COUNTRY_PLACES else {}), **({'business': True} if entry.get('business') is True else {}), 'evidence': addresses.web_address(entry['evidence']), 'checked': str(entry.get('checked', ''))[:10], 'market': [m for m in entry.get('market', []) if m in ('DE', 'EEA-DE')], 'category': entry.get('category', 'platform' if prefix == 'app-' else 'telecom' if prefix == 'tel-' else 'broker'), 'language': entry.get('language', ''), 'contact_source': addresses.web_address(entry.get('contact_source', ''))}
                 # Some published email routes specify the wording to use in the subject (issue 24).
-                if group == 'brokers' and email and entry.get('request_subject'):
+                if group in ('brokers', 'carriers') and email and entry.get('request_subject'):
                     brokers[key]['request_subject'] = ' '.join(addresses.printable(entry['request_subject']).split())[:150]
             elif problems is not None:
                 if not name_key(name):

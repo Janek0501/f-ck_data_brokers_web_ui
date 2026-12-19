@@ -10,7 +10,7 @@ import sys
 import urllib.request
 from pathlib import Path
 
-from . import VERSION, addresses, cloudmail, errors, formcheck, inbound, laws, mailsettings, outbound, pages, person, prompts, records, registry, replies, roster, storage, tracker
+from . import VERSION, addresses, cloudmail, errors, formcheck, inbound, laws, mailsettings, outbound, pages, person, prompts, records, registry, replies, roster, storage, telecom, tracker
 
 
 def pick_place(default):
@@ -160,7 +160,7 @@ def browse_brokers(state):
     known_places = set().union(*BROKER_REGIONS.values())
     matches = []
     for key, broker in state['brokers'].items():
-        if key.startswith('app-') or broker.get('same_as'):
+        if key.startswith(('app-', 'tel-')) or broker.get('same_as'):
             continue
         places = set(broker.get('only') or ())
         if (label == 'All brokers' or places.intersection(BROKER_REGIONS.get(label, ()))
@@ -203,6 +203,8 @@ def do_letters(state, limit=20, match=None, everything=False):
     if declined:
         print('\nNothing was written. Look the companies up with "find", skip any you do not want, then run "letters" again.')
         return
+    for name in telecom.not_yours(state, match):
+        print('\n' + name + ' is a phone company. It is written to only once you say it is yours, with the number you have with it: telecom "' + name + '"')
     if everything and made:
         print('\nYou asked for everything. A platform that gets one of these letters is asked to close your account and delete all of it. Download your data first: run "apps".')
     if not made:
@@ -379,6 +381,48 @@ def do_inbox(state):
         print('\n' + inbound.MISSING_FOLDERS + ', '.join(missing))
     if any(item['answer'] and item['answer'].get('to', True) for item in found):
         print('\nReview your answers here, then run "send".\n  ' + pages.write_send_page(state))
+
+
+def do_telecom(state, text='', phone=None, drop=False):
+    """Your phone company: say which one is yours, and see the steps only you can do in your own account."""
+    person.need_profile(state)
+    if not any(telecom.is_tel(key) for key in state['brokers']):
+        print('\nGetting the list first...')
+        roster.load_brokers(state)
+    if str(text or '').strip():
+        key = telecom.one(state, text)
+        name = state['brokers'][key]['name']
+        if drop:
+            telecom.choose(state, key, drop=True)
+            print('\n' + name + ' is not yours now: nothing new is written to it. A letter already sent carries on.')
+            return
+        if phone is None and not (state.get('telecom') or {}).get(key, {}).get('phone'):
+            phone = prompts.ask('The phone number you have with ' + name + ', so it can find your account (Enter to leave it out)')
+        telecom.choose(state, key, phone)
+        tracker.redraft(state)  # a letter not sent yet takes the number too
+        request = tracker.telecom_letter(state, key)
+        print('\n' + name + ' is yours.')
+        if request is None:
+            print('Nothing was written to it.')
+        elif request['sent_at']:
+            print('Already asked: ' + request['ref'] + ' (' + tracker.request_states(state)[request['ref']] + ').')
+        elif records.form_waiting(request):
+            print('It publishes no privacy email, so its own form is the way in. Open this page:\n  ' + pages.write_forms_page(state))
+            print('Use its "Fill with my details" button on their form, check every box, do the CAPTCHA and submit it yourself. Then run "sent ' + request['ref'] + '".')
+        else:
+            print('Letter ' + request['ref'] + ' is written to ' + state['brokers'][key]['email'] + '. It keeps your account and service, and stops the selling, sharing and marketing.')
+            print('Run "send" to send it from your own mailbox, or open this page:\n  ' + pages.write_send_page(state))
+    out = telecom.listing(state)
+    print('\nPhone companies for where you live. One is written to only once you say it is yours: telecom NAME')
+    for row in out['carriers']:
+        print('  ' + row['name'] + (' (also ' + ', '.join(row['covers']) + ')' if row['covers'] else '') + ('   [yours]' if row['yours'] else ''))
+    for row in [row for row in out['carriers'] if row['yours'] and row['steps']]:
+        print('\nOnly you can do these for ' + row['name'] + ', in your own account or from your own phone:')
+        for step in row['steps']:
+            print('  - ' + step['do'] + '\n    ' + step['where'])
+    if out['not_on_the_list_yet']:
+        print('\nNot on the list yet: ' + '; '.join(x['name'] + ' (' + x['why'] + ')' for x in out['not_on_the_list_yet']) + '.')
+        print('Know its privacy page? Open an issue with the link.')
 
 
 def do_more(state):

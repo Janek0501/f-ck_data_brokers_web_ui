@@ -6,7 +6,8 @@ from . import clock, errors, laws, person, storage
 def details(profile):
     location = where(profile)
     emails = person.lookup_emails(profile)
-    return ['  Full legal name: ' + profile['name'], '  Email address: ' + emails[0]] + ['  Other email address: ' + address for address in emails[1:]] + ['  Location (no street address): ' + location] * bool(location)
+    return (['  Full legal name: ' + profile['name'], '  Email address: ' + emails[0]] + ['  Other email address: ' + address for address in emails[1:]] + ['  Location (no street address): ' + location] * bool(location)
+            + ['  Phone number I have with you: ' + profile['phone'] for _ in [1] if profile.get('phone')])
 
 
 def where(profile):
@@ -16,6 +17,16 @@ def where(profile):
 BROKER_ASK = 'This request covers all records you hold about me, not just a single listing. Please locate only records matching me and the details below; do not affect people who share my name. Delete matching personal information, opt me out of its sale or sharing, and keep only the minimum suppression record needed to prevent re-listing. If you hold no matching record, please confirm that.'
 # A platform is not a broker: you probably hold an account there. By default the letter leaves the account alone.
 APP_KEEP = 'I am limiting this request. I hold or may hold an account with you, and I am not asking you to close it or to delete what I keep in it. Please apply the request above to the personal information you hold about me outside that account, such as information obtained from other companies, from other websites and apps, or from other people, and to any sale, sharing or use of my personal information for targeted advertising. If you hold nothing of that kind, please confirm that.'
+# A phone company is yours: the letter keeps the line and the account, and stops everything else they do with them.
+TEL_KEEP = ('I am limiting this request. I am, or was, your customer, and I am not asking you to close my account, end my service, or delete what you need to provide it, '
+            'bill me or meet a legal duty. Please apply the request above as follows. Stop selling and sharing my personal information, and stop using it for targeted '
+            'advertising or in any advertising, marketing, analytics or insights program, including one I was placed in by default. Do not use my call records, my location '
+            'or the other information your network holds about my use of it to market to me or to anyone else, and treat this as my opt-out from that use{cpni}. I withdraw any '
+            'consent I gave to those uses. Remove me from your telemarketing, direct mail, marketing email and text lists. Leave my information out of anything you sell, license '
+            'or share with other companies. Please apply this to every line and service on my account, and confirm what you changed.')
+CPNI = ' (my customer proprietary network information, or CPNI)'
+TEL_FORM = ('Opt me out of the sale and sharing of my personal information and of targeted advertising, and do not use my call records or location to market to me. '
+            'Keep my account and service as they are.')
 APP_ALL = 'This request covers everything: any account registered to the email address below, everything in it, and any other personal information you hold about me. I understand that this closes the account and cannot be undone. If you need me to confirm it from inside the account, tell me how.'
 
 
@@ -47,6 +58,8 @@ def minimal(ref, language='en', reminder=False):
 
 
 def first_letter(profile, broker, law, ref, everything=None):
+    """`everything` is None for a broker, True or False for a platform (all of it, or leave the account alone), and 'tel'
+    for your own phone company."""
     if storage.codec and law == 'gdpr' and everything is None:
         return minimal(ref, profile.get('letter_language'))
     subject = (broker.get('request_subject') or laws.LAW_NAME[law] + ' from ' + profile['name']) + ' [' + ref + ']'
@@ -54,7 +67,7 @@ def first_letter(profile, broker, law, ref, everything=None):
         'To the privacy contact at ' + broker['name'] + ',',
         'I am ' + profile['name'] + '. This is my own request about my own personal information.',
         laws.request_text(law),
-        BROKER_ASK if everything is None else APP_ALL if everything else APP_KEEP,
+        tel_keep(broker) if everything == 'tel' else BROKER_ASK if everything is None else APP_ALL if everything else APP_KEEP,
         'Details, provided only so that you can locate my records:\n' + '\n'.join(details(profile)),
         *filter(None, [person.reply_only_note(profile)]),
         'Please reply to this address with confirmation of the action taken and the date it was completed, or the specific reason any part of this request is declined. Please do not use these details for any purpose other than processing this request.',
@@ -62,6 +75,11 @@ def first_letter(profile, broker, law, ref, everything=None):
         profile['name'],
     ])
     return subject, body
+
+
+def tel_keep(broker):
+    """The phone company's part of the letter. "CPNI" is a US term, so only a US carrier reads it."""
+    return TEL_KEEP.format(cpni=CPNI if 'us_other' in broker.get('only', ()) else '')
 
 
 def reminder_letter(profile, broker, law, request):
@@ -132,6 +150,8 @@ def form_text(profile, law, ref, key=''):
         return ('Use the section “Registerutdrag och DM-spärr” for marketing suppression. '
                 'The operator asks for Swedish identity details. Review its contact options yourself '
                 'and keep your personal identity number out of this tool.')
+    if key.startswith('tel-'):
+        return TEL_FORM + ' Reference ' + ref + '. ' + profile['name']
     return laws.request_text(law) + ' Please locate only records matching me; do not affect people who share my name. Reference ' + ref + '. ' + profile['name']
 
 

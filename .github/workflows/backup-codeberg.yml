@@ -1,0 +1,69 @@
+name: Back up to Codeberg
+
+# Copies every branch and tag of this repository to Codeberg, so the code and its history stay reachable if GitHub ever
+# takes this repository down. Runs after every push to main, once a day for everything else, and by hand.
+#
+# Safe by design:
+# - Only branches and tags are copied. Pull request refs, issues, the wiki and the settings stay on GitHub.
+# - The job runs none of this repository's code and uses no outside action: plain git and ssh on the runner.
+# - The key opens only in the codeberg environment, which only a run on main can use. It is a Codeberg deploy key that
+#   can write to the one backup repository and nothing else in the account.
+# - Codeberg's server must show the ed25519 host key published at https://docs.codeberg.org/security/ssh-fingerprint/
+#   (SHA256:mIlxA9k46MmM6qdJOdMnAQpzGxF4WIVVL+fj+wZbw0g). Any other key stops the push before the deploy key is used.
+#
+# Setup: the secret CODEBERG_DEPLOY_KEY (private half of the deploy key) and the variable CODEBERG_REPO (owner/name)
+# both live in the codeberg environment.
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '37 6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: codeberg-backup
+  cancel-in-progress: false
+
+jobs:
+  backup:
+    # The upstream owner configured this external mirror. Forks must not push anywhere.
+    if: github.repository == 'gary23w/f-ck_data_brokers' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: codeberg
+    timeout-minutes: 10
+    steps:
+      - name: Fetch every branch and tag from GitHub
+        env:
+          SOURCE: ${{ github.server_url }}/${{ github.repository }}.git
+        run: |
+          # A bare copy holds the branches as branches, so they can be pushed one to one. The repository is public,
+          # so the fetch needs no token.
+          git init -q --bare "$RUNNER_TEMP/copy.git"
+          git -C "$RUNNER_TEMP/copy.git" fetch -q --no-tags "$SOURCE" '+refs/heads/*:refs/heads/*' '+refs/tags/*:refs/tags/*'
+          echo "Fetched $(git -C "$RUNNER_TEMP/copy.git" for-each-ref refs/heads | wc -l) branches and $(git -C "$RUNNER_TEMP/copy.git" for-each-ref refs/tags | wc -l) tags."
+
+      - name: Push them to Codeberg
+        env:
+          KEY: ${{ secrets.CODEBERG_DEPLOY_KEY }}
+          TARGET: ${{ vars.CODEBERG_REPO }}
+          HOST_KEY: codeberg.org ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIIVIC02vnjFyL+I4RHfvIGNtOgJMe769VTF1VR4EB3ZB
+        run: |
+          if [ -z "$KEY" ] || ! printf '%s' "$TARGET" | grep -qE '^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$'; then
+            echo "::error::Set the secret CODEBERG_DEPLOY_KEY and the variable CODEBERG_REPO (owner/name) in the codeberg environment."
+            exit 1
+          fi
+          umask 077
+          trap 'rm -f "$RUNNER_TEMP/codeberg_key"' EXIT
+          # A key pasted on Windows can carry carriage returns, which ssh refuses.
+          printf '%s\n' "$KEY" | tr -d '\r' > "$RUNNER_TEMP/codeberg_key"
+          printf '%s\n' "$HOST_KEY" > "$RUNNER_TEMP/known_hosts"
+          export GIT_SSH_COMMAND="ssh -i $RUNNER_TEMP/codeberg_key -o IdentitiesOnly=yes -o UserKnownHostsFile=$RUNNER_TEMP/known_hosts -o StrictHostKeyChecking=yes -o HostKeyAlgorithms=ssh-ed25519"
+          REMOTE="git@codeberg.org:$TARGET.git"
+          cd "$RUNNER_TEMP/copy.git"
+          # An exact copy: a history rewritten on GitHub replaces Codeberg's, and a branch or tag deleted on GitHub is
+          # deleted there too. All or nothing, so Codeberg never holds half of one run.
+          git push --force --prune --atomic "$REMOTE" 'refs/heads/*:refs/heads/*' 'refs/tags/*:refs/tags/*'

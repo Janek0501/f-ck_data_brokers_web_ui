@@ -3,6 +3,7 @@
 import contextlib
 import io
 import textwrap
+import time
 from pathlib import Path
 from unittest import mock
 
@@ -1158,3 +1159,91 @@ class ReplyTests(FdbCase):
         self.assertEqual(tracker.chase(self.state)['complaints'], [], 'final notice still has its 7 days')
         sheet['notice_due'] = clock.now() - 1
         self.assertEqual([c['ref'] for c in tracker.chase(self.state)['complaints']], [sheet['ref']])
+
+    def test_refusals_empty_search_wording_and_expunged_data_from_issue_199(self):
+        # Exact sentences reported on issue 199, with the company and state replaced. Each read as "received" or
+        # "unclear" before, so a refusal looked like a receipt and an empty search stayed open.
+        for text, kind in {
+            'We are rejecting your submission as Example State does not, yet, have privacy regulations in place.': 'refused',
+            'We are rejecting your submission as Example State does not yet have privacy laws in place.': 'refused',
+            'Thank you for contacting us. We are rejecting your submission as Example State does not, yet, have privacy regulations in place.': 'refused',
+            'We reject your request.': 'refused',
+            'We are refusing your request.': 'refused',
+            'We do not currently possess any personal information associated with you.': 'no_record',
+            'No data found based on the identifiers you provided.': 'no_record',
+            'No information was found matching the details you provided.': 'no_record',
+            'No data found in our systems for the identifiers you provided.': 'no_record',
+            'Your information has been successfully expunged from our database.': 'done',
+        }.items():
+            self.assertEqual(replies.classify(text), kind, text)
+        # What these rules must leave alone: "not ... yet" about the request stays open whether or not a comma follows
+        # it (only ", yet," is set aside as "currently"); a condition, denial or unconfirmed expunging is not done; and
+        # an empty search that started "yet" or continues is not a closed one.
+        for text in ('We are not rejecting your request. Your request has not been declined; it has not been processed yet, and is being worked on.',
+                     'Your request has not been processed yet, and our team is still working on it.',
+                     'Your request has not been deleted, yet, because it is in the queue.',
+                     'We are unable to complete your request at this time, as we have not, yet, received your verification.',
+                     'We will reject your request if it is incomplete.',
+                     'We reject cookies you have not consented to.'):
+            self.assertNotEqual(replies.classify(text), 'refused', text)
+        for text in ('If your information has been expunged from our database, we will send you a confirmation.',
+                     'We cannot confirm that your information has been expunged from our database.'):
+            self.assertNotEqual(replies.classify(text), 'done', text)
+        for text in ('We have received your request. We do not currently possess any personal information about your request.',
+                     'No data was found yet based on the identifiers you provided.',
+                     'We have received your request. No data was found based on the identifiers you provided, and the search continues.'):
+            self.assertNotEqual(replies.classify(text), 'no_record', text)
+
+    def test_a_demand_for_details_is_read_however_it_is_asked(self):
+        # "Additional information" counts in a sentence that asks for it, whoever asks and in whichever voice.
+        for text in ('Additional information is required to process your request.', 'Further information is needed to verify your identity.',
+                     'We are requesting additional information to locate your records.', 'Please submit additional information so we can verify your request.',
+                     'Without additional information we are unable to locate your records.', 'We must ask you for more information before we can act.',
+                     'To locate your data, further identifiers are necessary.', 'Could you let us have some further details?',
+                     'More information required: please confirm the state you live in.', 'Our privacy team needs more details before it can continue.',
+                     'We have not received the additional information we requested.', 'Our previous request for additional information was not answered.',
+                     'We need to verify your identity and require additional information.', 'We are waiting for more information from you.',
+                     'Without more details, we could not find any records matching your email address.'):
+            self.assertEqual(replies.classify(text), 'wants_details', text)
+        # A promise, an offer or a pointer beside the same words asks for nothing.
+        for text in ('We will provide more information once the review is complete.', 'We need additional time to respond, and more information will follow.',
+                     'If you require additional information, please contact us.', 'Please contact us for more information.',
+                     'You may request more information about our practices at any time.', 'To request more information about how we use data, visit our help centre.',
+                     'Any additional information you provide will be handled under our privacy policy.', 'You can find more information on how we share data with partners here.'):
+            self.assertNotEqual(replies.classify(text), 'wants_details', text)
+        self.assertEqual(replies.classify('We have received your request and will send you more details shortly.'), 'received')
+        self.assertEqual(replies.classify('Thank you for the additional information. We have now deleted your record.'), 'done')
+
+    def test_a_demand_that_waits_on_a_condition_of_yours_asks_for_nothing_now(self):
+        # Real replies, trimmed. Each was read as a demand for details, so the reply that answers one would have gone to a
+        # broker that holds nothing, has refused, or has pointed to its form.
+        self.assertEqual(replies.classify(
+            'With the exception of the personal data you provided to us in connection with your request, we do not hold any personal '
+            'data relating to you. Should you nevertheless have reason to believe that we hold personal data relating to you, we would '
+            'ask you to provide us with further details that will enable us to identify you and search our records.'), 'no_record')
+        self.assertEqual(replies.classify(
+            'GDPR does not apply to us. We are not required to remove your personal information. If you believe that this determination '
+            'was made in error, please respond to this email with detailed information that supports your claim. If you have made a '
+            'request to disclose information that we might have on you, we require additional information that will be used to verify '
+            'your identity.'), 'refused')
+        self.assertNotEqual(replies.classify(
+            'To protect your information, we need to verify your identity before processing your request. You can verify your identity '
+            'by filling out the form located at https://example.com/removal-form/. In some cases, we may require additional information '
+            'to verify your identity.'), 'wants_details')
+        # The condition is set aside, not what follows it, and naming the one detail they search on is still a demand.
+        for text in ('If you believe we hold other information, please provide your postal address and postcode.',
+                     'If you believe we hold your data, please send further details, and we need your phone number now.',
+                     'We searched and found nothing. In some cases we may need more details, and we need your phone number now.',
+                     'If you want us to delete your data, we need additional information.',
+                     'We do not hold your data. If you believe we do, that is fine. We require additional information to search again.'):
+            self.assertEqual(replies.classify(text), 'wants_details', text)
+        # A reply with no full stops is read in time that does not run away.
+        started = time.monotonic()
+        replies.classify('should you have reason to believe ' + 'we hold data and ' * 3000)
+        self.assertLess(time.monotonic() - started, 5)
+        # Nor one that says the condition, or a giving word, thousands of times: "if you believe send" a thousand times took
+        # two minutes when the look ahead tried every giving word in the sentence.
+        for text in ('if you believe send ' * 5000, 'if you believe ' + 'send ' * 20000, 'if you believe ' * 6000):
+            started = time.monotonic()
+            replies.classify(text)
+            self.assertLess(time.monotonic() - started, 5, text[:40])
